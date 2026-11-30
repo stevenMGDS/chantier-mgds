@@ -141,6 +141,26 @@ def atelier(direction, essai, le):
 LIENS = {}
 
 
+def offre_lisible(dos, cid):
+    """dernier devis lisible des dossiers OFFRE MGDS et DEVIS SIGNÉ d'une affaire : (total HT, nom) ou (None, None).
+    Ordre : version du numéro de devis (D…a < D…b < D…c), puis date de dépôt, la plus récente d'abord."""
+    fichiers = []
+    for x in ls(f"serveur/{dos}/"):
+        n = x["name"].upper()
+        if x.get("id") is None and ("OFFRE" in n or ("DEVIS" in n and "SIGN" in n)):
+            try: fichiers += ls_tout(x["chemin"] + "/")
+            except Exception: pass
+    fichiers = [f for f in fichiers if f["name"].lower().endswith(".pdf")]
+    def cle(f):
+        m = re.search(cid + r"([a-z]?)", f["name"], re.I)
+        return (1 if m else 0, (m.group(1) or "").lower() if m else "", f.get("updated_at") or "")
+    for f in sorted(fichiers, key=cle, reverse=True):
+        try: v = total_devis(texte(f["chemin"]))
+        except Exception: v = None
+        if v is not None: return v, f["name"]
+    return None, None
+
+
 def main(essai):
     global LIENS
     try: LIENS = (json.loads(req("GET", "/storage/v1/object/documents/serveur/_liens.json", raw=True)) or {}).get("chantiers") or {}
@@ -160,6 +180,13 @@ def main(essai):
             except Exception as e: v = None
             if v is None: rates.append(d.get("name") or k)
             else: vente += v; srcs.append({"doc": d.get("name") or k, "ht": round(v, 2)})
+        c = LIENS.get(r["id"]) or {}; dos = c.get("chemin") or c.get("dossier") or ""
+        # devis signé scanné (illisible) : on lit le dernier devis PDF des dossiers OFFRE MGDS / DEVIS SIGNÉ de l'affaire, recopiés
+        # par l'iMac dans documents/serveur/<dossier>/… (Steven, 30/11/2026 : « autant d'alertes ») ; le plus récent qui se lit
+        if rates and not srcs and dos:
+            v, f = offre_lisible(dos, r["id"])
+            if v is not None:
+                vente += v; srcs.append({"doc": f + " (lu à la place du devis signé scanné)", "ht": round(v, 2)})
         arcs, vus = [], set()
         for d in docs:
             if d.get("type") != "ARC": continue
@@ -168,7 +195,6 @@ def main(essai):
             arcs.append({"doc": d.get("name") or d["id"], "ht": None if v is None else round(v, 2)}); vus.add((d.get("name") or "").lower())
         # ARC du dossier FOURNISSEURS/ARC du serveur (Steven, 24/11/2026 : « les achats, tu dois les retrouver sur les ARC ») :
         # recopiés par l'iMac dans documents/serveur/<dossier>/FOURNISSEURS/ARC/… ; pas les ARC atelier (sans prix, l'atelier est à part)
-        c = LIENS.get(r["id"]) or {}; dos = c.get("chemin") or c.get("dossier") or ""
         if dos:
             try: fichiers = ls_tout(f"serveur/{dos}/FOURNISSEURS/ARC/")
             except Exception: fichiers = []

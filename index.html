@@ -739,12 +739,17 @@ function retro(j){
   out.dep=dep;return out}
 // alertes seulement pour les chantiers lancés depuis moins de 3 mois (les anciens n'ont pas toutes leurs étapes cochées)
 const retroLate=(j,k)=>{const R=retro(j);if(!R||days(R.dep)>90)return null;const r=R.find(x=>x.k===k);return r&&r.retard>0?r:null};
+const metreFiche=j=>(j.docs||[]).some(d=>d.type==="Métré"&&(d.mt&&(d.mt.prod||[]).length||d.rempli&&d.rempli.reste===0||d.traite&&!d.mt&&d.rempli));
+const metreAProg=j=>j.type!=="neuf"&&!j.sansMetre&&!!sd(j,"signe")&&days(sd(j,"signe"))<=90&&!sd(j,"metre")&&!sd(j,"rdv")&&!metreFiche(j);
 const LATE=[
  [j=>!j.sansAcompte&&sd(j,"signe")&&!sd(j,"facac")&&!sd(j,"acompte")&&days(sd(j,"signe"))>(+((window.REG||{}).delais||{}).facac||3),"facac",j=>"Facture d'acompte à envoyer (devis signé depuis "+days(sd(j,"signe"))+" j)"],
  [j=>!j.sansAcompte&&sd(j,"signe")&&!sd(j,"acompte")&&days(sd(j,"facac")||sd(j,"signe"))>(+((window.REG||{}).delais||{}).acompte||14),"acompte",j=>"Acompte attendu depuis "+days(sd(j,"facac")||sd(j,"signe"))+" j"],
  [j=>!!retroLate(j,"metre"),"metre",j=>{const r=retroLate(j,"metre");return"Métré à faire avant le "+fr(r.due)+" ("+r.retard+" j de retard)"+(sd(j,"rdv")?"":" · RDV à fixer")}],
  [j=>!!retroLate(j,"arc"),"arc",j=>{const r=retroLate(j,"arc");return"ARC à valider avant le "+fr(r.due)+" ("+r.retard+" j de retard)"}],
  [j=>j.type!=="neuf"&&!j.sansMetre&&sd(j,"rdv")&&sd(j,"rdv")<today()&&!sd(j,"metre"),"metre",j=>"Métré du "+fr(sd(j,"rdv"))+" non validé"],
+ // Steven, 30/11/2026 : un devis signé (rénovation) sans métré fait ni RDV de métré prévu doit toujours alerter, même sans acompte
+ // et même si une étape suivante est cochée ; signé depuis moins de 3 mois (les anciens dossiers n'ont pas tout coché)
+ [j=>metreAProg(j)&&!retroLate(j,"metre"),"metre",j=>"Métré à programmer : devis signé le "+fr(sd(j,"signe"))+", pas de RDV de métré"],
  [j=>arcsOf(j).some(a=>a.prev&&a.prev<today()&&!(a.livre&&a.livre.d)),"livre",j=>{const a=arcsOf(j).find(a=>a.prev&&a.prev<today()&&!(a.livre&&a.livre.d));return"Livraison "+(a.four||"")+" prévue "+sem(a.prev)+" non reçue"}],
  [j=>!hasArcs(j)&&sd(j,"livprev")&&sd(j,"livprev")<today()&&!sd(j,"livre"),"livre",j=>"Livraison prévue "+sem(sd(j,"livprev"))+" non reçue"],
  [j=>poseRef(j)&&poseRef(j)<today()&&!sd(j,"pose")&&!partial(j),"pose",j=>poseOk(j)?"Pose du "+fr(poseOk(j))+" non faite":"Pose du "+fr(poseRef(j))+" sans réponse du client"],
