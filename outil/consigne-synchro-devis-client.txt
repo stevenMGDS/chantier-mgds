@@ -30,3 +30,12 @@ de ses sous-dossiers (xlsx, xls, csv, pdf) vers le stockage privé « compta »,
 déjà recopié identique, sans rien modifier ni supprimer sur le serveur. Ne les lis pas et ne cite aucun montant. » Et ajoute
 dans la dernière phrase que la création de ce dossier et la recopie vers « compta » sont des écritures permises.
 --- fin ---
+
+--- consigne devis lisibles (Steven, 30/11/2026) : texte à coller sur l'iMac ---
+Ajoute à ta consigne : « Devis de vente (consigne de Steven du 30/11/2026, même passage) : recopie aussi les PDF des
+sous-dossiers OFFRE MGDS et DEVIS SIGNÉ (quelle que soit l'écriture : DEVIS SIGNE, DEVIS SIGNES…, sous-dossiers compris) de
+chaque chantier de CLIENTS/3. CHANTIERS vers le stockage « documents », chemin serveur/<dossier>/<même sous-dossier>/<nom du
+fichier>, sans écraser un fichier déjà recopié identique, sans rien modifier ni supprimer sur le serveur. Claude y lit
+seulement le total HT du dernier devis quand le devis signé est un scan illisible. » Et ajoute dans la dernière phrase que
+cette recopie vers « documents » est une écriture permise.
+--- fin ---
