@@ -3938,7 +3938,7 @@ $("tab-direction").addEventListener("change",e=>{const t=e.target;
   if(t.id==="dirMois"){dirMois=t.value;renderDir();return}
   if(t.dataset.rtobj){const o={...rtObj(),kind:"objectif"};const v=+String(t.value).replace(",",".");if(t.value!==""&&v>=0)o[t.dataset.rtobj]=v;else delete o[t.dataset.rtobj];
     const d=Object.fromEntries(Object.entries(o).filter(([k])=>k==="kind"||RT_DEF[k]!==undefined));dirDocs.set("objectif",d);dirPut("objectif",d);t.blur();renderDir();return}
-  if(t.dataset.rtv){const id="vente_"+t.dataset.rtv,old=dirDocs.get(id)||{},v=t.value===""?null:Math.max(0,+String(t.value).replace(",","."));
+  if(t.dataset.rtv){const id="vente_"+t.dataset.rtv,old=dirDocs.get(id)||{},v=t.value===""||!(+String(t.value).replace(",",".")>0)?null:+String(t.value).replace(",","."); // 0 = revenir au devis lu
     const d=v===null?{...old,man:false,ht:old.lu??old.ht}:{...old,kind:"vente",lu:old.man?old.lu:old.ht,ht:v,man:true};dirDocs.set(id,d);dirPut(id,d);t.blur();renderDir();return}
   if(t.dataset.rtatl){const id="atlv_"+t.dataset.rtatl,v=t.value===""?null:Math.max(0,+String(t.value).replace(",","."));
     const d=v===null?{kind:"atlvente",man:false}:{kind:"atlvente",ht:v,man:true};dirDocs.set(id,d);dirPut(id,d);t.blur();renderDir();return}
