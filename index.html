@@ -942,7 +942,7 @@ function toast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTime
 
 // ---------- fiche ----------
 function openSheet(id){openId=id;renderSheet();$("sheet").hidden=false;$("scrim").hidden=false;$("sheet").scrollTop=0}
-function closeSheet(){openId=null;if(typeof shTab!=="undefined")shTab="suivi";$("sheet").hidden=true;$("scrim").hidden=true}
+function closeSheet(){openId=null;if(typeof shTab!=="undefined")shTab="resume";$("sheet").hidden=true;$("scrim").hidden=true}
 // pose : 2 dates proposées (steps.poseprop.d et pose2), date retenue = steps.posevalid.d
 function poseDates(j){return[sd(j,"poseprop"),j.pose2||""].filter(Boolean)}
 function poseOk(j){return sd(j,"posevalid")||""}
@@ -1054,6 +1054,7 @@ async function renderSheet0(){
       al.forEach(l=>{ctl+=`<li class="alerte">Pas couvert à 2 semaines de la pose : ${esc(l.a.nom)}${l.a.coloris?" "+esc(l.a.coloris):""}, manque ${nb(Math.ceil(l.manque))} ${esc(stkU(l.a,Math.ceil(l.manque)))}. À commander tout de suite.</li>`})}}
   else if(!stk.loading&&window.sbClient&&(j.docs||[]).some(d=>d.besoins)){stk.loading=1;stkLoad().then(()=>{stk.loading=0;if(openId===j.id)renderSheet()}).catch(()=>{stk.loading=0})}
   $("sheet").innerHTML=`<div class="head"><div><h2>${esc(j.client)}</h2><div class="mono">${esc(j.id)}</div></div><button class="btn ghost" id="close">Fermer</button></div>${shTabs()}
+   <div class="shp" data-shp="resume" ${shTab==="resume"?"":"hidden"}>
    ${(()=>{// délai et temps prévus, en tête de fiche (Steven, 17/11/2026) : semaine de pose prévue (j.delai = lundi) et jours de pose (j.jp, 1 jour = 2 poseurs)
      const D=window.plDecompte&&window.PLN_OK&&PLN_OK()?plDecompte(openId,j):null,f=n=>String(Math.round(n*10)/10).replace(".",",");let P=null;try{P=posePrevue(openId,j)}catch(_){}
      const autre=P&&P.d&&P.src!=="délai prévu"&&(!j.delai||sem(P.d)!==sem(j.delai))?`pose ${P.src==="planning"?"au planning de Marine":"retenue par l'appli"} : ${sem(P.d)}${P.src==="planning"?"":" ("+esc(P.why||P.src)+")"}`:"";
@@ -1061,6 +1062,9 @@ async function renderSheet0(){
       <div class="prevc"><span class="prevl">Délai prévu</span>${semInput(`data-dlwk="1" ${roT}`,j.delai||"")}<span class="sub">${j.delai?"semaine du "+fr(j.delai):"semaine de pose annoncée"}${autre?" · "+autre:""}</span></div>
       ${(()=>{const R=retro(j);if(!R)return"";return`<div class="prevc retro"><span class="prevl">Rétro-planning</span><span class="rjal">${R.map(r=>`<span class="rj ${r.fait?"ok":r.retard?"late":""}" title="${esc(r.why)}"><b>${r.l}</b>${r.fait?(r.implicite?"fait":"fait le "+fr(r.fait)):(r.retard?"⚠ ":"")+"avant le "+fr(r.due)+(r.retard?" · "+r.retard+" j de retard":"")}</span>`).join("")}</span><span class="sub">${esc(R.map(r=>r.l+" : "+r.why).join(" · "))}</span></div>`})()}
       <div class="prevc"><span class="prevl">Temps prévu</span><span class="prevj"><input type="number" min="0" step="0.5" inputmode="decimal" id="f-jp" data-field="jp" value="${esc(j.jp??"")}" placeholder="0" aria-label="Temps de pose prévu en jours" ${roT}> jours</span><span class="sub">1 jour = 2 poseurs${D?` · au planning ${f(D.pl+D.pvj)} j${D.jp?` · <b>reste ${f(D.reste)} j</b>${D.pl+D.pvj>D.jp+.01?` <span class="state late">${f(D.pl+D.pvj-D.jp)} j de plus que prévu</span>`:""}`:""}`:""}</span></div></div>`})()}
+   ${(()=>{// alertes du chantier en tête (Steven, 01/12/2026) : blocage, retards et points relevés
+     const A=[j.bloque?`<li class="alerte">Bloqué : ${esc(j.bloque)}</li>`:"",...LATE.filter(L=>{try{return L[0](j)}catch(_){return false}}).map(L=>`<li class="alerte">${esc(L[2](j))}</li>`)].join("")+ctl;
+     return A?`<h3>Alertes du chantier</h3><ul class="ctl">${A}</ul>`:`<p class="sub">Aucune alerte sur ce chantier.</p>`})()}
    <div class="fields">
     <label class="wide">Client<input type="text" id="f-cnom" data-field="clientNom" value="${esc(j.clientNom)}" placeholder="M. MME …, SCI …" style="font-weight:700" ${ro}></label>
     <label class="wide">Adresse du client<input type="text" id="f-cadr" data-field="clientAdresse" value="${esc(j.clientAdresse)}" placeholder="N°, rue - code postal ville" ${ro}></label>
@@ -1068,6 +1072,11 @@ async function renderSheet0(){
     <label>Ville<input type="text" id="f-ville" data-field="ville" value="${esc(j.ville)}" ${ro}></label>
     <label>Téléphone<input type="tel" id="f-tel" data-field="tel" value="${esc(j.tel)}" ${ro}></label>
     <label>Email du client<input type="email" id="f-email" data-field="email" value="${esc(j.email)}" ${ro}></label>
+   </div>
+   </div>
+   <div class="shp" data-shp="suivi" ${shTab==="suivi"?"":"hidden"}>
+   <h3>Réglages du chantier</h3>
+   <div class="fields">
     <label>Formule de politesse<input type="text" id="f-civ" data-field="civilite" value="${esc(j.civilite)}" placeholder="Madame, Monsieur ${esc(j.client)}" ${ro}></label>
     <label>Commercial<select id="f-com" data-field="commercial" ${ro}>${["","Stéphanie","Steven"].map(x=>`<option ${x===(j.commercial||"")?"selected":""}>${x}</option>`).join("")}</select></label>
     <label>Type de chantier<select id="f-type" data-field="type" ${roT}><option value="reno" ${j.type!=="neuf"?"selected":""}>Rénovation</option><option value="neuf" ${j.type==="neuf"?"selected":""}>Neuf</option></select></label>
@@ -1079,16 +1088,17 @@ async function renderSheet0(){
     <label class="wide">Bloqué (le motif fait passer le chantier en rouge)<input type="text" id="f-bloque" data-field="bloque" value="${esc(j.bloque)}" ${ro}></label>
     <label class="wide">Remarques<textarea id="f-notes" data-field="notes" ${ro}>${esc(j.notes)}</textarea></label>
    </div>
-   ${ctl?`<h3>Points relevés par Claude</h3><ul class="ctl">${ctl}</ul>`:""}
    <h3>Étapes<span class="sub" style="text-transform:none;letter-spacing:0">un clic, la date s'inscrit seule</span></h3><ul class="steps">${steps}</ul>
    <h3>ARC et livraisons<span class="sub" style="text-transform:none;letter-spacing:0">un ARC par commande fournisseur</span></h3>
    ${lkArc?`<p class="sub">Les ARC se valident après la validation des plans par le MOE.</p>`:""}
    <ul class="arcs">${arcs||`<li class="sub">Aucun ARC pour l'instant. Ajoutez une ligne par fournisseur, ou déposez l'ARC dans Documents : Claude le lira.</li>`}</ul>
    ${canWrite?`<form class="add arcadd" data-add="arc"><input type="text" id="add-arc-four" placeholder="Fournisseur" aria-label="Fournisseur"><input type="text" id="add-arc-ref" placeholder="N° d'ARC" aria-label="N° d'ARC"><input type="text" id="add-arc" placeholder="Contenu (ex. 2 portes de garage)" aria-label="Contenu"><button class="btn">+</button></form>`:""}
    ${window.atlSection?atlSection(j.id):""}
+   </div><div class="shp" data-shp="planning" ${shTab==="planning"?"":"hidden"}>
    <h3>Planning prévu<span class="sub" style="text-transform:none;letter-spacing:0">ce que vous savez déjà : une ligne par étape, par semaine</span></h3>
    <ul class="arcs">${prevu||`<li class="sub">Rien de saisi. Ajoutez une ligne par étape connue, par exemple « S8 : pose de l'échafaudage (sous-traitant) », « S9 : remplacement des menuiseries ». Ce que vous saisissez ici remplace la date estimée par l'appli.</li>`}</ul>
    ${pvW?`<form class="add arcadd" data-add="pv"><input type="text" id="add-pv" placeholder="Quoi (ex. pose de l'échafaudage)" aria-label="Quoi" style="flex:2 1 200px">${semInput('id-pv="1"',"")}<select id="add-pv-qui" aria-label="Qui">${Object.entries(QUI).map(([v,t])=>`<option value="${v}">${t}</option>`).join("")}</select><button class="btn">+</button></form>`:""}
+   </div><div class="shp" data-shp="suivi" ${shTab==="suivi"?"":"hidden"}>
    <h3>Location, voirie, transport<span class="sub" style="text-transform:none;letter-spacing:0">alerte avant la date si ce n'est pas commandé</span></h3>
    <ul class="arcs">${logi||`<li class="sub">Rien à commander pour l'instant. Ajoutez une ligne pour une location de machine, un échafaudage, une demande de voirie ou un transport : l'appli vous alertera à temps.</li>`}</ul>
    ${canWrite?`<form class="add arcadd" data-add="logi"><select id="add-logi-type" aria-label="Type">${Object.entries(LOGI).map(([v,[t]])=>`<option value="${v}">${t}</option>`).join("")}</select><input type="text" id="add-logi" placeholder="Détail (facultatif)" aria-label="Détail"><button class="btn">+</button></form>`:""}
@@ -1098,15 +1108,20 @@ async function renderSheet0(){
    <h3>Factures<span class="sub" style="text-transform:none;letter-spacing:0">partielles puis solde</span></h3>
    <ul class="arcs">${facs||`<li class="sub">Facture unique : cochez « Facturé » et « Payé » dans les étapes. Pour facturer en plusieurs fois, ajoutez une ligne par facture.</li>`}</ul>
    ${canWrite?`<form class="add arcadd" data-add="fac"><input type="text" id="add-fac" placeholder="Libellé (ex. situation 1 : phase 1 posée)" aria-label="Libellé de la facture"><select id="add-fac-solde" aria-label="Type"><option value="">Partielle</option><option value="1">Solde</option></select><button class="btn">+</button></form>`:""}
-   ${fiches||mtBtn?`<h3>Fiches à remplir</h3><ul class="docs">${fiches}</ul>${mtBtn}`:""}
+   </div><div class="shp" data-shp="fiches" ${shTab==="fiches"?"":"hidden"}>
+   ${fiches||mtBtn?`<h3>Fiches à remplir</h3><ul class="docs">${fiches}</ul>${mtBtn}`:`<p class="sub">Aucune fiche à remplir pour ce chantier.</p>`}
+   </div><div class="shp" data-shp="docs" ${shTab==="docs"?"":"hidden"}>
    <h3>Documents du dossier</h3>
    ${(canWrite||canFill)&&assets?`<div class="drop" id="drop">Glissez ici devis, ARC, métré, photos… ou <label for="file">choisissez des fichiers</label><input type="file" id="file" multiple hidden accept=".pdf,image/*,.csv,.txt"><div class="sub" style="margin-top:4px">PDF et photos. Pour un Word ou un Excel, enregistrez-le d'abord en PDF.</div></div>`:`<p class="sub">Vous ne pouvez pas déposer de fichier sur cette page. Demandez à Steven de vous donner l'accès « Modifier ».</p>`}
    <ul class="docs">${docs||`<li style="grid-template-columns:1fr"><span class="sub">Aucun document pour l'instant.</span></li>`}</ul>
+   </div><div class="shp" data-shp="planning" ${shTab==="planning"?"":"hidden"}>
    ${window.sbClient?`<h3>Terrain (poseurs)<span class="sub" style="text-transform:none;letter-spacing:0">planning, heures et photos</span></h3><div class="terr" id="terrain"><span class="sub">Chargement…</span></div>`:""}
+   </div>
+   <div class="shp" data-shp="suivi" ${shTab==="suivi"?"":"hidden"}>
    <h3>Tâches de Yannick</h3>
    <div class="tasks"><section><h4>Avant chantier</h4>${tl("av")}${canWrite?`<form class="add" data-add="av"><input type="text" id="add-av" placeholder="Ajouter une tâche"><button class="btn">+</button></form>`:""}</section>
    <section><h4>Après livraison</h4>${tl("ap")}${canWrite?`<form class="add" data-add="ap"><input type="text" id="add-ap" placeholder="Ajouter une tâche"><button class="btn">+</button></form>`:""}</section></div>
-   <h3>Emails au client</h3><div class="mails">${mails}</div>`;
+   <h3>Emails au client</h3><div class="mails">${mails}</div></div>`;
   bindDrop();
   if(window.sbClient)loadTerrain(j.id);
   const ids=[...document.querySelectorAll("[data-by]")].map(e=>e.dataset.by).filter(Boolean);
@@ -1117,8 +1132,8 @@ async function renderSheet0(){
 // reliée au chantier (table devis, champ chantier), affichée dans le sous-onglet Chiffrage du chantier et, avant signature,
 // dans la Charge. Planning, Charge et Direction lisent ces chiffres ; les jours de pose sont recopiés dans la fiche (jp) pour
 // les écrans qui les lisent déjà.
-let shTab="suivi";
-function shTabs(){return`<div class="shtabs" role="tablist">${[["suivi","Suivi du chantier"],["chif","Chiffrage"]].map(([k,l])=>`<button type="button" role="tab" data-shtab="${k}" aria-selected="${shTab===k}">${l}</button>`).join("")}</div>`}
+let shTab="resume";
+function shTabs(){return`<div class="shtabs" role="tablist">${[["resume","Résumé"],["suivi","Suivi"],["fiches","Fiches"],["docs","Documents"],["planning","Planning et heures"],["chif","Chiffrage"]].map(([k,l])=>`<button type="button" role="tab" data-shtab="${k}" aria-selected="${shTab===k}">${l}</button>`).join("")}</div>`}
 const chifId=id=>{if(!id)return null;for(const[k,d]of PLN.devis)if(d&&d.chantier===id)return k;return null};
 const chifOf=id=>{const k=chifId(id);return k?{...dvVue(k),id:k}:null};
 function chifSug(id,j){const out=[],jn=depNorm(j.client||"");
@@ -4897,7 +4912,7 @@ button.plc{cursor:pointer}
 .dvdep{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:end;font-size:13px}.dvdep>label{width:auto;flex:0 1 170px}.dvdep>label:nth-child(2){flex-basis:90px}.dvdepx{flex:1 1 100%}.dvdepx summary{cursor:pointer;color:var(--muted);font-size:12.5px}.dvdepx[open]{display:flex;flex-wrap:wrap;gap:6px 10px}.dvdepx label{display:grid;gap:2px;font-size:11.5px;font-weight:600;color:var(--muted);flex:0 1 150px}.dvach{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:end}.dvach label{display:grid;gap:2px;font-size:11.5px;font-weight:600;color:var(--muted);flex:0 1 170px}.dvach .sub{font-size:12px;flex:1 1 200px}
 .dvwarn{color:var(--bad,#b3261e);font-weight:600}
 .rtarc{text-align:left;max-width:260px;margin-left:auto}.rtarc summary{cursor:pointer}
-.shtabs{display:flex;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 15px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:9px 14px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
+.shtabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 14px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:8px 10px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
 .chifv .pldv{display:block}
 .dvdet2{flex-basis:100%;margin-top:4px}.dvdet2 summary{cursor:pointer;font-weight:600}.dvdet2 h5{margin:10px 0 4px;font-size:14px}.dvdet2 p{margin:2px 0}.dvt{border-collapse:collapse;width:100%;font-size:13px}.dvt td{padding:3px 6px;border-bottom:1px solid var(--line,#ddd);vertical-align:top}.dvt td.n{text-align:right;white-space:nowrap}
 .dvprix{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;margin:8px 0 2px;padding:8px 12px;border-radius:10px;background:var(--sunk);font-size:14px}.dvprix .pm b{font-size:16px}.dvprix.ok{background:#e7f5ec}.dvprix.ko{background:#fdecea}
