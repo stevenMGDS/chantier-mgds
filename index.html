@@ -378,7 +378,8 @@ textarea{min-height:64px;resize:vertical}
     <h1>Chantiers MGDS<small id="sum">Chargement des chantiers…</small></h1>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="newBtn" hidden>Nouveau chantier</button></div>
   </header>
-  <nav class="tabs" id="tabs" hidden role="tablist"><button role="tab" data-tab="chantiers" aria-selected="true">Chantiers</button><button role="tab" data-tab="planning" aria-selected="false">Planning</button><button role="tab" data-tab="stock" aria-selected="false">Stock</button><button role="tab" data-tab="atelier" id="tabAtl" aria-selected="false" hidden>Atelier</button><button role="tab" data-tab="heures" id="tabHeures" aria-selected="false" hidden>Mes heures</button><button role="tab" data-tab="direction" id="tabDir" aria-selected="false" hidden>Direction</button><button role="tab" data-tab="reglages" id="tabReg" aria-selected="false" hidden>Réglages</button></nav>
+  <nav class="tabs" id="tabs" hidden role="tablist"><button role="tab" data-tab="accueil" id="tabAccueil" aria-selected="false">Accueil</button><button role="tab" data-tab="chantiers" aria-selected="true">Chantiers</button><button role="tab" data-tab="planning" aria-selected="false">Planning</button><button role="tab" data-tab="stock" aria-selected="false">Stock</button><button role="tab" data-tab="atelier" id="tabAtl" aria-selected="false" hidden>Atelier</button><button role="tab" data-tab="heures" id="tabHeures" aria-selected="false" hidden>Mes heures</button><button role="tab" data-tab="direction" id="tabDir" aria-selected="false" hidden>Direction</button><button role="tab" data-tab="reglages" id="tabReg" aria-selected="false" hidden>Réglages</button></nav>
+  <section id="tab-accueil" hidden aria-label="Accueil"><div id="afaire"></div><div id="afaireY"></div><div id="acAlertes"></div></section>
   <div id="tab-planning" hidden></div>
   <div id="tab-stock" hidden></div>
   <section id="tab-atelier" hidden aria-label="Atelier"></section>
@@ -386,7 +387,6 @@ textarea{min-height:64px;resize:vertical}
   <section id="tab-reglages" hidden aria-label="Réglages"></section>
   <section id="tab-heures" hidden aria-label="Mes heures"></section>
   <div id="tab-chantiers">
-  <div id="afaire"></div><div id="afaireY"></div>
   <div class="stats" id="stats"></div>
   <div class="tools">
     <div id="chips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
@@ -860,9 +860,20 @@ function ayRender(){const el=$("afaireY");if(!el)return;const P=window.mgdsProfi
    <ul>${T.map(t=>`<li class="${t.urg===2?"late":t.urg===1?"soon":""}"><span class="afi">${t.urg===2?"⚠":t.urg===1?"⏳":"•"}</span><div><b>${esc(t.quoi)}</b> · <button class="lnk" data-open="${esc(t.id)}">${esc(String(t.j.client||t.id))}</button>${t.lim?` · <span class="${t.urg===2?"afr":""}">${esc(t.lim)}</span>`:""}
      ${t.detail?`<br><span class="sub">${esc(t.detail)}</span>`:""}<br><span class="sub">➜ ${esc(t.action)}</span></div></li>`).join("")}</ul></details>`}
 document.addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList.contains("afy"))ayOuvert=e.target.open},true);
+// ---- Accueil (Steven, 01/12/2026, architecture B, étape 3) : ce que chacun a à faire, au même endroit : tâches de Marine,
+// de Yannick, et toutes les alertes des chantiers (retards, blocages), chantier par chantier ; un clic ouvre la fiche ----
+function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")return;
+  const L=[];for(const[id,j]of jobs){if(typeof done==="function"&&done(j))continue;
+    const A=[j.bloque?"Bloqué : "+j.bloque:"",...LATE.filter(R=>{try{return R[0](j)}catch(_){return false}}).map(R=>{try{return R[2](j)}catch(_){return""}})].filter(Boolean);
+    if(A.length)L.push({id,j,A})}
+  L.sort((a,b)=>(b.j.bloque?1:0)-(a.j.bloque?1:0)||b.A.length-a.A.length||String(a.j.client).localeCompare(String(b.j.client)));
+  const n=L.reduce((t,x)=>t+x.A.length,0);
+  el.innerHTML=`<section class="acal"><h3>Alertes des chantiers${n?` <span class="afb">${n}</span>`:""}</h3>
+   ${L.length?`<ul>${L.map(x=>`<li><button type="button" class="lnk" data-acopen="${esc(x.id)}">${esc(x.j.client||x.id)}</button><span class="sub">${x.A.map(esc).join(" · ")}</span></li>`).join("")}</ul>`:`<p class="sub">Aucune alerte : tout est à jour.</p>`}</section>`}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-acopen]");if(!b)return;shTab="resume";openSheet(b.dataset.acopen)});
 function afRender(){ayRender();const el=$("afaire");if(!el)return;if(!canWrite||!window.mgdsProfil||mgdsProfil.role!=="editeur"){el.innerHTML="";return}
   const T=afTaches(),ouv=T.filter(t=>!t.fait),marine=/marine/i.test(mgdsProfil.nom||mgdsProfil.email||"");
-  const b=document.querySelector('#tabs [data-tab="chantiers"]');if(b)b.innerHTML="Chantiers"+(ouv.length?` <span class="afb" aria-label="${ouv.length} tâche${ouv.length>1?"s":""} pour Marine">${ouv.length}</span>`:"");
+  const b=document.querySelector('#tabs [data-tab="accueil"]');if(b)b.innerHTML="Accueil"+(ouv.length?` <span class="afb" aria-label="${ouv.length} tâche${ouv.length>1?"s":""} pour Marine">${ouv.length}</span>`:"");
   if(!T.length){el.innerHTML="";return}
   const S=(window.REG||{}).synchro||{},ouvert=afOuvert??(marine||ouv.length>0);
   el.innerHTML=`<details class="afaire" ${ouvert?"open":""}><summary><b>À faire – Marine</b>${ouv.length?`<span class="afb">${ouv.length}</span>`:`<span class="sub">tout est fait</span>`}<span class="sub">${S.le?"dernier passage de la synchro : "+new Date(S.le).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(" "," à "):""}</span></summary>
@@ -1171,9 +1182,10 @@ document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.c
 function showTab(t){if(window.navTab)navTab(t);
   // Christophe (atelier, reserve_stock) voit aussi le Planning : charge de l'atelier et de la pose, devis en attente (Steven, 11/11/2026)
   if(window.mgdsProfil&&mgdsProfil.role==="atelier"&&t!=="stock"&&!(t==="heures"&&!$("tabHeures").hidden)&&!(t==="planning"&&mgdsProfil.reserve_stock===true))t="atelier";
-  if(!["chantiers","planning","stock","atelier","direction","heures","reglages"].includes(t)||(t==="direction"&&$("tabDir").hidden)||(t==="reglages"&&$("tabReg").hidden)||(t==="atelier"&&$("tabAtl").hidden)||(t==="heures"&&$("tabHeures").hidden))t="chantiers";
+  if(!["accueil","chantiers","planning","stock","atelier","direction","heures","reglages"].includes(t)||(t==="direction"&&$("tabDir").hidden)||(t==="reglages"&&$("tabReg").hidden)||(t==="atelier"&&$("tabAtl").hidden)||(t==="heures"&&$("tabHeures").hidden))t="accueil";
   document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
-  for(const k of ["chantiers","planning","stock","atelier","direction","heures","reglages"])$("tab-"+k).hidden=k!==t;
+  for(const k of ["accueil","chantiers","planning","stock","atelier","direction","heures","reglages"])$("tab-"+k).hidden=k!==t;
+  if(t==="accueil"&&window.acRender)acRender();
   if(t==="reglages")regRender();
   // Mes heures (Manu, 13/11/2026) : la page des heures dans l'appli, comme le planning
   if(t==="heures"&&!$("tab-heures").firstChild)$("tab-heures").innerHTML=`<iframe class="planframe" src="poseurs.html?embed=1#heures" title="Mes heures"></iframe>`;
@@ -4146,7 +4158,7 @@ async function loadDir(){try{const r=await dirDb.list();dirDocs=new Map(r.map(x=
   if(window.dirDb&&dirDb.ok())await loadDir();
   $("tabReg").hidden=!(canWrite&&window.mgdsProfil&&mgdsProfil.role==="editeur");regLoad();
   db.collection("chantiers").onSnapshot(snap=>{
-    jobs=new Map(snap.docs.map(d=>[d.id,d.data()]));
+    jobs=new Map(snap.docs.map(d=>[d.id,d.data()]));if(window.acRender&&!$("tab-accueil").hidden)setTimeout(acRender,0);
     if(!window.mgdsLien){window.mgdsLien=1;const m=/chantier=([^&]+)(?:&onglet=(\w+))?/.exec(window.mgdsHash0||location.hash);if(m)setTimeout(()=>mgdsOuvrir(decodeURIComponent(m[1]),m[2]),0)}render();renderDir();if(window.atlRender)atlRender();
     if(openId&&openId!=="__new"){
       if(document.activeElement&&$("sheet").contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))pendingSheet=true;
@@ -4967,6 +4979,7 @@ button.plc{cursor:pointer}
 .dvwarn{color:var(--bad,#b3261e);font-weight:600}
 .rtarc{text-align:left;max-width:260px;margin-left:auto}.rtarc summary{cursor:pointer}
 .thsum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin:4px 0 10px}.thtab{width:100%;border-collapse:collapse;font-size:14px}.thtab td,.thtab th{padding:6px 8px;border-bottom:1px solid var(--line,#d3dae4);text-align:left;vertical-align:top}.thtab .n{text-align:right;white-space:nowrap}.thtab tr.thval td{opacity:.7}.thatl{background:#e08a52;color:#1d2633;border-radius:4px;padding:1px 6px;font-size:13px}.thform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;background:var(--sunk,#e8eff8);border-radius:10px;padding:10px 12px;margin:6px 0 12px}.thform label{display:flex;flex-direction:column;font-size:13px}.thform label.wide{flex:1 1 220px}
+.acal{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0 4px;background:var(--surface)}.acal ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.acal li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:var(--sunk)}.acal li .lnk{justify-self:start;font-weight:700}
 .shtabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 14px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:8px 10px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
 .chifv .pldv{display:block}
 .dvdet2{flex-basis:100%;margin-top:4px}.dvdet2 summary{cursor:pointer;font-weight:600}.dvdet2 h5{margin:10px 0 4px;font-size:14px}.dvdet2 p{margin:2px 0}.dvt{border-collapse:collapse;width:100%;font-size:13px}.dvt td{padding:3px 6px;border-bottom:1px solid var(--line,#ddd);vertical-align:top}.dvt td.n{text-align:right;white-space:nowrap}
