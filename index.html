@@ -1114,8 +1114,9 @@ async function renderSheet0(){
    <h3>Documents du dossier</h3>
    ${(canWrite||canFill)&&assets?`<div class="drop" id="drop">Glissez ici devis, ARC, métré, photos… ou <label for="file">choisissez des fichiers</label><input type="file" id="file" multiple hidden accept=".pdf,image/*,.csv,.txt"><div class="sub" style="margin-top:4px">PDF et photos. Pour un Word ou un Excel, enregistrez-le d'abord en PDF.</div></div>`:`<p class="sub">Vous ne pouvez pas déposer de fichier sur cette page. Demandez à Steven de vous donner l'accès « Modifier ».</p>`}
    <ul class="docs">${docs||`<li style="grid-template-columns:1fr"><span class="sub">Aucun document pour l'instant.</span></li>`}</ul>
+   ${window.sbClient?`<h3>Photos des poseurs</h3><div class="terr" id="terrainPh"><span class="sub">Chargement…</span></div>`:""}
    </div><div class="shp" data-shp="planning" ${shTab==="planning"?"":"hidden"}>
-   ${window.sbClient?`<h3>Terrain (poseurs)<span class="sub" style="text-transform:none;letter-spacing:0">planning, heures et photos</span></h3><div class="terr" id="terrain"><span class="sub">Chargement…</span></div>`:""}
+   ${window.sbClient?`<h3>Planning et heures<span class="sub" style="text-transform:none;letter-spacing:0">planifié par Marine, pointé par les gars : pose et atelier ; c'est ici qu'on corrige</span></h3><div class="terr th" id="terrain"><span class="sub">Chargement…</span></div>`:""}
    </div>
    <div class="shp" data-shp="suivi" ${shTab==="suivi"?"":"hidden"}>
    <h3>Tâches de Yannick</h3>
@@ -1184,31 +1185,72 @@ window.mgdsHash0=location.hash;
 if(window.sbClient){$("tabs").hidden=false;document.addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b&&(b.closest("#tabs")||b.closest("#tab-atelier")||b.closest("#tab-direction")))showTab(b.dataset.tab)});showTab((location.hash||"").slice(1))}
 // ---- terrain : ce que les poseurs ont noté pour ce chantier ----
 const CAT={avant:"Avant chantier",fin:"Fin de chantier",conso_sortie:"Consommables sortis",conso_retour:"Consommables remis",autre:"Autres"};
+// ---- Planning et heures du chantier (Steven, 01/12/2026, architecture B, étape 2) ----
+// Un seul tableau, jour par jour et par personne : planifié (planning de Marine) et pointé (heures de pose et d'atelier,
+// commandes atelier du chantier comprises). Seul endroit où le bureau corrige, ajoute ou supprime des heures ; les gars
+// continuent de pointer dans « Mes heures ». Une ligne validée pour les salaires ne se modifie plus.
+const TH={id:null,P:[],H:[],noms:{},pers:[],aids:[],edit:null};
+const thH=n=>String(Math.round((+n||0)*100)/100).replace(".",",")+" h";
 async function loadTerrain(id){
-  const sb=window.sbClient,box=()=>$("terrain");
+  const sb=window.sbClient,box=()=>$("terrain"),boxPh=()=>$("terrainPh");
   try{
-    const [pl,hr,ph]=await Promise.all([
-      sb.from("planning").select("jour,poseur,note").eq("chantier",id).order("jour"),
-      sb.from("heures").select("poseur,jour,heures,valide_le").eq("chantier",id).order("jour"),
-      sb.from("photos").select("categorie,chemin,note,pris_le,poseur").eq("chantier",id).order("pris_le")]);
-    if(openId!==id||!box())return;
-    const P=pl.data||[],H=hr.data||[],F=ph.data||[];
-    const pids=[...new Set([...P,...H,...F].map(x=>x.poseur))];
-    const noms=pids.length?Object.fromEntries(((await sb.from("profils").select("id,nom,email").in("id",pids)).data||[]).map(p=>[p.id,p.nom||(p.email||"").split("@")[0]])):{};
-    const nm=i=>esc(noms[i]||"poseur");
-    let h="";
-    h+=`<div><h4>Planning</h4>${P.length?P.map(x=>`<div>${fr(x.jour)} · ${nm(x.poseur)}${x.note?" · "+esc(x.note):""}</div>`).join(""):`<span class="sub">Aucun jour planifié.</span>`}</div>`;
-    if(H.length){const per={};H.forEach(x=>{per[x.poseur]=(per[x.poseur]||0)+ +x.heures});const tot=H.reduce((a,x)=>a+ +x.heures,0),nv=H.filter(x=>!x.valide_le).length;
-      h+=`<div><h4>Heures passées : ${tot.toFixed(1).replace(".",",")} h${nv?` <span class="sub">(${nv} ligne${nv>1?"s":""} pas encore validée${nv>1?"s":""})</span>`:""}</h4><table>${Object.entries(per).map(([k,v])=>`<tr><td>${nm(k)}</td><td>${v.toFixed(1).replace(".",",")} h</td></tr>`).join("")}</table></div>`}
-    else if(!hr.error)h+=`<div><h4>Heures</h4><span class="sub">Aucune heure notée.</span></div>`;
+    const aids=[...atl.rows].filter(([,a])=>a.chantier===id).map(([k])=>k);
+    const hq=sb.from("heures").select("id,poseur,jour,heures,tache,atelier,chantier,note,valide_le");
+    const [pl,hr,ph,pr]=await Promise.all([
+      sb.from("planning").select("jour,poseur,note,libelle").eq("chantier",id).order("jour"),
+      aids.length?hq.or(`chantier.eq.${id},atelier.in.(${aids.map(a=>`"${a}"`).join(",")})`).order("jour"):hq.eq("chantier",id).order("jour"),
+      sb.from("photos").select("categorie,chemin,note,pris_le,poseur").eq("chantier",id).order("pris_le"),
+      sb.from("profils").select("id,nom,email,role")]);
+    if(openId!==id)return;
+    const noms=Object.fromEntries((pr.data||[]).map(p=>[p.id,p.nom||(p.email||"").split("@")[0]]));
+    Object.assign(TH,{id,P:pl.data||[],H:hr.data||[],noms,aids,pers:(pr.data||[]).filter(p=>p.role==="poseur"||p.role==="atelier"),edit:null});
+    thRender();
+    const F=ph.data||[],nm=i=>esc(noms[i]||"poseur");let h="";
     if(F.length){const urls=(await sb.storage.from("photos").createSignedUrls(F.map(x=>x.chemin),3600)).data||[];const u=Object.fromEntries(urls.map(x=>[x.path,x.signedUrl]));
       for(const c of Object.keys(CAT)){const L=F.filter(x=>x.categorie===c);if(!L.length)continue;
         h+=`<div><h4>${CAT[c]} (${L.length})</h4><div class="thumbs">${L.map(x=>`<a href="${esc(u[x.chemin]||"#")}" target="_blank" rel="noopener" title="${esc((x.note||"")+" · "+nm(x.poseur))}"><img loading="lazy" src="${esc(u[x.chemin]||"")}" alt="${esc(CAT[c])}"></a>`).join("")}</div></div>`}}
-    else h+=`<div><h4>Photos</h4><span class="sub">Aucune photo pour l'instant.</span></div>`;
-    h+=`<div class="sub">Les fiches remplies par les poseurs apparaissent dans Documents ci-dessus.</div>`;
-    if(openId===id&&box())box().innerHTML=h;
-  }catch(e){if(box())box().innerHTML=`<span class="sub">Impossible de charger les infos des poseurs pour le moment.</span>`}
+    else h=`<span class="sub">Aucune photo pour l'instant.</span>`;
+    if(openId===id&&boxPh())boxPh().innerHTML=h;
+  }catch(e){if(box())box().innerHTML=`<span class="sub">Impossible de charger le planning et les heures pour le moment.</span>`;if(boxPh())boxPh().innerHTML=""}
 }
+function thRender(){const box=$("terrain");if(!box||openId!==TH.id)return;const j=jobs.get(TH.id)||{},ed=canWrite;
+  const nm=i=>esc(TH.noms[i]||"?"),quoi=h=>h.atelier?`<span class="thatl">Atelier ${esc(h.atelier)}</span>`:h.tache?esc(h.tache):"Pose";
+  const isAtl=h=>!!h.atelier,poseH=TH.H.filter(h=>!isAtl(h)&&!h.tache).reduce((t,h)=>t+ +h.heures,0),atlH=TH.H.filter(isAtl).reduce((t,h)=>t+ +h.heures,0);
+  const C=typeof chifOf==="function"?chifOf(TH.id):null,jPrev=C&&+C.jp>0?dvJT(C):+j.jp||0,aPrev=TH.aids.reduce((t,a)=>t+(atlHeures(atl.rows.get(a)||{})||0),0)||(C?+C.ha||0:0);
+  const plJ=TH.P.filter(p=>!/atelier/i.test((p.note||"")+" "+(p.libelle||""))).length/2;
+  // une ligne par jour et par personne : planifié et pointé côte à côte
+  const K=new Map(),key=(d,p)=>d+"|"+p;
+  TH.P.forEach(p=>{const k=key(p.jour,p.poseur);if(!K.has(k))K.set(k,{jour:p.jour,poseur:p.poseur,pl:p,H:[]});else K.get(k).pl=p});
+  TH.H.forEach(h=>{const k=key(h.jour,h.poseur);if(!K.has(k))K.set(k,{jour:h.jour,poseur:h.poseur,pl:null,H:[]});K.get(k).H.push(h)});
+  const R=[...K.values()].sort((a,b)=>String(b.jour).localeCompare(String(a.jour))||nm(a.poseur).localeCompare(nm(b.poseur)));
+  const act=h=>!ed?"":h.valide_le?`<span class="sub">validée</span>`:`<button type="button" class="btn ghost" data-thedit="${h.id}">Modifier</button> <button type="button" class="btn ghost" data-thdel="${h.id}" aria-label="Supprimer">🗑</button>`;
+  const rows=R.map(r=>{const pl=r.pl?`✓${r.pl.note||r.pl.libelle?` <small class="sub">${esc(r.pl.note||r.pl.libelle)}</small>`:""}`:"–";
+    if(!r.H.length)return`<tr><td>${esc(fr(r.jour))}</td><td>${nm(r.poseur)}</td><td>${pl}</td><td class="sub">–</td><td class="n sub">pas d'heure</td><td></td><td>${ed?`<button type="button" class="btn ghost" data-thadd="${esc(r.jour)}|${esc(r.poseur)}">Ajouter</button>`:""}</td></tr>`;
+    return r.H.map((h,i)=>`<tr${h.valide_le?' class="thval"':""}><td>${i?"":esc(fr(r.jour))}</td><td>${i?"":nm(r.poseur)}</td><td>${i?"":pl}</td><td>${quoi(h)}</td><td class="n">${thH(h.heures)}</td><td><small class="sub">${esc(h.note||"")}</small></td><td>${act(h)}</td></tr>`).join("")}).join("");
+  const E=TH.edit,eh=E&&E.id?TH.H.find(h=>h.id===E.id):null,v=eh||E||{};
+  const form=ed&&E?`<form class="thform" data-thform="1"><b>${eh?"Modifier la ligne":"Ajouter des heures"}</b>
+    <label>Personne<select name="p" required>${TH.pers.map(p=>`<option value="${p.id}" ${p.id===v.poseur?"selected":""}>${esc(p.nom||p.email)}</option>`).join("")}</select></label>
+    <label>Jour<input type="date" name="j" min="2000-01-01" max="2099-12-31" value="${esc(v.jour||today())}" required></label>
+    <label>Quoi<select name="q"><option value="">Pose</option>${TH.aids.map(a=>`<option value="${esc(a)}" ${v.atelier===a?"selected":""}>Atelier ${esc(a)}</option>`).join("")}</select></label>
+    <label>Heures<input type="number" name="h" min="0" max="24" step="any" inputmode="decimal" value="${eh?esc(eh.heures):""}" required></label>
+    <label class="wide">Remarque<input type="text" name="n" value="${esc(((eh&&eh.note)||"").replace(/\s*·?\s*(ajouté|corrigé) par .*$/,""))}" placeholder="ex. heures d'avant l'appli"></label>
+    <span class="acts"><button class="btn">${eh?"Enregistrer":"Ajouter"}</button><button type="button" class="btn ghost" data-thcancel="1">Annuler</button></span></form>`:"";
+  box.innerHTML=`<div class="thsum"><span><b>Pose</b> : ${jPrev?plNf(jPrev)+" j prévus":"jours prévus à saisir (Chiffrage)"} · ${plNf(plJ)} j planifiés · <b>${plNf(poseH/PL_EQ)} j pointés</b> (${thH(poseH)})</span>
+     ${TH.aids.length||aPrev||atlH?`<span><b>Atelier</b> : ${aPrev?thH(aPrev)+" prévues":"heures prévues à saisir"} · <b>${thH(atlH)} pointées</b></span>`:""}
+     ${ed&&!E?`<button type="button" class="btn" data-thadd="1">+ Ajouter des heures</button>`:""}</div>${form}
+   ${R.length?`<div class="tbl"><table class="thtab"><thead><tr><th>Jour</th><th>Personne</th><th>Planifié</th><th>Quoi</th><th class="n">Pointé</th><th>Remarque</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:`<p class="sub">Aucun jour planifié ni aucune heure pointée pour ce chantier.</p>`}`}
+document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-thadd],[data-thedit],[data-thdel],[data-thcancel]");if(!t||!$("terrain")||!$("terrain").contains(t))return;
+  if(t.dataset.thcancel){TH.edit=null;thRender();return}
+  if(t.dataset.thadd){const [jour,poseur]=t.dataset.thadd==="1"?[today(),""]:t.dataset.thadd.split("|");TH.edit={jour,poseur};thRender();return}
+  if(t.dataset.thedit){TH.edit={id:+t.dataset.thedit};thRender();return}
+  if(t.dataset.thdel){const h=TH.H.find(x=>x.id===+t.dataset.thdel);if(!h||!confirm(`Supprimer ${thH(h.heures)} du ${fr(h.jour)} (${TH.noms[h.poseur]||""}) ?`))return;
+    const{error}=await window.sbClient.from("heures").delete().eq("id",h.id);if(error){toast("Suppression refusée par la base.");return}toast("Ligne supprimée.");loadTerrain(TH.id)}});
+document.addEventListener("submit",async e=>{const f=e.target;if(!f.dataset||!f.dataset.thform)return;e.preventDefault();
+  const h=+String(f.h.value).replace(",",".");if(!(h>0&&h<=24)){toast("Nombre d'heures entre 0 et 24 (une ligne par jour).");return}
+  const E=TH.edit||{},qui=(window.mgdsProfil||{}).nom||"le bureau",rq=(f.n.value||"").replace(/\s*·?\s*(ajouté|corrigé) par .*$/,"").trim(),aid=f.q.value||null;
+  const row={poseur:f.p.value,jour:f.j.value||today(),chantier:TH.id,atelier:aid,tache:aid?"Fabrication":null,heures:h,note:(rq?rq+" · ":"")+(E.id?"corrigé":"ajouté")+" par "+qui};
+  const sb=window.sbClient,{error}=E.id?await sb.from("heures").update(row).eq("id",E.id):await sb.from("heures").insert(row);
+  if(error){toast("Enregistrement refusé par la base : "+(error.message||""));return}toast(E.id?"Ligne modifiée.":"Heures ajoutées.");TH.edit=null;loadTerrain(TH.id)});
 function renderNew(){
   $("sheet").innerHTML=`<div class="head"><h2>Nouveau chantier</h2><button class="btn ghost" id="close">Fermer</button></div>
   <form id="newForm" class="fields">
@@ -4912,6 +4954,7 @@ button.plc{cursor:pointer}
 .dvdep{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:end;font-size:13px}.dvdep>label{width:auto;flex:0 1 170px}.dvdep>label:nth-child(2){flex-basis:90px}.dvdepx{flex:1 1 100%}.dvdepx summary{cursor:pointer;color:var(--muted);font-size:12.5px}.dvdepx[open]{display:flex;flex-wrap:wrap;gap:6px 10px}.dvdepx label{display:grid;gap:2px;font-size:11.5px;font-weight:600;color:var(--muted);flex:0 1 150px}.dvach{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:end}.dvach label{display:grid;gap:2px;font-size:11.5px;font-weight:600;color:var(--muted);flex:0 1 170px}.dvach .sub{font-size:12px;flex:1 1 200px}
 .dvwarn{color:var(--bad,#b3261e);font-weight:600}
 .rtarc{text-align:left;max-width:260px;margin-left:auto}.rtarc summary{cursor:pointer}
+.thsum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin:4px 0 10px}.thtab{width:100%;border-collapse:collapse;font-size:14px}.thtab td,.thtab th{padding:6px 8px;border-bottom:1px solid var(--line,#d3dae4);text-align:left;vertical-align:top}.thtab .n{text-align:right;white-space:nowrap}.thtab tr.thval td{opacity:.7}.thatl{background:#e08a52;color:#1d2633;border-radius:4px;padding:1px 6px;font-size:13px}.thform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;background:var(--sunk,#e8eff8);border-radius:10px;padding:10px 12px;margin:6px 0 12px}.thform label{display:flex;flex-direction:column;font-size:13px}.thform label.wide{flex:1 1 220px}
 .shtabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 14px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:8px 10px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
 .chifv .pldv{display:block}
 .dvdet2{flex-basis:100%;margin-top:4px}.dvdet2 summary{cursor:pointer;font-weight:600}.dvdet2 h5{margin:10px 0 4px;font-size:14px}.dvdet2 p{margin:2px 0}.dvt{border-collapse:collapse;width:100%;font-size:13px}.dvt td{padding:3px 6px;border-bottom:1px solid var(--line,#ddd);vertical-align:top}.dvt td.n{text-align:right;white-space:nowrap}
