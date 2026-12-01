@@ -789,7 +789,8 @@ const ORDER=Object.fromEntries(STEPS.map((s,i)=>[s.k,i]));
 // ---------- Valider le planning (Steven, 23/11/2026) ----------
 // Marine (ou Steven) dépose l'Excel PLANNING : stockage « outil » planning/PLANNING_<date>.xlsx + ligne planning_validation.
 // La validation (dès le jeudi) vaut pour l'envoi du vendredi matin suivant ; « semaine » = lundi de la semaine planifiée.
-const plvQui=()=>canWrite&&window.mgdsProfil&&mgdsProfil.role==="editeur"&&/marine|steven/i.test((mgdsProfil.nom||"")+" "+(mgdsProfil.email||""));
+// Steven, 01/12/2026 : Marine et Stéphanie ont exactement les mêmes accès que Steven, partout
+const plvQui=()=>canWrite&&window.mgdsProfil&&mgdsProfil.role==="editeur";
 function plvSemaine(){const d=new Date(),wd=d.getDay();let k=(5-wd+7)%7;if(wd===5&&d.getHours()>=8)k=7;if(wd===6)k=6;const v=new Date(d.getFullYear(),d.getMonth(),d.getDate()+k+3);
   return v.getFullYear()+"-"+pad(v.getMonth()+1)+"-"+pad(v.getDate())}
 let plvRows=null,plvNoms={},plvMsg="";
