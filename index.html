@@ -941,6 +941,8 @@ function save(id,patch){
 function toast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3200)}
 
 // ---------- fiche ----------
+// ouvrir un chantier sur un onglet depuis une autre page (espace poseurs, lien #chantier=…&onglet=…), 01/12/2026
+window.mgdsOuvrir=(id,tab)=>{if(!jobs.has(id)){toast("Chantier introuvable : "+id);return}if(window.showTab)try{showTab("chantiers")}catch(_){}shTab=tab||"resume";openSheet(id)};
 function openSheet(id){openId=id;renderSheet();$("sheet").hidden=false;$("scrim").hidden=false;$("sheet").scrollTop=0}
 function closeSheet(){openId=null;if(typeof shTab!=="undefined")shTab="resume";$("sheet").hidden=true;$("scrim").hidden=true}
 // pose : 2 dates proposées (steps.poseprop.d et pose2), date retenue = steps.posevalid.d
@@ -1116,7 +1118,7 @@ async function renderSheet0(){
    <ul class="docs">${docs||`<li style="grid-template-columns:1fr"><span class="sub">Aucun document pour l'instant.</span></li>`}</ul>
    ${window.sbClient?`<h3>Photos des poseurs</h3><div class="terr" id="terrainPh"><span class="sub">Chargement…</span></div>`:""}
    </div><div class="shp" data-shp="planning" ${shTab==="planning"?"":"hidden"}>
-   ${window.sbClient?`<h3>Planning et heures<span class="sub" style="text-transform:none;letter-spacing:0">planifié par Marine, pointé par les gars : pose et atelier ; c'est ici qu'on corrige</span></h3><div class="terr th" id="terrain"><span class="sub">Chargement…</span></div>`:""}
+   ${window.sbClient?`<h3>Planning et heures<span class="sub" style="text-transform:none;letter-spacing:0">planifié par Marine, pointé par les gars et l'atelier ; se met à jour tout seul</span></h3><div class="terr th" id="terrain"><span class="sub">Chargement…</span></div>`:""}
    </div>
    <div class="shp" data-shp="suivi" ${shTab==="suivi"?"":"hidden"}>
    <h3>Tâches de Yannick</h3>
@@ -1213,7 +1215,16 @@ async function loadTerrain(id){
     if(openId===id&&boxPh())boxPh().innerHTML=h;
   }catch(e){if(box())box().innerHTML=`<span class="sub">Impossible de charger le planning et les heures pour le moment.</span>`;if(boxPh())boxPh().innerHTML=""}
 }
-function thRender(){const box=$("terrain");if(!box||openId!==TH.id)return;const j=jobs.get(TH.id)||{},ed=canWrite;
+// mise à jour automatique (Steven, 01/12/2026) : une heure pointée dans « Mes heures » ou à l'atelier, ou un planning importé,
+// met la fiche à jour toute seule : temps réel de la base, et relecture toutes les minutes en secours
+(()=>{let ch=null,tm=null;const go=()=>{clearTimeout(tm);tm=setTimeout(()=>{if(openId&&$("terrain")&&TH.id===openId)loadTerrain(openId)},800)};
+  const sub=()=>{if(ch||!window.sbClient)return;try{ch=sbClient.channel("chantier-heures").on("postgres_changes",{event:"*",schema:"public",table:"heures"},go).on("postgres_changes",{event:"*",schema:"public",table:"planning"},go).subscribe()}catch(_){}};
+  setInterval(()=>{sub();if(!document.hidden&&openId&&shTab==="planning"&&!TH.edit)go()},60000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&openId&&shTab==="planning")go()});
+  window.thSub=sub})();
+// Steven, 01/12/2026 : pas de double saisie. Marine corrige les heures des gars (espace poseurs, Heures), Christophe celles de
+// l'atelier (Atelier › Analyse) ; cet onglet les affiche, en lecture seule, et se met à jour tout seul.
+function thRender(){if(window.thSub)thSub();const box=$("terrain");if(!box||openId!==TH.id)return;const j=jobs.get(TH.id)||{},ed=false;
   const nm=i=>esc(TH.noms[i]||"?"),quoi=h=>h.atelier?`<span class="thatl">Atelier ${esc(h.atelier)}</span>`:h.tache?esc(h.tache):"Pose";
   const isAtl=h=>!!h.atelier,poseH=TH.H.filter(h=>!isAtl(h)&&!h.tache).reduce((t,h)=>t+ +h.heures,0),atlH=TH.H.filter(isAtl).reduce((t,h)=>t+ +h.heures,0);
   const C=typeof chifOf==="function"?chifOf(TH.id):null,jPrev=C&&+C.jp>0?dvJT(C):+j.jp||0,aPrev=TH.aids.reduce((t,a)=>t+(atlHeures(atl.rows.get(a)||{})||0),0)||(C?+C.ha||0:0);
@@ -1237,7 +1248,7 @@ function thRender(){const box=$("terrain");if(!box||openId!==TH.id)return;const 
     <span class="acts"><button class="btn">${eh?"Enregistrer":"Ajouter"}</button><button type="button" class="btn ghost" data-thcancel="1">Annuler</button></span></form>`:"";
   box.innerHTML=`<div class="thsum"><span><b>Pose</b> : ${jPrev?plNf(jPrev)+" j prévus":"jours prévus à saisir (Chiffrage)"} · ${plNf(plJ)} j planifiés · <b>${plNf(poseH/PL_EQ)} j pointés</b> (${thH(poseH)})</span>
      ${TH.aids.length||aPrev||atlH?`<span><b>Atelier</b> : ${aPrev?thH(aPrev)+" prévues":"heures prévues à saisir"} · <b>${thH(atlH)} pointées</b></span>`:""}
-     ${ed&&!E?`<button type="button" class="btn" data-thadd="1">+ Ajouter des heures</button>`:""}</div>${form}
+     <span class="sub">Mis à jour automatiquement. Corrections : heures des gars dans « Heures » (Marine), atelier dans Atelier › Analyse (Christophe).</span></div>${form}
    ${R.length?`<div class="tbl"><table class="thtab"><thead><tr><th>Jour</th><th>Personne</th><th>Planifié</th><th>Quoi</th><th class="n">Pointé</th><th>Remarque</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:`<p class="sub">Aucun jour planifié ni aucune heure pointée pour ce chantier.</p>`}`}
 document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-thadd],[data-thedit],[data-thdel],[data-thcancel]");if(!t||!$("terrain")||!$("terrain").contains(t))return;
   if(t.dataset.thcancel){TH.edit=null;thRender();return}
@@ -4135,7 +4146,8 @@ async function loadDir(){try{const r=await dirDb.list();dirDocs=new Map(r.map(x=
   if(window.dirDb&&dirDb.ok())await loadDir();
   $("tabReg").hidden=!(canWrite&&window.mgdsProfil&&mgdsProfil.role==="editeur");regLoad();
   db.collection("chantiers").onSnapshot(snap=>{
-    jobs=new Map(snap.docs.map(d=>[d.id,d.data()]));render();renderDir();if(window.atlRender)atlRender();
+    jobs=new Map(snap.docs.map(d=>[d.id,d.data()]));
+    if(!window.mgdsLien){window.mgdsLien=1;const m=/chantier=([^&]+)(?:&onglet=(\w+))?/.exec(window.mgdsHash0||location.hash);if(m)setTimeout(()=>mgdsOuvrir(decodeURIComponent(m[1]),m[2]),0)}render();renderDir();if(window.atlRender)atlRender();
     if(openId&&openId!=="__new"){
       if(document.activeElement&&$("sheet").contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))pendingSheet=true;
       else renderSheet();
