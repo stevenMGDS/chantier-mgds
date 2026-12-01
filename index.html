@@ -942,7 +942,7 @@ function toast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTime
 
 // ---------- fiche ----------
 function openSheet(id){openId=id;renderSheet();$("sheet").hidden=false;$("scrim").hidden=false;$("sheet").scrollTop=0}
-function closeSheet(){openId=null;$("sheet").hidden=true;$("scrim").hidden=true}
+function closeSheet(){openId=null;if(typeof shTab!=="undefined")shTab="suivi";$("sheet").hidden=true;$("scrim").hidden=true}
 // pose : 2 dates proposées (steps.poseprop.d et pose2), date retenue = steps.posevalid.d
 function poseDates(j){return[sd(j,"poseprop"),j.pose2||""].filter(Boolean)}
 function poseOk(j){return sd(j,"posevalid")||""}
@@ -975,6 +975,7 @@ async function renderSheet0(){
   if(!openId)return;
   if(openId==="__new"){renderNew();return}
   const j={id:openId,...(jobs.get(openId)||{})};
+  if(shTab==="chif"){$("sheet").innerHTML=`<div class="head"><div><h2>${esc(j.client)}</h2><div class="mono">${esc(j.id)}</div></div><button class="btn ghost" id="close">Fermer</button></div>${shTabs()}${chifHtml(j)}`;return}
   const ro=canWrite?"":"disabled",roT=canWrite||canFill?"":"disabled"; // roT : ce que le terrain (Stéphanie, Yannick) peut aussi changer
   const cur=curStep(j);
   const tag=k=>{const st=stateOf(j,k);return st==="blk"?'<span class="state blk">bloqué</span>':st==="late"?'<span class="state late">en retard</span>':st==="part"?'<span class="state late">partiel</span>':k===cur?'<span class="state cur">à faire</span>':""};
@@ -1052,7 +1053,7 @@ async function renderSheet0(){
       ctl+=`<li>Consommables : pose ${esc(demPose(l0))}${l0.src==="estimée"?" — estimée d'après "+esc(l0.why):l0.src?" — "+esc(l0.why):""}. ${DL.filter(l=>l.etat==="res").length} ligne(s) réservée(s)${cm.length?", "+cm.length+" à commander":""}${DL.filter(l=>l.etat==="tard").length?", "+DL.filter(l=>l.etat==="tard").length+" plus tard":""}.</li>`;
       al.forEach(l=>{ctl+=`<li class="alerte">Pas couvert à 2 semaines de la pose : ${esc(l.a.nom)}${l.a.coloris?" "+esc(l.a.coloris):""}, manque ${nb(Math.ceil(l.manque))} ${esc(stkU(l.a,Math.ceil(l.manque)))}. À commander tout de suite.</li>`})}}
   else if(!stk.loading&&window.sbClient&&(j.docs||[]).some(d=>d.besoins)){stk.loading=1;stkLoad().then(()=>{stk.loading=0;if(openId===j.id)renderSheet()}).catch(()=>{stk.loading=0})}
-  $("sheet").innerHTML=`<div class="head"><div><h2>${esc(j.client)}</h2><div class="mono">${esc(j.id)}</div></div><button class="btn ghost" id="close">Fermer</button></div>
+  $("sheet").innerHTML=`<div class="head"><div><h2>${esc(j.client)}</h2><div class="mono">${esc(j.id)}</div></div><button class="btn ghost" id="close">Fermer</button></div>${shTabs()}
    ${(()=>{// délai et temps prévus, en tête de fiche (Steven, 17/11/2026) : semaine de pose prévue (j.delai = lundi) et jours de pose (j.jp, 1 jour = 2 poseurs)
      const D=window.plDecompte&&window.PLN_OK&&PLN_OK()?plDecompte(openId,j):null,f=n=>String(Math.round(n*10)/10).replace(".",",");let P=null;try{P=posePrevue(openId,j)}catch(_){}
      const autre=P&&P.d&&P.src!=="délai prévu"&&(!j.delai||sem(P.d)!==sem(j.delai))?`pose ${P.src==="planning"?"au planning de Marine":"retenue par l'appli"} : ${sem(P.d)}${P.src==="planning"?"":" ("+esc(P.why||P.src)+")"}`:"";
@@ -1111,6 +1112,43 @@ async function renderSheet0(){
   const ids=[...document.querySelectorAll("[data-by]")].map(e=>e.dataset.by).filter(Boolean);
   if(user&&ids.length){const ps=await user.profiles(ids);document.querySelectorAll("[data-by]").forEach(e=>{const p=ps[e.dataset.by];if(p&&p.name)e.textContent="par "+p.name})}
 }
+// ---- Chiffrage du chantier (Steven, 01/12/2026, architecture B, étape 1) ----
+// Le chiffrage (prix, achats réels, jours de pose, heures d'atelier, frais) a un seul endroit de saisie : la fiche « devis »
+// reliée au chantier (table devis, champ chantier), affichée dans le sous-onglet Chiffrage du chantier et, avant signature,
+// dans la Charge. Planning, Charge et Direction lisent ces chiffres ; les jours de pose sont recopiés dans la fiche (jp) pour
+// les écrans qui les lisent déjà.
+let shTab="suivi";
+function shTabs(){return`<div class="shtabs" role="tablist">${[["suivi","Suivi du chantier"],["chif","Chiffrage"]].map(([k,l])=>`<button type="button" role="tab" data-shtab="${k}" aria-selected="${shTab===k}">${l}</button>`).join("")}</div>`}
+const chifId=id=>{if(!id)return null;for(const[k,d]of PLN.devis)if(d&&d.chantier===id)return k;return null};
+const chifOf=id=>{const k=chifId(id);return k?{...dvVue(k),id:k}:null};
+function chifSug(id,j){const out=[],jn=depNorm(j.client||"");
+  for(const[k,d]of PLN.devis){if(!d||d.chantier||d.etat==="perdu")continue;const m=dvMatch(d),nom=dvNom(d.client);if((m&&m.id===id)||(nom&&jn.includes(nom)))out.push([k,d])}return out}
+// jours de pose du chiffrage (à N personnes) en journées d'équipe de 2, comme dans la fiche
+const chifJp=d=>{const p=Math.max(1,+((d.dep||{}).pers)||2);return +d.jp>0?Math.round(+d.jp*p/2*2)/2:""};
+async function chifMiroir(k){const d=PLN.devis.get(k);if(!d||!d.chantier||!jobs.has(d.chantier))return;const j=jobs.get(d.chantier),v=chifJp(d);
+  if(v!==""&&+j.jp!==v){jobs.set(d.chantier,{...j,jp:v});save(d.chantier,{jp:v})}}
+async function chifEnsure(id){let k=chifId(id);if(k)return k;const j=jobs.get(id)||{};k="DV"+Date.now().toString(36);
+  const dep={pers:2,retours:"we"};if(j.ville){try{await depDuLieu(j.ville,dep)}catch(_){}}
+  const d={client:j.client||id,etat:"signe",clos:today(),chantier:id,cree:today(),par:me||"",jp:+j.jp>0?+j.jp:"",dep};
+  const pv=(typeof dirDocs!=="undefined"&&dirDocs.get("prev_"+id)||{}).achat;if(pv!=null)d.achats=+pv;
+  const ok=await dvSave(k,d);return ok?k:null}
+function chifHtml(j){
+  if(PLN.devisOk==null){plLoad().then(()=>{if(openId===j.id&&shTab==="chif")renderSheet()});return`<p class="sub">Chargement du chiffrage…</p>`}
+  if(PLN.devisOk===false)return`<p class="sub">Le chiffrage n'a pas pu être chargé. Rechargez la page.</p>`;
+  const k=chifId(j.id);
+  if(!k){const S=chifSug(j.id,j);
+    return`<div class="chifv"><p><b>Ce chantier n'a pas encore de chiffrage dans l'appli.</b></p>
+     ${S.length?`<p class="sub">Devis de la Charge qui ressemble${S.length>1?"nt":""} à ce chantier :</p>`+S.map(([kk,d])=>`<p><button type="button" class="btn" data-chiflie="${esc(kk)}" ${plW()?"":"disabled"}>Relier « ${esc(d.client)} » · ${plEur(+d.montant||0)}${(d.etat||"attente")==="attente"?" · en attente":""}</button></p>`).join(""):""}
+     ${plW()?`<p><button type="button" class="btn ${S.length?"ghost":""}" data-chifnew="1">Créer le chiffrage de ce chantier</button></p>`:""}
+     <p class="sub">Le chiffrage est le seul endroit où l'on saisit le prix, les achats réels, les jours de pose, les heures d'atelier et les frais de déplacement. Charge, Planning et Direction lisent ces chiffres.</p></div>`}
+  const d={...dvVue(k),id:k};if(DV_BR.has(k))d._br=1;
+  return`<div class="chifv"><p class="sub">Seul endroit de saisie du chiffrage de ce chantier : Charge, Planning et Direction le lisent. Les jours de pose sont recopiés dans le suivi du chantier.</p><datalist id="depVilles">${DEP_V.map(v=>`<option value="${esc(v[0])}">`).join("")}</datalist><div class="pldv">${dvRow(d)}</div></div>`}
+document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-shtab],[data-chiflie],[data-chifnew]");if(!t||!openId)return;
+  if(t.dataset.shtab){shTab=t.dataset.shtab;$("sheet").scrollTop=0;renderSheet();return}
+  if(!plW())return;t.disabled=true;
+  if(t.dataset.chiflie){const k=t.dataset.chiflie,d=PLN.devis.get(k)||{};const ok=await dvSave(k,{chantier:openId,...((d.etat||"attente")==="attente"?{etat:"signe",clos:today()}:{})});
+    if(ok){toast("Devis relié au chantier.");await chifMiroir(k)}renderSheet();return}
+  if(t.dataset.chifnew){const k=await chifEnsure(openId);if(k)toast("Chiffrage créé : complétez-le ici.");renderSheet()}});
 // ---- onglets (version en ligne seulement) ----
 function showTab(t){if(window.navTab)navTab(t);
   // Christophe (atelier, reserve_stock) voit aussi le Planning : charge de l'atelier et de la pose, devis en attente (Steven, 11/11/2026)
@@ -3743,7 +3781,9 @@ function rtArcs(arcs){const L=[...arcs].sort((a,b)=>(a.ht==null)-(b.ht==null)),v
 function rtData(){
   const O=rtObj(),staff=dirH.staff||new Set(),A=new Map();
   const get=id=>{if(!A.has(id))A.set(id,{id,j:jobs.get(id),poseH:0,posAtlH:0,atlH:0,atlP:0,jPrev:0,jSrc:""});return A.get(id)};
-  for(const[id,j]of jobs){const o=get(id);if(+j.jp>0){o.jPrev=+j.jp;o.jSrc="jp"}else{const t=typeof plJoursDv==="function"?plJoursDv(id,0):0;if(t){o.jPrev=t;o.jSrc="devis"}}}
+  // jours prévus : le chiffrage du chantier (pose + route, en journées d'équipe de 2), sinon la fiche (01/12/2026)
+  for(const[id,j]of jobs){const o=get(id),C=typeof chifOf==="function"?chifOf(id):null;o.chif=C;
+    if(C&&+C.jp>0){o.jPrev=dvJT(C);o.jSrc="chiffrage"}else if(+j.jp>0){o.jPrev=+j.jp;o.jSrc="jp"}}
   const cmd=new Map();for(const[aid,a]of atl.rows)if(a.chantier&&jobs.has(a.chantier)){cmd.set(aid,a.chantier);get(a.chantier).atlP+=atlHeures(a)||0}
   for(const h of dirH.hs){const n=+h.heures||0;
     if(h.atelier){const c=cmd.get(h.atelier);if(!c)continue;if(staff.has(h.poseur))get(c).atlH+=n;else get(c).posAtlH+=n}
@@ -3752,10 +3792,13 @@ function rtData(){
   for(const[id,n]of pj){const o=A.get(id);if(o&&!o.jPrev){o.jPrev=n/2;o.jSrc="planning"}}
   const fac={};dirLines().forEach(l=>{if(jobs.has(l.aff))fac[l.aff]=(fac[l.aff]||0)+(l.ht||0)});
   return[...A.values()].map(o=>{
-    const v=dirDocs.get("vente_"+o.id)||{},AR=rtArcs((dirDocs.get("achat_"+o.id)||{}).arcs||[]),pv=(dirDocs.get("prev_"+o.id)||{}).achat;
+    const C=o.chif,v=dirDocs.get("vente_"+o.id)||{},AR=rtArcs((dirDocs.get("achat_"+o.id)||{}).arcs||[]),
+      pv=C&&+C.achats>0?+C.achats+dvFraisMarge(C):(dirDocs.get("prev_"+o.id)||{}).achat; // achats du chiffrage, frais compris
+    if(C&&!o.atlP&&+C.ha>0)o.atlP=+C.ha;
     const arc=AR.total,f=fac[o.id]||0;o.arcs=AR;
     o.vente=+v.ht||0;o.venteMan=!!v.man;o.venteDoc=(v.devis||[]).map(d=>d.doc).join(", ");o.illis=(v.illisibles||[]).length;
-    o.achP=pv!=null?+pv:arc;o.achPSrc=pv!=null?"prévu":arc?"ARC":"";o.achR=f||arc;o.achRSrc=f?"factures":arc?"ARC":"";
+    o.achP=pv!=null?+pv:arc;o.achPSrc=pv!=null?(C&&+C.achats>0?"chiffrage":"prévu"):arc?"ARC":"";
+    if(!o.vente&&C&&+C.montant>0){o.vente=+C.montant;o.venteDoc="chiffrage"}o.achR=f||arc;o.achRSrc=f?"factures":arc?"ARC":"";
     o.jReel=(o.poseH+o.posAtlH)/PL_EQ;o.fin=o.j?done(o.j):false;
     // actualisé : on garde le plus grand du prévu et du réalisé (un chantier en cours n'a pas encore tout consommé)
     o.jAct=Math.max(o.jPrev,o.jReel);o.atlAct=Math.max(o.atlP,o.atlH);o.achAct=Math.max(o.achP,o.achR);
@@ -3874,9 +3917,9 @@ function rtHtml(){
      <div class="tbl"><table class="rttab"><thead><tr><th>Chantier</th><th class="n">Vente HT</th><th class="n">Achats</th><th class="n">Atelier</th><th class="n">Pose (journées d'équipe)</th><th class="n">Marge jour<br><small>pose · atelier · total</small></th><th class="rtbc">Face à l'objectif</th></tr></thead><tbody>
      ${L.map(o=>`<tr><td><button class="lnk" data-open="${esc(o.id)}">${esc(o.j?o.j.client:o.id)}</button>${o.manque.length?`<br><small class="rtm">à compléter : ${o.manque.join(", ")}</small>`:""}</td>
        <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-rtv="${esc(o.id)}" value="${o.vente?Math.round(o.vente):""}" placeholder="à saisir" aria-label="Vente HT de ${esc(o.j?o.j.client:o.id)}" title="${esc(o.venteMan?"Saisi à la main (vider la case pour revenir au devis)":o.venteDoc?"Lu dans : "+o.venteDoc:o.illis?"Devis scanné, illisible : à saisir":"Aucun devis lu")}" style="max-width:110px;text-align:right">${o.venteMan?`<br><small class="sub">saisi</small>`:""}</td>
-       <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-prev="${esc(o.id)}" value="${o.achPSrc==="prévu"?Math.round(o.achP):""}" placeholder="${o.achAct?Math.round(o.achAct):"à saisir"}" aria-label="Achats prévus HT de ${esc(o.j?o.j.client:o.id)}" title="Achats prévus HT (déboursé matière du devis). Sans saisie : ARC lus, puis factures affectées." style="max-width:110px;text-align:right">${o.achRSrc||o.achPSrc?`<br><small class="sub" title="${esc(o.arcs.list.map(a=>a.doc+" : "+(a.ht!=null?eur2(+a.ht):"illisible")).join("\n")+(o.arcs.dup.length?"\n— comptés une seule fois : "+o.arcs.dup.map(a=>a.doc).join(", "):""))}">${esc(o.achRSrc==="factures"?"factures "+eur(o.achR):o.achPSrc==="prévu"?(o.achRSrc==="ARC"?"saisi · ARC "+eur(o.achR):"saisi"):o.arcs.list.length+" ARC"+(o.arcs.dup.length?" · "+o.arcs.dup.length+" doublon"+(o.arcs.dup.length>1?"s":"")+" écarté"+(o.arcs.dup.length>1?"s":""):""))}</small>`:""}${o.arcs.list.length?`<details class="rtarc"><summary class="sub">détail</summary>${o.arcs.list.map(a=>`<div class="sub">${esc(a.doc)} : ${a.ht!=null?eur2(+a.ht):"<b class=rtm>illisible</b>"}</div>`).join("")}${o.arcs.dup.map(a=>`<div class="sub"><s>${esc(a.doc)}</s> doublon</div>`).join("")}</details>`:""}</td>
+       <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-prev="${esc(o.id)}" value="${o.achPSrc==="chiffrage"?Math.round(+o.chif.achats):o.achPSrc==="prévu"?Math.round(o.achP):""}" placeholder="${o.achAct?Math.round(o.achAct):"à saisir"}" aria-label="Achats prévus HT de ${esc(o.j?o.j.client:o.id)}" title="Achats prévus HT (déboursé matière du devis). Sans saisie : ARC lus, puis factures affectées." style="max-width:110px;text-align:right">${o.achRSrc||o.achPSrc?`<br><small class="sub" title="${esc(o.arcs.list.map(a=>a.doc+" : "+(a.ht!=null?eur2(+a.ht):"illisible")).join("\n")+(o.arcs.dup.length?"\n— comptés une seule fois : "+o.arcs.dup.map(a=>a.doc).join(", "):""))}">${esc(o.achPSrc==="chiffrage"?"chiffrage"+(o.achP>+o.chif.achats?" + frais "+eur(o.achP-o.chif.achats):"")+(o.achR?" · "+(o.achRSrc==="factures"?"factures ":"ARC ")+eur(o.achR):""):o.achRSrc==="factures"?"factures "+eur(o.achR):o.achPSrc==="prévu"?(o.achRSrc==="ARC"?"saisi · ARC "+eur(o.achR):"saisi"):o.arcs.list.length+" ARC"+(o.arcs.dup.length?" · "+o.arcs.dup.length+" doublon"+(o.arcs.dup.length>1?"s":"")+" écarté"+(o.arcs.dup.length>1?"s":""):""))}</small>`:""}${o.arcs.list.length?`<details class="rtarc"><summary class="sub">détail</summary>${o.arcs.list.map(a=>`<div class="sub">${esc(a.doc)} : ${a.ht!=null?eur2(+a.ht):"<b class=rtm>illisible</b>"}</div>`).join("")}${o.arcs.dup.map(a=>`<div class="sub"><s>${esc(a.doc)}</s> doublon</div>`).join("")}</details>`:""}</td>
        <td class="n">${o.atlAct?h1(o.atlAct)+" h":"–"}${o.atlP||o.atlH?`<br><small class="sub">${h1(o.atlH)} / ${h1(o.atlP)} h</small>`:""}${o.hasAtl?`<br><input type="number" min="0" step="any" inputmode="decimal" data-rtatl="${esc(o.id)}" value="${o.vAtl!=null?Math.round(o.vAtl):""}" placeholder="prix atelier" aria-label="Prix de l'atelier HT pour ${esc(o.j?o.j.client:o.id)}" title="${esc(o.vAtlMan?"Saisi à la main (vider la case pour revenir au devis de Christophe)":o.vAtlDoc?"Lu dans : "+o.vAtlDoc:"Devis client de Christophe pas encore lu : à saisir")}" style="max-width:100px;text-align:right">${o.vAtlMan?`<small class="sub"> saisi</small>`:""}`:""}</td>
-       <td class="n">${o.jAct?fmtJ(o.jAct):"–"}<br><small class="sub">${h1(o.jReel)} faits${o.posAtlH?" dont "+h1(o.posAtlH/PL_EQ)+" atelier":""} / ${o.jPrev?h1(o.jPrev)+(o.jSrc==="planning"?" au planning":o.jSrc==="devis"?" au devis":" prévus"):"prévu à saisir"}</small>${o.j?`<br><input type="number" min="0" step="any" inputmode="decimal" data-dirjp="${esc(o.id)}" value="${+o.j.jp>0?o.j.jp:""}" placeholder="jours" aria-label="Jours de pose prévus pour ${esc(o.j.client||o.id)}" title="Journées d'équipe de pose prévues (comme dans la fiche du chantier)" style="max-width:90px;text-align:right">`:""}</td>
+       <td class="n">${o.jAct?fmtJ(o.jAct):"–"}<br><small class="sub">${h1(o.jReel)} faits${o.posAtlH?" dont "+h1(o.posAtlH/PL_EQ)+" atelier":""} / ${o.jPrev?h1(o.jPrev)+(o.jSrc==="planning"?" au planning":o.jSrc==="chiffrage"?" au chiffrage (route comprise)":" prévus"):"prévu à saisir"}</small>${o.j?`<br><input type="number" min="0" step="any" inputmode="decimal" data-dirjp="${esc(o.id)}" value="${+o.j.jp>0?o.j.jp:""}" placeholder="jours" aria-label="Jours de pose prévus pour ${esc(o.j.client||o.id)}" title="Journées d'équipe de pose prévues (comme dans la fiche du chantier)" style="max-width:90px;text-align:right">`:""}</td>
        <td class="n">${o.hasAtl?`<small class="sub">pose</small> <b class="rtv ${rtCls(o.mjP,O)}">${o.mjP!=null?eur(o.mjP):"–"}</b><br><small class="sub">atelier</small> <b class="rtv ${rtCls(o.mjA,O)}" title="${esc(o.matDocs?"Matière lue dans : "+o.matDocs:"")}">${o.mjA!=null?eur(o.mjA):o.vAtl==null?"prix à saisir":"éléments validés à lire"}</b>${o.matIllis&&o.matIllis.length?`<small class="rtm"> ${o.matIllis.length} pièce(s) illisible(s)</small>`:""}<br><small class="sub">total</small> `:""}<b class="rtv ${rtCls(o.mjAct,O)}">${o.mjAct!=null?eur(o.mjAct):"–"}</b>${o.suspect?`<br><small class="rtm">⚠ plus de 3 fois l'objectif : à vérifier</small>`:""}${o.mjPrev!=null?`<br><small class="sub">prévu ${eur(o.mjPrev)}</small>`:""}</td>
        <td class="rtbc">${bar(o)}</td></tr>`).join("")}</tbody></table></div></div>
    <div class="chart"><h3>Journées d'équipe des poseurs par mois</h3>
@@ -3900,6 +3943,7 @@ function bars(rows){if(!rows.length)return'<p class="sub">Pas de données.</p>';
 function sumBy(ls,f){const m={};ls.forEach(l=>{const k=f(l);m[k]=(m[k]||0)+(l.ht||0)});return Object.entries(m)}
 function renderDir(){
   if($("tab-direction").hidden)return;
+  if(PLN.devisOk==null&&!renderDir.ch){renderDir.ch=1;plLoad().then(()=>renderDir())} // chiffrages des chantiers (01/12/2026)
   const a=document.activeElement;if(a&&$("tab-direction").contains(a)&&a.tagName==="INPUT"){dirWait=true;return}
   const all=dirLines(),mois=[...new Set(all.map(l=>l.date.slice(0,7)).filter(Boolean))].sort().reverse();
   const ls=dirMois?all.filter(l=>l.date.startsWith(dirMois)):all;
@@ -3934,7 +3978,10 @@ function renderDir(){
 async function dirPut(id,d){try{await dirDb.put(id,d)}catch(_){toast("Enregistrement impossible, réessayez.")}}
 $("tab-direction").addEventListener("click",e=>{if(e.target.closest("#dirHtout")){dirH.tout=!dirH.tout;renderDir();return}if(e.target.closest("#rtTout")){rt.tout=!rt.tout;renderDir();return}const rm=e.target.closest("[data-rtm]");if(rm){rt.sel=rm.dataset.rtm;renderDir();return}const b=e.target.closest("[data-dirtab],#dirAll");if(!b)return;if(b.id==="dirAll")dirAll=!dirAll;else{dirTab=b.dataset.dirtab;if(["affecter","debourses","prix","analyses"].includes(dirTab))rt.ach=dirTab}if(dirTab==="heures"||dirTab==="rentabilite")dirH.ok=false;renderDir()});
 $("tab-direction").addEventListener("change",e=>{const t=e.target;
-  if(t.dataset.dirjp){const id=t.dataset.dirjp,j=jobs.get(id);if(!j||!(canWrite||canFill))return;const v=t.value===""?"":Math.max(0,+String(t.value).replace(",","."))||"";jobs.set(id,{...j,jp:v});save(id,{jp:v});renderDir();return}
+  if(t.dataset.dirjp){const id=t.dataset.dirjp,j=jobs.get(id);if(!j||!(canWrite||canFill))return;const v=t.value===""?"":Math.max(0,+String(t.value).replace(",","."))||"";jobs.set(id,{...j,jp:v});save(id,{jp:v});
+    // un seul chiffrage : si le chantier en a un, les jours y sont enregistrés aussi (à N personnes)
+    const k=typeof chifId==="function"?chifId(id):null;if(k){const d=PLN.devis.get(k)||{},p=Math.max(1,+((d.dep||{}).pers)||2);dvSave(k,{jp:v===""?"":Math.round(v*2/p*2)/2}).then(()=>renderDir())}
+    renderDir();return}
   if(t.id==="dirMois"){dirMois=t.value;renderDir();return}
   if(t.dataset.rtobj){const o={...rtObj(),kind:"objectif"};const v=+String(t.value).replace(",",".");if(t.value!==""&&v>=0)o[t.dataset.rtobj]=v;else delete o[t.dataset.rtobj];
     const d=Object.fromEntries(Object.entries(o).filter(([k])=>k==="kind"||RT_DEF[k]!==undefined));dirDocs.set("objectif",d);dirPut("objectif",d);t.blur();renderDir();return}
@@ -3944,6 +3991,9 @@ $("tab-direction").addEventListener("change",e=>{const t=e.target;
     const d=v===null?{kind:"atlvente",man:false}:{kind:"atlvente",ht:v,man:true};dirDocs.set(id,d);dirPut(id,d);t.blur();renderDir();return}
   if(t.dataset.aff!==undefined){const fid=t.dataset.aff,f=dirDocs.get(fid);if(!f)return;const lignes=f.lignes.map(x=>({...x})),l=lignes[+t.dataset.i];l.aff=t.value;delete l.doute;
     dirDocs.set(fid,{...f,lignes});renderDir();dirPut(fid,{...f,lignes});return}
+  if(t.dataset.prev!==undefined&&typeof chifId==="function"&&chifId(t.dataset.prev)){const k=chifId(t.dataset.prev),v=t.value===""?"":Math.max(0,+String(t.value).replace(",","."));
+    // chantier chiffré : les achats prévus sont ceux du chiffrage (matière et fournisseurs, sans les frais que l'appli ajoute)
+    dvSave(k,{achats:v}).then(()=>renderDir());t.blur();return}
   if(t.dataset.prev!==undefined){const id=t.dataset.prev,did="prev_"+id,v=t.value===""?null:Math.max(0,+t.value);
     if(v===null){dirDocs.delete(did);dirDb.del(did).catch(()=>toast("Enregistrement impossible, réessayez."))}else{const d={kind:"prevu",achat:v};dirDocs.set(did,d);dirPut(did,d)}
     t.blur();renderDir()}
@@ -4847,6 +4897,8 @@ button.plc{cursor:pointer}
 .dvdep{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:end;font-size:13px}.dvdep>label{width:auto;flex:0 1 170px}.dvdep>label:nth-child(2){flex-basis:90px}.dvdepx{flex:1 1 100%}.dvdepx summary{cursor:pointer;color:var(--muted);font-size:12.5px}.dvdepx[open]{display:flex;flex-wrap:wrap;gap:6px 10px}.dvdepx label{display:grid;gap:2px;font-size:11.5px;font-weight:600;color:var(--muted);flex:0 1 150px}.dvach{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:end}.dvach label{display:grid;gap:2px;font-size:11.5px;font-weight:600;color:var(--muted);flex:0 1 170px}.dvach .sub{font-size:12px;flex:1 1 200px}
 .dvwarn{color:var(--bad,#b3261e);font-weight:600}
 .rtarc{text-align:left;max-width:260px;margin-left:auto}.rtarc summary{cursor:pointer}
+.shtabs{display:flex;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 15px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:9px 14px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
+.chifv .pldv{display:block}
 .dvdet2{flex-basis:100%;margin-top:4px}.dvdet2 summary{cursor:pointer;font-weight:600}.dvdet2 h5{margin:10px 0 4px;font-size:14px}.dvdet2 p{margin:2px 0}.dvt{border-collapse:collapse;width:100%;font-size:13px}.dvt td{padding:3px 6px;border-bottom:1px solid var(--line,#ddd);vertical-align:top}.dvt td.n{text-align:right;white-space:nowrap}
 .dvprix{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;margin:8px 0 2px;padding:8px 12px;border-radius:10px;background:var(--sunk);font-size:14px}.dvprix .pm b{font-size:16px}.dvprix.ok{background:#e7f5ec}.dvprix.ko{background:#fdecea}
 .dvbr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--atl-bg,#FBE9D6);border-radius:8px;padding:8px 10px;font-size:13.5px}.dvbr span{flex:1 1 260px}.dvcard.dvbrc{border-style:dashed}
@@ -5145,7 +5197,7 @@ function dvRow(d){const ro=plW()?"":"disabled",a=d?`data-dv="${esc(d.id)}"`:"",i
     ${(()=>{// marge et objectif par jour de l'équipe réelle (Stéphanie, 24/11/2026) : × personnes ÷ 2 (3 pers. : objectif × 1,5)
       const k=Math.max(1,+((d.dep||{}).pers)||2)/2,eq=k!==1?` (équipe de ${k*2})`:"";
       return`<div class="dvmjbox ${cls}"><b>${mj!=null?plEur(mj*k):"—"}</b><span>${mj!=null?`marge par jour${eq} · objectif ${plEur(O.obj*k)}`:"marge jour : achats à saisir"}</span></div>`})()}
-    <div class="acts">${plW()?`<button type="button" class="btn ghost" data-dvset="signe" data-id="${id}">✓ Signé</button><button type="button" class="btn ghost" data-dvset="perdu" data-id="${id}">Perdu</button>`:""}</div></div>
+    <div class="acts">${plW()&&!d.chantier?`<button type="button" class="btn ghost" data-dvset="signe" data-id="${id}">✓ Signé</button><button type="button" class="btn ghost" data-dvset="perdu" data-id="${id}">Perdu</button>`:""}</div></div>
    ${dvSug(d)}
    <div class="dvsec"><h4>Chiffrage</h4><div class="dvf">
     ${F("Montant HT (€)",num("montant",100,"","numeric"))}${F("Achats réels HT",num("achats",1,"matière + fournisseurs, sans main-d'œuvre"))}${F("Pose, main-d'œuvre HT",num("mo",1,"ligne Pose"),"fpose")}
@@ -5387,7 +5439,7 @@ const dvBrSave=()=>{try{localStorage.setItem("dvBrouillons",JSON.stringify(Objec
 const dvVue=id=>{const d=PLN.devis.get(id)||{},b=DV_BR.get(id);return b?{...d,...b,dep:b.dep?{...(d.dep||{}),...b.dep}:d.dep}:d};
 function dvBr(id,patch){const b={...(DV_BR.get(id)||{})};for(const[k,v]of Object.entries(patch))b[k]=k==="dep"?{...(b.dep||{}),...v}:v;DV_BR.set(id,b);dvBrSave()}
 async function dvMaj(id){const b=DV_BR.get(id);if(!b)return;const d=PLN.devis.get(id)||{},patch={...b};if(b.dep)patch.dep={...(d.dep||{}),...b.dep};
-  const ok=await dvSave(id,patch);if(ok){DV_BR.delete(id);dvBrSave();toast("Devis mis à jour : charge et plannings recalculés.")}dvKeep(planRender)}
+  const ok=await dvSave(id,patch);if(ok){DV_BR.delete(id);dvBrSave();toast("Devis mis à jour : charge et plannings recalculés.");try{await chifMiroir(id)}catch(_){}}dvKeep(planRender)}
 document.addEventListener("click",e=>{const m=e.target.closest&&e.target.closest("[data-dvmaj],[data-dvannul]");if(!m)return;
   if(m.dataset.dvmaj){dvMaj(m.dataset.dvmaj);return}
   if(confirm("Abandonner les modifications non mises à jour de ce devis ?")){DV_BR.delete(m.dataset.dvannul);dvBrSave();dvKeep(planRender)}});
@@ -5425,7 +5477,7 @@ const dvSignAuto=new Set();
 function dvAutoSigne(){for(const[id,d]of PLN.devis){if((d.etat||"attente")!=="attente"||dvSignAuto.has(id))continue;const m=dvMatch(d);if(!m||!m.sur)continue;
   dvSignAuto.add(id);const p={etat:"signe",clos:today(),chantier:m.id,auto:true};
   if(plW())dvSave(id,p).then(ok=>{if(ok)toast(`Devis « ${d.client} » noté signé : le chantier ${m.id} existe.`)});else PLN.devis.set(id,{...d,...p})}}
-function dvSug(d){const m=dvMatch(d);if(!m||m.sur)return"";return`<div class="dvch warn"><span>Un chantier ${esc(m.j.client||m.id)} a été créé le ${fr(m.j.cree)} : si ce devis est signé, cliquez sur « Signé ».</span></div>`}
+function dvSug(d){if(d.chantier)return"";const m=dvMatch(d);if(!m||m.sur)return"";return`<div class="dvch warn"><span>Un chantier ${esc(m.j.client||m.id)} a été créé le ${fr(m.j.cree)} : si ce devis est signé, cliquez sur « Signé ».</span></div>`}
 
 // Saisie directe du chiffrage (Steven, 23/11/2026 : « avoir ces informations en instantané lors de la réalisation du devis ») :
 // Stéphanie recopie deux cases du tableau « Analyse des marges » et la marge jour se calcule tout de suite ; la capture reste
@@ -5455,7 +5507,7 @@ async function dvSave(id,patch){const sb=window.sbClient;let srv=null;
   try{const{data:r}=await sb.from("devis").select("data").eq("id",id).maybeSingle();srv=r&&r.data}catch(_){}
   const d={...(srv||PLN.devis.get(id)||{}),...patch};PLN.devis.set(id,d);
   const {error}=await sb.from("devis").upsert({id,data:d,maj_le:new Date().toISOString()});if(error){toast("Enregistrement impossible, réessayez dans un instant.");return false}return true}
-const dvKeep=fn=>{const y=window.scrollY;fn();window.scrollTo(0,y)};
+const dvKeep=fn=>{const y=window.scrollY;try{fn()}catch(_){}window.scrollTo(0,y);if(openId&&typeof shTab!=="undefined"&&shTab==="chif")renderSheet()};
 document.addEventListener("click",e=>{const el=$("tab-planning");if(!el||!el.contains(e.target))return;
   const v=e.target.closest("[data-pview]");if(v){PLN.view=v.dataset.pview;try{localStorage.setItem("pln-view",PLN.view)}catch(_){}planRender();return}
   const hit=e.target.closest(".hit[data-ym]");if(hit){plYearShow(hit.dataset.ym,+hit.dataset.i);return}
