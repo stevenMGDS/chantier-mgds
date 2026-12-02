@@ -42,6 +42,21 @@ def total_devis(t):
     return nombre(v[-1]) if v else None
 
 
+def lire_arc(chemin):
+    """montant HT d'un ARC ; « etat » : scan (image sans texte), sansprix (plan, récapitulatif technique), illisible"""
+    try: t = texte(chemin)
+    except Exception: return {"ht": None, "etat": "illisible"}
+    if len(t.strip()) < 20: return {"ht": None, "etat": "scan"}
+    v = total_arc(t)
+    if v is not None: return {"ht": round(v, 2)}
+    return {"ht": None, "etat": "sansprix" if sans_prix(t) else "illisible"}
+
+
+def sans_prix(t):
+    """plan, récapitulatif technique : aucun montant ni mention HT / TTC / € -> pas un ARC à chiffrer"""
+    return not re.search(r"€|\bEUR\b|\bH\.?T\b|T\.?T\.?C|montant|prix", t, re.I)
+
+
 def total_arc(t):
     v = re.findall(r"TOTAL NET HT\s*(?:\(?EUR\)?|€)?\s*:?\s*\n?\s*" + NUM, t, re.I) or \
         re.findall(r"(?:Total|Montant) H\.?T\.?(?: net)?\s*(?:\(?EUR\)?|€)?\s*:?\s*\n?\s*" + NUM, t, re.I)
@@ -51,6 +66,40 @@ def total_arc(t):
     if m:
         v = re.findall(NUM, t[m.end():m.end() + 400])
         if v: return nombre(v[0])
+    # autres fournisseurs (Steven, 02/12/2026 : « ils devraient être en PDF ») : le total HT est bien dans le PDF, sous un autre nom
+    for pat in (r"Valeur totale art\.?\s*HT",            # Roma
+                r"Prix total net",                         # Profils Systèmes
+                r"Montant ex\.? TVA",                     # vitrages (offerte)
+                r"Base taxable(?: \d)?\s*=?",             # Reveau
+                r"TOTAL DU DEVIS"):                        # Keller (devis en colonnes : premier montant après)
+        m = re.search(pat, t, re.I)
+        if m:
+            v = [x for x in re.findall(NUM, t[m.end():m.end() + 300]) if nombre(x) > 0]
+            if v: return nombre(v[0])
+    m = re.search(NUM + r"\s*\n?\s*(?:EUR|€)?\s*\n?\s*TOTAL HT DE VOTRE COMMANDE", t, re.I)   # montant écrit avant le libellé
+    if m: return nombre(re.search(NUM, m.group(0)).group(0))
+    m = re.search(r"Total Qt[eé]\s*:\s*[\d.,]+\s*\n\s*" + NUM + r"\s*\n\s*EUR", t, re.I)                # ARC profilés (Total Qte, montant, EUR)
+    if m: return nombre(m.group(1))
+    # colonnes TOTAL H.T / TVA / TTC sans montant en face (Heljy, Atlantem, Flip) : le montant qui × 1,2 donne le TTC,
+    # sinon TTC − TVA ; montants « 7 341.26 » (espace et point) acceptés
+    N2 = r"(\d{1,3}(?:[ \u00a0]\d{3})+\.\d{2}|" + NUM[1:]
+    ttc = re.findall(r"(?:MONTANT\s+)?TOTAL\s+T\.?T\.?C\.?\s*(?:€)?\s*:?\s*" + N2, t, re.I)
+    if ttc:
+        T = nombre(ttc[-1].replace(" ", "").replace("\u00a0", "") if "." in ttc[-1] and "," not in ttc[-1] else ttc[-1])
+        for x in re.findall(N2, t):
+            v = nombre(x.replace(" ", "").replace("\u00a0", "") if "." in x and "," not in x else x)
+            if v > 0 and abs(v * 1.2 - T) < 0.06: return v
+        tva = re.findall(r"(?:MONTANT|Total)\s+TVA[^\n]*\n?\s*" + N2, t, re.I)
+        if tva:
+            V = nombre(tva[-1].replace(" ", "") if "." in tva[-1] and "," not in tva[-1] else tva[-1])
+            if 0 < V < T: return round(T - V, 2)
+    if re.search(r"TOTAL\s+H\.?\s*T\.?", t, re.I) and re.search(r"T\.?V\.?A\.?\s*20", t, re.I):
+        nums = [nombre(x) for x in re.findall(NUM, t[re.search(r"TOTAL\s+H\.?\s*T\.?", t, re.I).end():][:400])]
+        for i in range(len(nums) - 1):
+            if nums[i] > 0 and abs(nums[i] * 1.2 - nums[i + 1]) < 0.06: return nums[i]
+        for x in nums:
+            for y in nums:
+                if x > 0 and abs(x * 1.2 - y) < 0.06: return x
     return None
 
 
@@ -190,9 +239,7 @@ def main(essai):
         arcs, vus = [], set()
         for d in docs:
             if d.get("type") != "ARC": continue
-            try: v = total_arc(texte(d["id"]))
-            except Exception: v = None
-            arcs.append({"doc": d.get("name") or d["id"], "ht": None if v is None else round(v, 2)}); vus.add((d.get("name") or "").lower())
+            arcs.append({"doc": d.get("name") or d["id"], **lire_arc(d["id"])}); vus.add((d.get("name") or "").lower())
         # ARC du dossier FOURNISSEURS/ARC du serveur (Steven, 24/11/2026 : « les achats, tu dois les retrouver sur les ARC ») :
         # recopiés par l'iMac dans documents/serveur/<dossier>/FOURNISSEURS/ARC/… ; pas les ARC atelier (sans prix, l'atelier est à part)
         if dos:
@@ -201,9 +248,7 @@ def main(essai):
             for x in fichiers:
                 n = x["name"]
                 if not n.lower().endswith(".pdf") or n.lower() in vus or n.lower().startswith("arc atelier"): continue
-                try: v = total_arc(texte(x["chemin"]))
-                except Exception: v = None
-                arcs.append({"doc": n, "ht": None if v is None else round(v, 2)}); vus.add(n.lower())
+                arcs.append({"doc": n, **lire_arc(x["chemin"])}); vus.add(n.lower())
         print(f"{r['id']:<22} vente {vente:>12,.2f}  ({len(srcs)} devis{', illisible : ' + ', '.join(rates) if rates else ''})"
               f"  ARC {sum(a['ht'] or 0 for a in arcs):>11,.2f} ({len(arcs)})")
         old = direction.get("vente_" + r["id"]) or {}

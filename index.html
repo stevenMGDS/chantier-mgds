@@ -3905,8 +3905,10 @@ function rtObj(){const o={...RT_DEF};const d=(window.REG||{}).objectif||{};for(c
 // un même ARC peut être dans la fiche et dans FOURNISSEURS/ARC sous un autre nom, ou en double avec son bon de commande.
 // Doublon = même référence fournisseur (K2663087, B261073334, KCO2026-00307…) ou même montant au centime. Les ARC lus
 // passent en premier ; un ARC illisible rend les achats incomplets.
-function rtArcs(arcs){const L=[...arcs].sort((a,b)=>(a.ht==null)-(b.ht==null)),vus=new Set(),list=[],dup=[];
-  for(const a of L){const ref=(String(a.doc||"").toUpperCase().match(/[A-Z]{1,4}\d{4,}(?:-\d+)?/)||[])[0],ht=a.ht!=null?(+a.ht).toFixed(2):null;
+// (02/12/2026) la version « validée » d'un ARC passe avant les autres (ARC 8657001 et ARC 8657001 valide) ; un plan ou un
+// récapitulatif sans prix (etat « sansprix ») ne rend pas les achats incomplets
+function rtArcs(arcs){const L=[...arcs].filter(a=>a.etat!=="sansprix").sort((a,b)=>(a.ht==null)-(b.ht==null)||(/valid/i.test(b.doc||"")?1:0)-(/valid/i.test(a.doc||"")?1:0)),vus=new Set(),list=[],dup=[];
+  for(const a of L){const D=String(a.doc||"").toUpperCase(),ref=(D.match(/[A-Z]{1,4}\d{4,}(?:-\d+)?/)||D.match(/(?:ARC|CDE|COMMANDE|N°?)\D{0,3}(\d{6,})/)||[])[1]||(D.match(/[A-Z]{1,4}\d{4,}(?:-\d+)?/)||[])[0],ht=a.ht!=null?(+a.ht).toFixed(2):null;
     if(ref&&vus.has("r"+ref)||ht&&+ht>0&&vus.has("€"+ht)){dup.push(a);continue}if(ref)vus.add("r"+ref);if(ht)vus.add("€"+ht);list.push(a)}
   return{list,dup,total:list.reduce((t,a)=>t+(+a.ht||0),0),nonLus:list.filter(a=>a.ht==null)}}
 function rtData(){
