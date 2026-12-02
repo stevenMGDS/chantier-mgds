@@ -1328,7 +1328,7 @@ async function upload(files){
       const r=await assets.upload(f,{type:ctype(f)});
       const j=jobs.get(id)||{};
       const docs=[...(j.docs||[]),{id:r.id,name:f.name,type:guessType(f.name),size:r.sizeBytes,at:today(),by:me||"",traite:false}];
-      jobs.set(id,{...j,docs});await save(id,{docs});toast("« "+f.name+" » est déposé.");
+      jobs.set(id,{...j,docs});await save(id,{docs});toast("« "+f.name+" » est déposé.");if(window.dirLireChantier)setTimeout(()=>dirLireChantier(id),3000);
     }catch(e){
       const c=e&&e.code;
       toast(c==="unsupported_type"?"« "+f.name+" » : format refusé. Enregistrez-le en PDF puis recommencez.":c==="too_large"?"« "+f.name+" » dépasse 20 Mo.":c==="quota_or_state"?"Plus de place pour les documents : prévenez Steven.":"« "+f.name+" » n'a pas pu être envoyé. Réessayez.");
@@ -3901,6 +3901,60 @@ const rt={tout:false};
 function rtObj(){const o={...RT_DEF};const d=(window.REG||{}).objectif||{};for(const k in RT_DEF)if(d[k]!=null&&!isNaN(+d[k]))o[k]=+d[k];
   o.hBrut=o.mois*o.jours*(o.poseurs*o.hPose+o.atelierN*o.hAtl);o.hPoseV=o.mois*o.jours*o.poseurs*o.hPose*(1-o.nonTrav/100);o.hAtlV=o.mois*o.jours*o.atelierN*o.hAtl;o.hAn=o.hPoseV+o.hAtlV; // 7 % non vendus sur la pose seulement : l'atelier a déjà 20 % dans les chiffrages de Christophe (Steven, 20/11/2026)
   o.taux=o.hAn?(o.charges+o.resultat)/o.hAn*(1+o.secu/100):0;o.obj=o.taux*PL_EQ;o.taux0=o.tauxAtl;return o}
+// ---- Lecture des PDF dans l'appli (Steven, 02/12/2026 : « ça devrait être en instantané et automatique ») ----
+// Mêmes règles que outil/rentabilite.py : un ARC ou un devis déposé dans la fiche, ou arrivé du serveur (FOURNISSEURS/ARC),
+// est lu tout de suite et Direction se met à jour. Le passage de 12 h 27 / 18 h 27 revérifie tout, en secours.
+const LP={NUM:"(-?\\d{1,3}(?:[ \\u00a0\\u202f.]?\\d{3})*(?:,\\d{2})|\\d+\\.\\d{2})",enCours:new Set(),fait:new Set(),liens:null};
+LP.N2="(\\d{1,3}(?:[ \\u00a0]\\d{3})+\\.\\d{2}|"+LP.NUM.slice(1);
+const lpNb=x=>{x=String(x).replace(/[\s  €]/g,"");if(x.includes(","))x=x.replace(/\./g,"").replace(",",".");return parseFloat(x)};
+const lpAll=(re,t)=>[...t.matchAll(re)].map(m=>m[1]);
+async function lpTexte(id){const r=await fetch("/_blob/"+id);if(!r.ok)throw new Error("introuvable");
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await r.arrayBuffer())}).promise;let out=[];
+  for(let i=1;i<=pdf.numPages;i++){const c=await (await pdf.getPage(i)).getTextContent();let y=null,l="";
+    for(const it of c.items){const yy=it.transform?Math.round(it.transform[5]):y;if(y!==null&&yy!==y&&l){out.push(l);l=""}l+=(l&&!/\s$/.test(l)?" ":"")+it.str;y=yy;if(it.hasEOL){out.push(l);l=""}}
+    if(l)out.push(l)}
+  return out.join("\n").replace(/ /g," ")}
+function lpHtDuTtc(t){const T0=lpAll(new RegExp("(?:Montant\\s+)?Total\\s+T\\.?\\s*T\\.?\\s*C\\.?\\s*(?:€|EUR)?\\s*:?\\s*\\n?\\s*"+LP.N2,"gi"),t);if(!T0.length)return null;
+  const T=lpNb(T0[T0.length-1]);if(!(T>0))return null;const C=lpAll(new RegExp(LP.N2,"g"),t).map(lpNb);
+  for(let i=C.length-1;i>=0;i--)if(C[i]>0&&Math.abs(C[i]*1.2-T)<0.06)return Math.round(C[i]*100)/100;return null}
+function lpTotalArc(t){let v=lpHtDuTtc(t);if(v!=null)return v;const N=LP.NUM;
+  let L=lpAll(new RegExp("TOTAL NET HT\\s*(?:\\(?EUR\\)?|€)?\\s*:?\\s*\\n?\\s*"+N,"gi"),t);if(!L.length)L=lpAll(new RegExp("(?:Total|Montant) H\\.?T\\.?(?: net)?\\s*(?:\\(?EUR\\)?|€)?\\s*:?\\s*\\n?\\s*"+N,"gi"),t);
+  if(L.length)return lpNb(L[L.length-1]);
+  let m=/(?:Mt|Montant)\s*H\.?\s*T\.?\s*Net/i.exec(t);if(m){const x=lpAll(new RegExp(N,"g"),t.slice(m.index+m[0].length,m.index+m[0].length+400));if(x.length)return lpNb(x[0])}
+  for(const p of [/Valeur totale art\.?\s*HT/i,/Prix total net/i,/Montant ex\.? TVA/i,/Base taxable(?: \d)?\s*=?/i,/TOTAL DU DEVIS/i]){m=p.exec(t);if(m){const x=lpAll(new RegExp(N,"g"),t.slice(m.index+m[0].length,m.index+m[0].length+300)).map(lpNb).filter(v=>v>0);if(x.length)return x[0]}}
+  m=new RegExp(N+"\\s*\\n?\\s*(?:EUR|€)?\\s*\\n?\\s*TOTAL HT DE VOTRE COMMANDE","i").exec(t);if(m)return lpNb(m[1]);
+  m=new RegExp("Total Qt[eé]\\s*:\\s*[\\d.,]+\\s+"+N+"\\s*EUR","i").exec(t);if(m)return lpNb(m[1]);
+  const T0=lpAll(new RegExp("(?:MONTANT\\s+)?TOTAL\\s+T\\.?T\\.?C\\.?\\s*(?:€)?\\s*:?\\s*"+LP.N2,"gi"),t);
+  if(T0.length){const T=lpNb(T0[T0.length-1]);for(const x of lpAll(new RegExp(LP.N2,"g"),t).map(lpNb))if(x>0&&Math.abs(x*1.2-T)<0.06)return x;
+    const V0=lpAll(new RegExp("(?:MONTANT|Total)\\s+TVA[^\\n]*\\n?\\s*"+LP.N2,"gi"),t);if(V0.length){const V=lpNb(V0[V0.length-1]);if(V>0&&V<T)return Math.round((T-V)*100)/100}}
+  m=/TOTAL\s+H\.?\s*T\.?/i.exec(t);if(m&&/T\.?V\.?A\.?\s*20/i.test(t)){const x=lpAll(new RegExp(N,"g"),t.slice(m.index+m[0].length).slice(0,400)).map(lpNb);
+    for(let i=0;i<x.length-1;i++)if(x[i]>0&&Math.abs(x[i]*1.2-x[i+1])<0.06)return x[i];for(const a of x)for(const b of x)if(a>0&&Math.abs(a*1.2-b)<0.06)return a}
+  return null}
+const lpSansPrix=t=>!/€|\bEUR\b|\bH\.?T\b|T\.?T\.?C|montant|prix/i.test(t);
+async function lpLireArc(id){let t;try{t=await lpTexte(id)}catch(_){return{ht:null,etat:"illisible"}}
+  if(t.trim().length<20)return{ht:null,etat:"scan"};const v=lpTotalArc(t);if(v!=null)return{ht:Math.round(v*100)/100};return{ht:null,etat:lpSansPrix(t)?"sansprix":"illisible"}}
+async function lpTotalDevis(id){try{const t=await lpTexte(id),v=lpAll(new RegExp("Total HT\\s*:\\s*\\n?\\s*"+LP.NUM,"g"),t);return v.length?lpNb(v[v.length-1]):null}catch(_){return null}}
+async function lpListe(prefix,prof=3){const out=[];try{const{data}=await window.sbClient.storage.from("documents").list(prefix,{limit:1000});
+  for(const x of data||[]){if(x.id==null&&prof>0)out.push(...await lpListe(prefix+x.name+"/",prof-1));else if(x.id!=null)out.push({name:x.name,chemin:prefix+x.name})}}catch(_){}return out}
+// lit les ARC et devis pas encore comptés d'un chantier, et met Direction à jour
+async function dirLireChantier(id){if(!window.dirDb||!dirDb.ok()||!window.pdfjsLib||LP.enCours.has(id))return;const j=jobs.get(id);if(!j)return;LP.enCours.add(id);
+  try{let chg=false;const A=dirDocs.get("achat_"+id)||{kind:"arcs",arcs:[]},arcs=[...(A.arcs||[])],vus=new Set(arcs.map(a=>String(a.doc||"").toLowerCase()));
+    for(const d of (j.docs||[]).filter(d=>d.type==="ARC")){const n=d.name||d.id;if(vus.has(n.toLowerCase()))continue;arcs.push({doc:n,...await lpLireArc(d.id)});vus.add(n.toLowerCase());chg=true}
+    if(LP.liens==null){try{LP.liens=(JSON.parse(await (await fetch("/_blob/serveur/_liens.json")).text())||{}).chantiers||{}}catch(_){LP.liens={}}}
+    const c=LP.liens[id]||{},dos=c.chemin||c.dossier;
+    if(dos)for(const x of await lpListe(`serveur/${dos}/FOURNISSEURS/ARC/`)){const n=x.name;if(!/\.pdf$/i.test(n)||vus.has(n.toLowerCase())||/^arc atelier/i.test(n))continue;arcs.push({doc:n,...await lpLireArc(x.chemin)});vus.add(n.toLowerCase());chg=true}
+    if(chg){const d={...A,kind:"arcs",arcs,le:today(),lu:"appli"};dirDocs.set("achat_"+id,d);dirPut("achat_"+id,d)}
+    // devis : un par numéro (la dernière version), additionnés ; jamais par-dessus une vente saisie à la main
+    const V=dirDocs.get("vente_"+id)||{},connus=new Set([...(V.devis||[]).map(x=>x.doc),...(V.illisibles||[])]);
+    const D=(j.docs||[]).filter(d=>d.type==="Devis");
+    if(!V.man&&D.some(d=>!connus.has(d.name||d.id))){const par=new Map();D.forEach(d=>{const k=(String(d.name||"").match(/D\d{9}/)||[d.id])[0];par.set(k,d)});
+      let ht=0;const src=[],ill=[];for(const d of par.values()){const v=await lpTotalDevis(d.id);if(v==null)ill.push(d.name||d.id);else{ht+=v;src.push({doc:d.name||d.id,ht:Math.round(v*100)/100})}}
+      if(src.length){const v={...V,kind:"vente",ht:Math.round(ht*100)/100,devis:src,illisibles:ill,le:today(),lu:"appli"};dirDocs.set("vente_"+id,v);dirPut("vente_"+id,v);chg=true}}
+    if(chg&&!$("tab-direction").hidden)renderDir()}
+  catch(_){}finally{LP.enCours.delete(id)}}
+// à l'ouverture de Direction : les chantiers en cours, un par un, sans bloquer l'écran
+async function dirLireTout(){if(dirLireTout.on||!window.dirDb||!dirDb.ok())return;dirLireTout.on=1;
+  try{for(const[id,j]of jobs){if(done(j)||LP.fait.has(id))continue;LP.fait.add(id);await dirLireChantier(id)}}finally{dirLireTout.on=0;setTimeout(()=>LP.fait.clear(),5*60000)}}
 // ARC d'un chantier sans doublon (Steven, 01/12/2026 : Bourderioux à 55 483 € d'achats, K-Line et Bel'M comptés deux fois) :
 // un même ARC peut être dans la fiche et dans FOURNISSEURS/ARC sous un autre nom, ou en double avec son bon de commande.
 // Doublon = même référence fournisseur (K2663087, B261073334, KCO2026-00307…) ou même montant au centime. Les ARC lus
@@ -4077,6 +4131,7 @@ function sumBy(ls,f){const m={};ls.forEach(l=>{const k=f(l);m[k]=(m[k]||0)+(l.ht
 function renderDir(){
   if($("tab-direction").hidden)return;
   if(PLN.devisOk==null&&!renderDir.ch){renderDir.ch=1;plLoad().then(()=>renderDir())} // chiffrages des chantiers (01/12/2026)
+  if(!renderDir.lp){renderDir.lp=1;setTimeout(()=>{renderDir.lp=0;if(window.dirLireTout)dirLireTout()},1500)} // PDF lus dans l'appli (02/12/2026)
   const a=document.activeElement;if(a&&$("tab-direction").contains(a)&&a.tagName==="INPUT"){dirWait=true;return}
   const all=dirLines(),mois=[...new Set(all.map(l=>l.date.slice(0,7)).filter(Boolean))].sort().reverse();
   const ls=dirMois?all.filter(l=>l.date.startsWith(dirMois)):all;
