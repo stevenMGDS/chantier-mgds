@@ -5701,4 +5701,13 @@ window.planRender=planRender;window.PLN_OK=()=>PLN.ok;window.plLoad=plLoad;windo
 <script src="fiches-bureau.js"></script>
 <script src="fiches-tel.js"></script>
 <script src="cond.js"></script>
+<script>
+// mémoire de l'appli sur l'appareil (sw.js, 02/12/2026) : ouverture immédiate ; bandeau quand une nouvelle version est en ligne
+if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});
+  navigator.serviceWorker.addEventListener("message",e=>{if(!e.data||e.data.mgds!=="maj"||document.getElementById("majbar"))return;
+    const b=document.createElement("div");b.id="majbar";b.setAttribute("role","status");
+    b.style.cssText="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;background:#10407e;color:#fff;padding:10px 14px;border-radius:12px;display:flex;gap:12px;align-items:center;font:500 15px system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.25)";
+    b.innerHTML='Nouvelle version de l\u2019appli <button type="button" style="font:600 14px system-ui;border:0;border-radius:8px;padding:8px 12px;background:#fff;color:#10407e;cursor:pointer">Recharger</button>';
+    b.querySelector("button").onclick=()=>location.reload();document.body.appendChild(b)})}
+</script>
 </html>
