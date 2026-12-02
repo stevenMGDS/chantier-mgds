@@ -52,12 +52,30 @@ def lire_arc(chemin):
     return {"ht": None, "etat": "sansprix" if sans_prix(t) else "illisible"}
 
 
+def ht_du_ttc(t):
+    N2 = r"(\d{1,3}(?:[ \u00a0]\d{3})+\.\d{2}|" + NUM[1:]
+    lit = lambda x: nombre(x.replace(" ", "").replace("\u00a0", "") if "." in x and "," not in x else x)
+    ttc = re.findall(r"(?:Montant\s+)?Total\s+T\.?\s*T\.?\s*C\.?\s*(?:€|EUR)?\s*:?\s*\n?\s*" + N2, t, re.I)
+    if not ttc: return None
+    T = lit(ttc[-1])
+    if T <= 0: return None
+    cands = [lit(x) for x in re.findall(N2, t)]
+    for v in reversed(cands):          # la dernière ligne qui correspond
+        if v > 0 and abs(v * 1.2 - T) < 0.06: return round(v, 2)
+    return None
+
+
 def sans_prix(t):
     """plan, récapitulatif technique : aucun montant ni mention HT / TTC / € -> pas un ARC à chiffrer"""
     return not re.search(r"€|\bEUR\b|\bH\.?T\b|T\.?T\.?C|montant|prix", t, re.I)
 
 
 def total_arc(t):
+    # règle n° 1 (Steven, 02/12/2026, ARC Internorm de Benoist : « base-toi vraiment sur la dernière ligne ») : le montant HT
+    # retenu est celui qui, TVA 20 % comprise, donne le Total TTC final ; il tient compte des remises (Internorm : HT
+    # 16 281,05, remise 58 %, « Montant intermédiaire » 6 858,89, TTC 8 230,67 -> 6 858,89)
+    v = ht_du_ttc(t)
+    if v is not None: return v
     v = re.findall(r"TOTAL NET HT\s*(?:\(?EUR\)?|€)?\s*:?\s*\n?\s*" + NUM, t, re.I) or \
         re.findall(r"(?:Total|Montant) H\.?T\.?(?: net)?\s*(?:\(?EUR\)?|€)?\s*:?\s*\n?\s*" + NUM, t, re.I)
     if v: return nombre(v[-1])

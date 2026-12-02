@@ -116,3 +116,7 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 - 08/11 (Note de reprise) : habillage façon Mac (theme-mac.css), tri des listes, réservations Christophe seul, Manu.
 - 08/11 (Correction feuille de métré) : fiche Réception de support (neuf), MANCOSU.
 - 07/11 (Note de reprise) : reprise depuis le bundle v4, identifiants par prénom, mots de passe provisoires, v4 publiée.
+
+## Lecture des ARC (Steven, 02/12/2026)
+- Montant retenu = la dernière ligne HT, remises comprises : celle qui, TVA 20 % comprise, donne le Total TTC final (ex. Internorm : HT brut 16 281,05, remise 58 %, « Montant intermédiaire » 6 858,89 → 6 858,89).
+- Une version « validée » d'un ARC passe avant les autres ; plans et récapitulatifs sans prix ne comptent pas.
