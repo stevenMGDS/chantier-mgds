@@ -51,8 +51,8 @@ le 09/11 par une fusion à trois voies (commit « Fusion des travaux des autres 
 
 | Personne | Identifiant | Rôle | Voit |
 |---|---|---|---|
-| Steven, Marine | steven, marine | editeur | tout (Direction : Steven seul) |
-| Stéphanie (commerciale), Yannick (conduite de travaux) | stephanie, yannick | terrain | appli principale ; cochent métré / ARC atelier |
+| Steven, Marine, Stéphanie (commerciale) | steven, marine, stephanie | editeur | tout, mêmes accès partout (Steven, 01/12/2026) |
+| Yannick (conduite de travaux) | yannick | terrain | appli principale ; métré, ARC, commandes, fiches |
 | Christophe (atelier) | christophe | atelier, reserve_stock = true | Atelier + Stock ; seul à réserver le stock atelier |
 | Manu (chef d'atelier) | manu (manu.atelier@mgds.fr, pas une vraie boîte) | atelier, reserve_stock = false | Atelier + Stock, entrées / sorties |
 | Allan, Jordi, Yanis, Youssef | allan, jordi, yanis (un seul n), youssef | poseur | espace poseurs seulement |
