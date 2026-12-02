@@ -862,14 +862,32 @@ function ayRender(){const el=$("afaireY");if(!el)return;const P=window.mgdsProfi
 document.addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList.contains("afy"))ayOuvert=e.target.open},true);
 // ---- Accueil (Steven, 01/12/2026, architecture B, étape 3) : ce que chacun a à faire, au même endroit : tâches de Marine,
 // de Yannick, et toutes les alertes des chantiers (retards, blocages), chantier par chantier ; un clic ouvre la fiche ----
+// alertes par personne (Steven, 02/12/2026) : chacun voit d'abord les siennes, « Tout voir » pour le reste
+const AC_QUI={Yannick:["metre","arc","livre","livprev","pose","levees","bloque"],Marine:["facac","acompte","paye","facture","livre","bloque"],Stéphanie:["metre","acompte","pose","bloque"]};
+const AC={tout:null,edit:null};
+const acNom=()=>{const n=((window.mgdsProfil||{}).nom||"").trim();return Object.keys(AC_QUI).find(k=>n.toLowerCase().startsWith(k.toLowerCase().slice(0,5)))||""};
+// « C'est fait » : coche l'étape à la date donnée, sauf les étapes calculées (ARC, poses en plusieurs fois, factures partielles)
+const acCochable=(j,k)=>!!k&&k!=="bloque"&&!(hasArcs(j)&&ARC_STEPS.includes(k))&&!(hasPhases(j)&&k==="pose")&&!(hasFacs(j)&&(k==="facture"||k==="paye"));
 function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")return;
-  const L=[];for(const[id,j]of jobs){if(typeof done==="function"&&done(j))continue;
-    const A=[j.bloque?"Bloqué : "+j.bloque:"",...LATE.filter(R=>{try{return R[0](j)}catch(_){return false}}).map(R=>{try{return R[2](j)}catch(_){return""}})].filter(Boolean);
-    if(A.length)L.push({id,j,A})}
+  const nom=acNom();if(AC.tout==null)AC.tout=!nom;const mine=k=>AC.tout||!nom||(AC_QUI[nom]||[]).includes(k);
+  if($("afaire"))$("afaire").hidden=!AC.tout&&nom&&nom!=="Marine";if($("afaireY"))$("afaireY").hidden=!AC.tout&&nom&&nom!=="Yannick";
+  const L=[];let cache=0;for(const[id,j]of jobs){if(typeof done==="function"&&done(j))continue;
+    const A=[...(j.bloque?[{k:"bloque",t:"Bloqué : "+j.bloque}]:[]),...LATE.filter(R=>{try{return R[0](j)}catch(_){return false}}).map(R=>{try{return{k:R[1],t:R[2](j)}}catch(_){return null}}).filter(Boolean)];
+    const M=A.filter(a=>mine(a.k));cache+=A.length-M.length;if(M.length)L.push({id,j,A:M})}
   L.sort((a,b)=>(b.j.bloque?1:0)-(a.j.bloque?1:0)||b.A.length-a.A.length||String(a.j.client).localeCompare(String(b.j.client)));
-  const n=L.reduce((t,x)=>t+x.A.length,0);
-  el.innerHTML=`<section class="acal"><h3>Alertes des chantiers${n?` <span class="afb">${n}</span>`:""}</h3>
-   ${L.length?`<ul>${L.map(x=>`<li><button type="button" class="lnk" data-acopen="${esc(x.id)}">${esc(x.j.client||x.id)}</button><span class="sub">${x.A.map(esc).join(" · ")}</span></li>`).join("")}</ul>`:`<p class="sub">Aucune alerte : tout est à jour.</p>`}</section>`}
+  const n=L.reduce((t,x)=>t+x.A.length,0),w=canWrite||canFill;
+  const item=(x,a)=>{const key=x.id+"|"+a.k,ed=AC.edit===key;
+    return`<div class="acrow"><span>${esc(a.t)}</span>${w&&acCochable(x.j,a.k)?(ed?`<form class="acdone" data-acform="${esc(key)}"><label>Fait le<input type="date" name="d" min="2000-01-01" max="2099-12-31" value="${today()}" required></label><button class="btn small">Valider</button><button type="button" class="btn ghost small" data-acdone="">Annuler</button></form>`:`<button type="button" class="btn ghost small" data-acdone="${esc(key)}">C'est fait</button>`):""}</div>`};
+  el.innerHTML=`<section class="acal"><div class="acalh"><h3>${AC.tout||!nom?"Alertes des chantiers":"Mes alertes"}${n?` <span class="afb">${n}</span>`:""}</h3>
+     ${nom?`<div class="chips"><button class="chip" data-actout="0" aria-pressed="${!AC.tout}">Mes alertes</button><button class="chip" data-actout="1" aria-pressed="${!!AC.tout}">Tout voir</button></div>`:""}</div>
+   ${!AC.tout&&cache?`<p class="sub">${cache} autre${cache>1?"s":""} alerte${cache>1?"s":""} pour le reste de l'équipe : « Tout voir ».</p>`:""}
+   ${L.length?`<ul>${L.map(x=>`<li><button type="button" class="lnk" data-acopen="${esc(x.id)}">${esc(x.j.client||x.id)}</button>${x.A.map(a=>item(x,a)).join("")}</li>`).join("")}</ul>`:`<p class="sub">Aucune alerte : tout est à jour.</p>`}</section>`}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-actout],[data-acdone]");if(!b)return;
+  if(b.dataset.actout!=null){AC.tout=b.dataset.actout==="1";acRender();return}
+  AC.edit=b.dataset.acdone||null;acRender()});
+document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset||!f.dataset.acform)return;e.preventDefault();
+  const[id,k]=f.dataset.acform.split("|"),j=jobs.get(id);if(!j)return;const v={d:f.d.value||today(),by:me||""};
+  jobs.set(id,{...j,steps:{...(j.steps||{}),[k]:v}});save(id,{steps:{[k]:v}});AC.edit=null;acRender();render();toast("Étape cochée au "+fr(v.d)+".")});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-acopen]");if(!b)return;shTab="resume";openSheet(b.dataset.acopen)});
 function afRender(){ayRender();const el=$("afaire");if(!el)return;if(!canWrite||!window.mgdsProfil||mgdsProfil.role!=="editeur"){el.innerHTML="";return}
   const T=afTaches(),ouv=T.filter(t=>!t.fait),marine=/marine/i.test(mgdsProfil.nom||mgdsProfil.email||"");
@@ -955,7 +973,7 @@ function toast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTime
 // ouvrir un chantier sur un onglet depuis une autre page (espace poseurs, lien #chantier=…&onglet=…), 01/12/2026
 window.mgdsOuvrir=(id,tab)=>{if(!jobs.has(id)){toast("Chantier introuvable : "+id);return}if(window.showTab)try{showTab("chantiers")}catch(_){}shTab=tab||"resume";openSheet(id)};
 function openSheet(id){openId=id;renderSheet();$("sheet").hidden=false;$("scrim").hidden=false;$("sheet").scrollTop=0}
-function closeSheet(){openId=null;if(typeof shTab!=="undefined")shTab="resume";$("sheet").hidden=true;$("scrim").hidden=true}
+function closeSheet(){if(openId==="__new")window.newFromDv=null;openId=null;if(typeof shTab!=="undefined")shTab="resume";$("sheet").hidden=true;$("scrim").hidden=true}
 // pose : 2 dates proposées (steps.poseprop.d et pose2), date retenue = steps.posevalid.d
 function poseDates(j){return[sd(j,"poseprop"),j.pose2||""].filter(Boolean)}
 function poseOk(j){return sd(j,"posevalid")||""}
@@ -1442,7 +1460,9 @@ document.addEventListener("submit",async e=>{
     if(jobs.has(id)){toast("Ce devis existe déjà.");openSheet(id);return}
     const doc={client:client.toUpperCase(),ville:$("n-ville").value.trim(),commercial:$("n-com").value,suivi:$("n-suivi").value,type:$("n-type").value,plans:$("n-plans").checked,livraison:$("n-liv").value,steps:{signe:{d:$("n-date").value||today(),by:me||""}},
       av:TASKS_AV.map(t=>({t,f:""})),ap:TASKS_AP.map(t=>({t,f:""})),docs:[],mails:{},controles:[],bloque:"",notes:"",cree:today()};
-    try{await db.doc("chantiers/"+id).set(doc);jobs.set(id,doc);openSheet(id);render()}catch(_){toast("Création impossible. Vérifiez que vous avez le droit de modifier.")}
+    if(window.newFromDv&&+((PLN.devis.get(window.newFromDv)||{}).jp)>0)doc.jp=chifJp(PLN.devis.get(window.newFromDv));
+    try{await db.doc("chantiers/"+id).set(doc);jobs.set(id,doc);openSheet(id);render();
+      if(window.newFromDv){const k=window.newFromDv;window.newFromDv=null;if(await dvSave(k,{chantier:id}))toast("Chantier créé, chiffrage relié.")}}catch(_){toast("Création impossible. Vérifiez que vous avez le droit de modifier.")}
     return;
   }
   const k=e.target.dataset.add;if(!k)return;
@@ -5010,7 +5030,9 @@ button.plc{cursor:pointer}
 .dvwarn{color:var(--bad,#b3261e);font-weight:600}
 .rtarc{text-align:left;max-width:260px;margin-left:auto}.rtarc summary{cursor:pointer}
 .thsum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin:4px 0 10px}.thtab{width:100%;border-collapse:collapse;font-size:14px}.thtab td,.thtab th{padding:6px 8px;border-bottom:1px solid var(--line,#d3dae4);text-align:left;vertical-align:top}.thtab .n{text-align:right;white-space:nowrap}.thtab tr.thval td{opacity:.7}.thatl{background:#e08a52;color:#1d2633;border-radius:4px;padding:1px 6px;font-size:13px}.thform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;background:var(--sunk,#e8eff8);border-radius:10px;padding:10px 12px;margin:6px 0 12px}.thform label{display:flex;flex-direction:column;font-size:13px}.thform label.wide{flex:1 1 220px}
+.acalh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}.acalh h3{margin:0}.acrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted)}.acdone{display:flex;gap:6px;align-items:end;flex-wrap:wrap}.acdone label{display:flex;flex-direction:column;font-size:12px}
 .acal{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0 4px;background:var(--surface)}.acal ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.acal li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:var(--sunk)}.acal li .lnk{justify-self:start;font-weight:700}
+.stkdem .crow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between}.stkdem .crow>div:first-child{flex:1 1 320px}.stkdem .crow select{width:auto;max-width:200px}
 .demcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--sunk);border-radius:8px;padding:8px;margin-top:6px}.demcmd label{display:flex;flex-direction:column;font-size:13px}
 .stksubs{margin-top:10px}.stkph summary{cursor:pointer;margin-top:6px}.stkph .thumbs{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
 .shtabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 14px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:8px 10px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
@@ -5628,7 +5650,13 @@ document.addEventListener("click",e=>{const el=$("tab-planning");if(!el||!el.con
   const v=e.target.closest("[data-pview]");if(v){PLN.view=v.dataset.pview;try{localStorage.setItem("pln-view",PLN.view)}catch(_){}planRender();return}
   const hit=e.target.closest(".hit[data-ym]");if(hit){plYearShow(hit.dataset.ym,+hit.dataset.i);return}
   const bar=e.target.closest("[data-pldet]");if(bar&&!e.target.closest(".pldet button")){plDetToggle(bar);return}
-  const s=e.target.closest("[data-dvset]");if(s){const id=s.dataset.id,et=s.dataset.dvset,b=DV_BR.get(id);if(b){DV_BR.delete(id);dvBrSave()}dvSave(id,{...(b?{...b,dep:b.dep?{...((PLN.devis.get(id)||{}).dep||{}),...b.dep}:undefined}:{}),etat:et,clos:today()}).then(ok=>{if(ok)toast(et==="signe"?"Devis noté signé.":"Devis noté perdu.");dvKeep(planRender)})}});
+  const s=e.target.closest("[data-dvset]");if(s){const id=s.dataset.id,et=s.dataset.dvset,b=DV_BR.get(id);if(b){DV_BR.delete(id);dvBrSave()}dvSave(id,{...(b?{...b,dep:b.dep?{...((PLN.devis.get(id)||{}).dep||{}),...b.dep}:undefined}:{}),etat:et,clos:today()}).then(ok=>{if(ok)toast(et==="signe"?"Devis noté signé.":"Devis noté perdu.");dvKeep(planRender);
+    // devis signé → chantier en un clic (Steven, 02/12/2026) : formulaire « Nouveau chantier » pré-rempli, chiffrage relié
+    if(ok&&et==="signe"&&plW()&&canWrite){const d=PLN.devis.get(id)||{},m=dvMatch(d);if(!(m&&m.sur)&&!d.chantier&&confirm(`Devis « ${d.client} » signé. Créer le chantier maintenant (le chiffrage y sera relié) ?`))dvVersChantier(id)}})}});
+function dvVersChantier(id){const d=PLN.devis.get(id)||{},num=(String(d.client||"").toUpperCase().match(/D\d{9}[A-Z]?/)||[""])[0].replace(/[A-Z]$/,"");
+  window.newFromDv=id;openSheet("__new");
+  setTimeout(()=>{const set=(k,v)=>{const e=$(k);if(e&&v)e.value=v};set("n-id",num);set("n-client",String(d.client||"").replace(/\s*[-–]?\s*D\d{9}\w*\s*/i," ").trim());set("n-ville",(d.dep||{}).lieu||"");set("n-date",today());
+    if(!num)toast("Indiquez le n° de devis (D…) du chantier.")},50)}
 document.addEventListener("mouseover",e=>{const hit=e.target.closest&&e.target.closest(".hit[data-ym]");if(hit)plYearShow(hit.dataset.ym,+hit.dataset.i)});
 function plDetToggle(bar){const d=bar.querySelector(".pldet"),o=d.hidden;d.hidden=!o;bar.setAttribute("aria-expanded",o);const t=bar.querySelector(".pldt");if(t)t.textContent=o?"masquer les chantiers":"voir les chantiers"}
 document.addEventListener("keydown",e=>{const bar=e.target.matches&&e.target.matches("[data-pldet]")?e.target:null;if(bar&&(e.key==="Enter"||e.key===" ")){e.preventDefault();plDetToggle(bar);return}
