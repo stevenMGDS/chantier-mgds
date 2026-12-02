@@ -1061,7 +1061,7 @@ async function renderSheet0(){
   let ctl=(j.controles||[]).map(c=>`<li class="${c.niveau==="alerte"?"alerte":""}">${esc(c.texte)}</li>`).join("");
   // consommables : date de pose retenue (planning ou estimée) et besoins non couverts (flux tendu, 10/11/2026)
   if(stk.ok&&stk.demLines){const DL=stk.demLines.filter(l=>l.job===j.id);
-    (stk.demTodo||[]).filter(t=>t.job===j.id).forEach(t=>{const e=demHors(t);ctl+=e==="ok"?`<li>Hors stock, commandé le ${fr(t.cmde)} : ${esc(t.label)} (${esc(t.q||"")}).</li>`:`<li class="${e==="alerte"?"alerte":""}">Hors stock, à commander${e==="alerte"?" tout de suite":""} : ${esc(t.label)} (${esc([t.q,t.r].filter(Boolean).join(" · "))}). À noter « Commandé » dans le stock.</li>`});
+    (stk.demTodo||[]).filter(t=>t.job===j.id).forEach(t=>{const e=demHors(t);ctl+=e==="ok"||e==="tard"?`<li class="${e==="tard"?"alerte":""}">Hors stock, commandé le ${fr(t.cmde)}${t.recu?", réception prévue le "+fr(t.recu)+(e==="tard"?" : après la pose !":""):""} : ${esc(t.label)} (${esc(t.q||"")}).</li>`:`<li class="${e==="alerte"?"alerte":""}">Hors stock, à commander${e==="alerte"?" tout de suite":""} : ${esc(t.label)} (${esc([t.q,t.r].filter(Boolean).join(" · "))}). À noter « Commandé » dans le stock.</li>`});
     if(DL.length){const l0=DL[0],al=DL.filter(l=>l.etat==="alerte"),cm=DL.filter(l=>l.etat==="cmd");
       ctl+=`<li>Consommables : pose ${esc(demPose(l0))}${l0.src==="estimée"?" — estimée d'après "+esc(l0.why):l0.src?" — "+esc(l0.why):""}. ${DL.filter(l=>l.etat==="res").length} ligne(s) réservée(s)${cm.length?", "+cm.length+" à commander":""}${DL.filter(l=>l.etat==="tard").length?", "+DL.filter(l=>l.etat==="tard").length+" plus tard":""}.</li>`;
       al.forEach(l=>{ctl+=`<li class="alerte">Pas couvert à 2 semaines de la pose : ${esc(l.a.nom)}${l.a.coloris?" "+esc(l.a.coloris):""}, manque ${nb(Math.ceil(l.manque))} ${esc(stkU(l.a,Math.ceil(l.manque)))}. À commander tout de suite.</li>`})}}
@@ -2051,7 +2051,7 @@ function stkDemCalc(){
     for(const b of prep.besoins){
       const key=b.l,lab=nrm(b.l),m=map[key];if(m==="ignore"||(!b.q&&!b.r))continue;
       // hors stock déjà commandé (« cmde:AAAA-MM-JJ ») : reste affiché comme commandé, plus d'alerte
-      if(typeof m==="string"&&m.startsWith("cmde:")){if(b.q)stk.demTodo.push({...base,r:b.r,label:b.l,key,q:b.q,cmde:m.slice(5)});continue}
+      if(typeof m==="string"&&m.startsWith("cmde:")){const[cm,rc]=m.slice(5).split(">");if(b.q)stk.demTodo.push({...base,r:b.r,label:b.l,key,q:b.q,cmde:cm,recu:rc||""});continue}
       const go=(a,q,det)=>{if(a&&!out.has(a.id))add(a,q,{...base,label:b.l,det})};
       if(m){const a=byId.get(+m);if(a){const n=demNum(b.q);const unit=/cartouche|rouleau|sachet/i.test(b.q||"");if(n)go(a,unit?(/rouleau/i.test(b.q)?n:per(a,n)):/^compri/.test(nrm(a.nom))&&/ml/.test(b.q||"")?demMl(b.q)/(STK_ROUL[(nrm(a.nom).match(/\d+x\d+/)||[])[0]]||8):/silicone|mastic/.test(nrm(a.nom))&&/ml/.test(b.q||"")?per(a,demMl(b.q)/12):per(a,n),b.q)}continue}
       // compribande : une ligne par dimension trouvée dans la remarque (« compribande 3-7x20 : … (19,8 ml) »)
@@ -2113,11 +2113,13 @@ function stkDemDates(raw){
   const byA=new Map();lines.forEach(l=>{if(!byA.has(l.a.id))byA.set(l.a.id,[]);byA.get(l.a.id).push(l)});
   for(const [id,L] of byA){const a=L[0].a;let rest=Math.max(0,stkLvl(a)-stkResQ(a));
     L.filter(l=>l.etat==="fen").sort((x,y)=>x.pose.localeCompare(y.pose)).forEach(l=>{
-      if(rest>=l.q-1e-9){l.etat="res";rest-=l.q}else{l.manque=l.q-rest;rest=0;l.etat=l.j<=STK_ALERTE?"alerte":"cmd"}});
+      if(rest>=l.q-1e-9){l.etat="res";rest-=l.q}else{l.manque=l.q-rest;rest=0;
+        // article commandé (Steven, 02/12/2026) : plus d'alerte si la réception prévue arrive avant la pose
+        const C=a.commande;l.etat=C&&C.le&&(!C.prevu||!l.pose||C.prevu<=l.pose)?"cmde":l.j<=STK_ALERTE?"alerte":"cmd";if(C&&C.prevu&&l.pose&&C.prevu>l.pose)l.tardCmd=C.prevu}});
     const o={q:0,cmd:0,lines:L,a};L.forEach(l=>{if(l.etat!=="tard")o.q+=l.q;if(l.manque)o.cmd+=l.manque});stk.dem.set(id,o)}
   stk.demLines=lines;
 }
-const DEM_ETAT={res:["Réservé","v"],cmd:["À commander","o"],alerte:["Alerte rouge","r"],tard:["Plus tard","g"]};
+const DEM_ETAT={res:["Réservé","v"],cmde:["Commandé, arrive à temps","v"],cmd:["À commander","o"],alerte:["Alerte rouge","r"],tard:["Plus tard","g"]};
 const demPose=l=>l.pose?(sem(l.pose)+" ("+fr(l.pose)+")"+(l.src&&l.src!=="planning"&&l.src!=="confirmée"?" "+l.src:"")):"date inconnue";
 const demPill=l=>`<span class="dempill ${DEM_ETAT[l.etat][1]}">${DEM_ETAT[l.etat][0]}</span>`;
 // seul Christophe réserve (Steven, 06/11 et 08/11/2026) : case profils.reserve_stock (outil/reservations.sql) ; Manu (atelier) fait seulement les entrées / sorties
@@ -2340,8 +2342,8 @@ async function stkExcel(){
 function stkDemCard(){
   if(stk.which!=="pose"||!stk.dem)return"";const L=[...stk.dem.entries()].map(([id,o])=>[stk.all.find(a=>a.id===id),o]).filter(x=>x[0]);
   if(!L.length&&!stk.demTodo.length)return`<p class="sub">Besoins des chantiers à venir : aucun pour l'instant (ils viennent des fiches de préparation enregistrées).</p>`;
-  const DL=(stk.demLines||[]),n=e=>DL.filter(l=>l.etat===e).length,line=l=>`<tr><td>${stkName(l.a)}</td><td><button class="lnk" data-open="${esc(l.job)}">${esc(l.client)}</button><br><small class="sub">pose ${esc(demPose(l))}${l.part?" · 1/"+l.part:""}</small></td><td>${nb(Math.round(l.q*10)/10)}</td><td>${demPill(l)}${l.manque?`<br><small>manque ${nb(Math.ceil(l.manque))}</small>`:""}</td></tr>`;
-  const ord={alerte:0,cmd:1,res:2,tard:3},S=[...DL].sort((x,y)=>ord[x.etat]-ord[y.etat]||String(x.pose||"9").localeCompare(String(y.pose||"9")));
+  const DL=(stk.demLines||[]),n=e=>DL.filter(l=>l.etat===e).length,line=l=>`<tr><td>${stkName(l.a)}</td><td><button class="lnk" data-open="${esc(l.job)}">${esc(l.client)}</button><br><small class="sub">pose ${esc(demPose(l))}${l.part?" · 1/"+l.part:""}</small></td><td>${nb(Math.round(l.q*10)/10)}</td><td>${demPill(l)}${l.manque?`<br><small>manque ${nb(Math.ceil(l.manque))}</small>`:""}${l.tardCmd?`<br><small class="afr">commandé, réception le ${fr(l.tardCmd)} : après la pose</small>`:""}</td></tr>`;
+  const ord={alerte:0,cmd:1,cmde:2,res:3,tard:4},S=[...DL].sort((x,y)=>ord[x.etat]-ord[y.etat]||String(x.pose||"9").localeCompare(String(y.pose||"9")));
   const proche=S.filter(l=>l.etat!=="tard"),tard=S.filter(l=>l.etat==="tard");
   return`<details class="stkdem" ${n("alerte")?"open":""}><summary><b>📋 Consommables des chantiers à venir</b> · ${[n("alerte")?`<span style="color:var(--s-rouge)">${n("alerte")} alerte${n("alerte")>1?"s":""}</span>`:"",n("cmd")?n("cmd")+" à commander":"",n("res")?n("res")+" réservé"+(n("res")>1?"s":""):"",n("tard")?n("tard")+" plus tard":"",stk.demTodo.filter(t=>!t.cmde).length?`<span style="color:var(--s-orange)">${stk.demTodo.filter(t=>!t.cmde).length} hors stock à commander</span>`:""].filter(Boolean).join(" · ")}</summary>
     <p class="sub">Réservé 4 semaines avant la pose (6 pour une couleur rare), pose la plus proche servie d'abord. Alerte si ce n'est pas couvert à 2 semaines. Date de pose : planning, sinon date estimée (dernière livraison ARC ou fin atelier + 1 semaine).</p>
@@ -2350,22 +2352,43 @@ function stkDemCard(){
   </details>`+stkDemTodoCard()}
 // Hors stock (Steven, 12/11/2026) : une ligne de préparation sans article au stock est à commander pour le chantier.
 // Rouge à 2 semaines de la pose, sinon orange ; « Commandé » la fait passer en vert. On peut aussi la relier à un article du stock.
-const demHors=t=>t.cmde?"ok":t.pose&&-days(t.pose)<=STK_ALERTE?"alerte":"cmd";
-const demHorsPill=t=>{const e=demHors(t);return`<span class="dempill ${e==="alerte"?"r":e==="ok"?"v":"o"}">${e==="ok"?"Commandé le "+fr(t.cmde):e==="alerte"?"À commander tout de suite":"À commander"}</span>`};
+// commandé (Steven, 02/12/2026) : date de commande et réception prévue ; alerte si la réception tombe après la pose
+const demTard=t=>!!(t.cmde&&t.recu&&t.pose&&t.recu>t.pose);
+const demHors=t=>t.cmde?(demTard(t)?"tard":"ok"):t.pose&&-days(t.pose)<=STK_ALERTE?"alerte":"cmd";
+const demHorsPill=t=>{const e=demHors(t);return`<span class="dempill ${e==="alerte"||e==="tard"?"r":e==="ok"?"v":"o"}">${t.cmde?"Commandé le "+fr(t.cmde)+(t.recu?" · réception prévue le "+fr(t.recu):" · réception à préciser")+(e==="tard"?" : après la pose !":""):e==="alerte"?"À commander tout de suite":"À commander"}</span>`};
 function stkDemTodoCard(){if(!stk.demTodo.length)return"";
   const opts=stk.arts.filter(a=>a.actif!==false).map(a=>`<option value="${a.id}">${esc(a.nom)}${a.coloris?" · "+esc(a.coloris):""}</option>`).join("");
   const T=stk.demTodo.map((t,k)=>({t,k})).sort((x,y)=>(demHors(x.t)==="ok")-(demHors(y.t)==="ok")||String(x.t.pose||"9").localeCompare(String(y.t.pose||"9")));
   const nb_=T.filter(x=>!x.t.cmde).length;
   return`<details class="stkdem" ${nb_?"open":""}><summary><b>🛒 Hors stock : à commander pour les chantiers</b> · ${nb_?`<span style="color:var(--s-orange)">${nb_} à commander</span>`:"tout est commandé"}</summary>
     <p class="sub">Lignes des fiches de préparation qui n'ont pas d'article dans le stock. Une fois passée la commande, choisissez « Commandé ». Si l'article existe dans le stock, reliez-le : la quantité y sera réservée.</p>
-    ${T.map(({t,k})=>`<div class="crow"><div><b>${esc(t.label)}</b> · ${esc(t.q||"")}${t.r?`<br><small>${esc(t.r)}</small>`:""}<br><small class="sub"><button class="lnk" data-open="${esc(t.job)}">${esc(t.client)}</button>${t.pose?" · pose "+esc(demPose(t)):""}</small><br>${demHorsPill(t)}</div>${canWrite?`<select data-demlink="${k}" aria-label="Suite à donner pour ${esc(t.label)}"><option value="">Choisir…</option>${t.cmde?`<option value="undo">Pas encore commandé</option>`:`<option value="cmde">✓ Commandé aujourd'hui</option>`}<option value="ignore">Rien à commander (ne plus afficher)</option><optgroup label="Relier à un article du stock">${opts}</optgroup></select>`:""}</div>`).join("")}</details>`;
+    ${T.map(({t,k})=>`<div class="crow"><div><b>${esc(t.label)}</b> · ${esc(t.q||"")}${t.r?`<br><small>${esc(t.r)}</small>`:""}<br><small class="sub"><button class="lnk" data-open="${esc(t.job)}">${esc(t.client)}</button>${t.pose?" · pose "+esc(demPose(t)):""}</small><br>${demHorsPill(t)}</div>${canWrite||canFill?`${stk.demEdit===k?`<form class="demcmd" data-demform="${k}"><label>Commandé le<input type="date" name="c" min="2000-01-01" max="2099-12-31" value="${esc(t.cmde||today())}" required></label><label>Réception prévue le<input type="date" name="r" min="2000-01-01" max="2099-12-31" value="${esc(t.recu||"")}"></label>${t.pose?`<span class="sub">pose : ${esc(demPose(t))}</span>`:""}<button class="btn">Enregistrer</button><button type="button" class="btn ghost" data-demcmd="">Annuler</button></form>`:`<button type="button" class="btn ${t.cmde?"ghost":""}" data-demcmd="${k}">${t.cmde?"Modifier la commande":"✓ Commandé"}</button>`}<select data-demlink="${k}" aria-label="Suite à donner pour ${esc(t.label)}"><option value="">Autre…</option>${t.cmde?`<option value="undo">Pas encore commandé</option>`:""}<option value="ignore">Rien à commander (ne plus afficher)</option><optgroup label="Relier à un article du stock">${opts}</optgroup></select>`:""}</div>`).join("")}</details>`;
 }
-async function stkDemLink(k,v){
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-demcmd]");if(!b)return;stk.demEdit=b.dataset.demcmd===""?null:+b.dataset.demcmd;stkDraw()});
+document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset||f.dataset.demform==null)return;e.preventDefault();const k=+f.dataset.demform;stk.demEdit=null;stkDemLink(k,"cmde",{c:f.c.value||today(),r:f.r.value||""})});
+async function stkDemLink(k,v,x){
   const t=stk.demTodo[k];if(!t||!v)return;const j=jobs.get(t.job);if(!j)return;
-  const val=v==="cmde"?"cmde:"+today():v;
+  const val=v==="cmde"?"cmde:"+((x&&x.c)||today())+(x&&x.r?">"+x.r:""):v;
   const docs=(j.docs||[]).map(x=>{if(x.id!==t.doc)return x;const bm={...(x.bmap||{})};if(v==="undo")delete bm[t.key];else bm[t.key]=val;return{...x,bmap:bm}});jobs.set(t.job,{...j,docs});await save(t.job,{docs});
-  stkDemCalc();stkDraw();toast(v==="ignore"?"Ligne retirée pour ce chantier.":v==="cmde"?"Noté : commandé aujourd'hui.":v==="undo"?"Ligne remise à commander.":"Ligne reliée : la quantité est réservée dans le stock.")}
+  stkDemCalc();stkDraw();toast(v==="ignore"?"Ligne retirée pour ce chantier.":v==="cmde"?"Commande notée"+(x&&x.r?" : réception prévue le "+fr(x.r)+".":"."):v==="undo"?"Ligne remise à commander.":"Ligne reliée : la quantité est réservée dans le stock.")}
 document.addEventListener("change",e=>{const s=e.target.closest("[data-demlink]");if(s)stkDemLink(+s.dataset.demlink,s.value)});
+// commande d'un article du stock (Steven, 02/12/2026 : « Yannick n'a pas la possibilité de valider qu'il l'a commandé ») :
+// date de commande et réception prévue, notées par le bureau, le terrain ou l'atelier (outil/stock-commande.sql) ;
+// la prochaine livraison de l'article efface la commande
+const stkCmdW=()=>canWrite||canFill||(window.mgdsProfil&&mgdsProfil.role==="atelier");
+function stkCmdCell(a,q){const C=a.commande||null;
+  if(stk.artCmd===a.id)return`<form class="demcmd" data-artcmd="${a.id}"><label>Commandé le<input type="date" name="c" min="2000-01-01" max="2099-12-31" value="${esc((C&&C.le)||today())}" required></label><label>Réception prévue<input type="date" name="r" min="2000-01-01" max="2099-12-31" value="${esc((C&&C.prevu)||"")}"></label><label>Qté<input type="number" name="q" min="0" step="any" inputmode="decimal" value="${esc((C&&C.qte)||q||"")}" style="max-width:80px"></label><button class="btn">Enregistrer</button>${C?`<button type="button" class="btn ghost" data-artcmdx="${a.id}">Pas commandé</button>`:""}<button type="button" class="btn ghost" data-artcmdo="">Annuler</button></form>`;
+  const t=C&&C.le?`<span class="dempill v">Commandé le ${fr(C.le)}${C.prevu?" · réception "+fr(C.prevu):""}</span>`:"";
+  return t+(stkCmdW()?` <button type="button" class="btn ${C?"ghost":""} small" data-artcmdo="${a.id}">${C?"Modifier":"✓ Commandé"}</button>`:"")}
+document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-artcmdo],[data-artcmdx]");if(!b)return;
+  if(b.dataset.artcmdx){await stkCmdSave(+b.dataset.artcmdx,null);return}
+  stk.artCmd=b.dataset.artcmdo===""?null:+b.dataset.artcmdo;stkDrawCmd()});
+document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset||f.dataset.artcmd==null)return;e.preventDefault();
+  stkCmdSave(+f.dataset.artcmd,{le:f.c.value||today(),prevu:f.r.value||null,qte:f.q.value===""?null:+String(f.q.value).replace(",",".")})});
+async function stkCmdSave(id,c){const{error}=await window.sbClient.rpc("stock_noter_commande",{p_article:id,p_le:c?c.le:null,p_prevu:c?c.prevu:null,p_qte:c?c.qte:null});
+  if(error){toast(/function|schema cache|does not exist/i.test(error.message||"")?"Il faut d'abord passer outil/stock-commande.sql dans la base.":"Enregistrement refusé : "+error.message);return}
+  const a=stk.all.find(x=>x.id===id);if(a)a.commande=c?{...c}:null;stk.artCmd=null;toast(c?"Commande notée"+(c.prevu?" : réception prévue le "+fr(c.prevu)+".":"."):"Commande retirée.");
+  if(typeof stkDemCalc==="function")stkDemCalc();stkDraw()}
 function stkDrawCmd(){
   const box=$("stk-cmd");box.hidden=false;
   const L=stk.arts.filter(a=>a.actif!==false&&["r","o"].includes(stkEtat(a)));
@@ -2375,7 +2398,7 @@ function stkDrawCmd(){
   const prop=a=>{const d=stkDemQ(a);return a.reassort!=null&&!d?a.reassort:Math.max(a.reassort||0,Math.ceil((a.seuil||0)*2-stkLvl(a)+stkResQ(a)+d))};
   let h=dem+`<h3>🛒 À commander</h3>`,txt=[];
   for(const [f,X] of [...by].sort((a,b)=>a[0].localeCompare(b[0]))){
-    h+=`<div class="stkch"><h4>${esc(f)}</h4><table class="ctab"><tr><th>Article</th><th>En stock</th><th>À commander</th></tr>${X.map(a=>`<tr><td><span class="dot ${stkEtat(a)}"></span> ${stkName(a)}</td><td>${nb(stkLvl(a))}</td><td>${!prop(a)&&a.a_commander?`<span class="sub">bac vide</span>`:`<b>${nb(prop(a))}</b> ${esc(stkU(a,prop(a)))}`}</td></tr>`).join("")}</table></div>`;
+    h+=`<div class="stkch"><h4>${esc(f)}</h4><table class="ctab"><tr><th>Article</th><th>En stock</th><th>À commander</th><th>Commande</th></tr>${X.map(a=>`<tr><td><span class="dot ${a.commande&&a.commande.le?"v":stkEtat(a)}"></span> ${stkName(a)}</td><td>${nb(stkLvl(a))}</td><td>${!prop(a)&&a.a_commander?`<span class="sub">bac vide</span>`:`<b>${nb(prop(a))}</b> ${esc(stkU(a,prop(a)))}`}</td><td>${stkCmdCell(a,prop(a))}</td></tr>`).join("")}</table></div>`;
     txt.push(f+" :\n"+X.map(a=>"- "+a.nom+(a.coloris&&!nrm(a.nom).includes(nrm(a.coloris))?" ("+a.coloris+")":"")+" : "+(!prop(a)&&a.a_commander?"à réassortir (bac vide)":nb(prop(a))+" "+stkU(a,prop(a)))).join("\n"))}
   h+=`<button class="btn ghost" id="stk-copy">📋 Copier la liste</button><span class="sub">Quantité proposée : la quantité de réassort de l'article, sinon de quoi revenir à deux fois le seuil.</span>`;
   box.innerHTML=h;
@@ -4988,6 +5011,7 @@ button.plc{cursor:pointer}
 .rtarc{text-align:left;max-width:260px;margin-left:auto}.rtarc summary{cursor:pointer}
 .thsum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin:4px 0 10px}.thtab{width:100%;border-collapse:collapse;font-size:14px}.thtab td,.thtab th{padding:6px 8px;border-bottom:1px solid var(--line,#d3dae4);text-align:left;vertical-align:top}.thtab .n{text-align:right;white-space:nowrap}.thtab tr.thval td{opacity:.7}.thatl{background:#e08a52;color:#1d2633;border-radius:4px;padding:1px 6px;font-size:13px}.thform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;background:var(--sunk,#e8eff8);border-radius:10px;padding:10px 12px;margin:6px 0 12px}.thform label{display:flex;flex-direction:column;font-size:13px}.thform label.wide{flex:1 1 220px}
 .acal{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0 4px;background:var(--surface)}.acal ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.acal li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:var(--sunk)}.acal li .lnk{justify-self:start;font-weight:700}
+.demcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--sunk);border-radius:8px;padding:8px;margin-top:6px}.demcmd label{display:flex;flex-direction:column;font-size:13px}
 .stksubs{margin-top:10px}.stkph summary{cursor:pointer;margin-top:6px}.stkph .thumbs{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
 .shtabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 14px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:8px 10px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
 .chifv .pldv{display:block}
