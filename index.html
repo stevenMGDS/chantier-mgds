@@ -2142,18 +2142,25 @@ async function loadStock(){
   const live=[...jobs.entries()].map(([id,j])=>({id,...j})).filter(j=>!done(j)).sort((a,b)=>String(a.client).localeCompare(b.client));
   const nameOf=id=>{const j=jobs.get(id);return j?(j.client||id)+(j.ville?" · "+j.ville:""):id};
   stkLoad.live=live;stkLoad.nameOf=nameOf;
-  el.innerHTML=`<div class="chips stkwhich" role="tablist">${Object.entries(STK_WHICH).map(([k,l])=>`<button class="chip" role="tab" data-which="${k}" aria-pressed="${stk.which===k}">${k==="pose"?"🧰 ":"🏭 "}${l}</button>`).join("")}<a class="chip" href="plan-stock.html" style="text-decoration:none">🗺️ Plan 3D du stock</a><a class="chip" href="fiche-stock.html" style="text-decoration:none">🖨️ Fiches à afficher</a><a class="chip" href="guide-stock.html" style="text-decoration:none">📘 Guide du stock</a></div>
-    <div class="stkcard qc" id="stk-qc" hidden></div>
-    <div id="stk-top"><span class="sub">Chargement du stock…</span></div>
-    <section class="stk"><div class="stkcard" id="stk-cmd"></div><div class="stkcard stkdir" id="stk-dir"></div><div class="stkcard stkpose"><h3>📷 Photographier des consommables</h3>
+  // réorganisation (Steven, 02/12/2026 : « très fouillis, les photos prennent beaucoup de place ») : 5 sous-onglets, chaque
+  // information une seule fois ; À faire en premier, articles, photos à prendre, mouvements (vignettes repliées), dossiers
+  const SUBS=[["afaire","À faire"],["articles","Articles"],["photo","Photographier"],["mouv","Mouvements"],["dossiers","Dossiers et plan"]];
+  if(!SUBS.some(x=>x[0]===stk.sub)){try{stk.sub=localStorage.getItem("stk-sub")||"afaire"}catch(_){stk.sub="afaire"}if(!SUBS.some(x=>x[0]===stk.sub))stk.sub="afaire"}
+  const P=k=>`class="stkp" data-stkp="${k}" ${stk.sub===k?"":"hidden"}`;
+  el.innerHTML=`<div class="chips stkwhich" role="tablist">${Object.entries(STK_WHICH).map(([k,l])=>`<button class="chip" role="tab" data-which="${k}" aria-pressed="${stk.which===k}">${k==="pose"?"🧰 ":"🏭 "}${l}</button>`).join("")}</div>
+    <div class="shtabs stksubs" role="tablist">${SUBS.map(([k,l])=>`<button type="button" role="tab" data-stksub="${k}" aria-selected="${stk.sub===k}">${l}</button>`).join("")}</div>
+    <div ${P("afaire")}><div class="stkcard qc" id="stk-qc" hidden></div><div id="stk-top"><span class="sub">Chargement du stock…</span></div><div class="stkcard" id="stk-cmd"></div></div>
+    <div ${P("articles")}><div id="stk-liste"></div></div>
+    <div ${P("photo")}><section class="stk"><div class="stkcard stkpose"><h3>📷 Photographier des consommables</h3>
     <label class="fld">Chantier<select id="stk-ch"><option value="">Choisir le chantier (facultatif pour une entrée ou une commande)…</option>${live.map(j=>`<option value="${esc(j.id)}" ${j.id===stockSel?"selected":""}>${esc(nameOf(j.id))}</option>`).join("")}</select></label>
     <div id="stk-cam"></div><label class="fld">Ce que vous prenez ou rapportez (facultatif)<input type="text" id="stk-note" placeholder="ex. 4 silicones blanc, 2 mousses"></label></div>
-    <div class="stkcard stkpose" id="stk-list"><span class="sub">Chargement…</span></div>
     <div class="stkcard stkatl"><h3>📷 Barres en trop et chutes</h3>
-    <p class="sub" style="margin:0">Les barres neuves restent liées à leur chantier. N'entrent en stock que les <b>barres en trop</b> et les <b>chutes réutilisables</b>. Sur chacune, une étiquette : <b>réf. · couleur · longueur · emplacement</b> (ex. « TGY1213 · 9005 texture · 1,90 m · D 7 »). Photographiez l'étiquette, ou la feuille récapitulative si plusieurs barres sont rangées en même temps. Pas de chantier à choisir : ce stock ne compte pas dans le déboursé des chantiers.</p>
-    <div id="stk-acam"></div><label class="fld">Précision (facultatif)<input type="text" id="stk-anote" placeholder="ex. 3 chutes rangées ce matin"></label></div>
-    <div class="stkcard stkatl" id="stk-alist"><span class="sub">Chargement…</span></div><div class="stkcard" id="stk-mv"></div></section>
-    <div id="stk-liste" style="margin-top:14px"></div>`;
+    <details class="sub"><summary>Ce qui entre en stock atelier</summary>Les barres neuves restent liées à leur chantier. N'entrent en stock que les <b>barres en trop</b> et les <b>chutes réutilisables</b>. Sur chacune, une étiquette : <b>réf. · couleur · longueur · emplacement</b> (ex. « TGY1213 · 9005 texture · 1,90 m · D 7 »). Photographiez l'étiquette, ou la feuille récapitulative si plusieurs barres sont rangées en même temps. Pas de chantier à choisir : ce stock ne compte pas dans le déboursé des chantiers.</details>
+    <div id="stk-acam"></div><label class="fld">Précision (facultatif)<input type="text" id="stk-anote" placeholder="ex. 3 chutes rangées ce matin"></label></div></section></div>
+    <div ${P("mouv")}><section class="stk"><div class="stkcard" id="stk-mv"></div><div class="stkcard stkpose" id="stk-list"><span class="sub">Chargement…</span></div><div class="stkcard stkatl" id="stk-alist"><span class="sub">Chargement…</span></div></section></div>
+    <div ${P("dossiers")}><div class="chips"><a class="chip" href="plan-stock.html" style="text-decoration:none">🗺️ Plan 3D du stock</a><a class="chip" href="fiche-stock.html" style="text-decoration:none">🖨️ Fiches à afficher</a><a class="chip" href="guide-stock.html" style="text-decoration:none">📘 Guide du stock</a></div><div class="stkcard stkdir" id="stk-dir"></div></div>`;
+  el.querySelectorAll("[data-stksub]").forEach(b=>b.onclick=()=>{stk.sub=b.dataset.stksub;try{localStorage.setItem("stk-sub",stk.sub)}catch(_){}
+    el.querySelectorAll("[data-stksub]").forEach(x=>x.setAttribute("aria-selected",x===b));el.querySelectorAll(".stkp").forEach(x=>x.hidden=x.dataset.stkp!==stk.sub)});
   const which=()=>{el.querySelectorAll(".stkpose").forEach(x=>x.hidden=stk.which!=="pose");el.querySelectorAll(".stkatl").forEach(x=>x.hidden=stk.which!=="atelier");el.querySelectorAll("[data-which]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.which===stk.which))};which();
   el.querySelectorAll("[data-which]").forEach(b=>b.onclick=()=>{stk.which=b.dataset.which;try{localStorage.setItem("stk-which",stk.which)}catch(e){}stk.fam="";stk.et="";which();stk.arts=stk.all.filter(a=>(a.stock||"pose")===stk.which);if(stk.ok)stkDraw();stkDirs()});
   $("stk-ch").onchange=e=>{stockSel=e.target.value};
@@ -2226,7 +2233,7 @@ async function stkAtlPhotos(nameOf){
   const wait=P.filter(p=>!p.traite).length;
   box.innerHTML=`<h3>Entrées et sorties atelier</h3>${wait?`<p class="sub">${wait} photo${wait>1?"s":""} en attente de lecture par Claude.</p>`:""}
     <table class="ctab"><tr><th></th><th>Date</th><th>Relevé</th></tr>${P.map(p=>{const R=parseReleve(p.releve),e=p.categorie==="atl_entree";
-      return`<tr><td><a href="${esc(urls[p.chemin]||"#")}" target="_blank" rel="noopener" class="thumbs" style="display:block;width:56px"><img loading="lazy" src="${esc(urls[p.chemin]||"")}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:4px"></a></td>
+      return`<tr><td><a href="${esc(urls[p.chemin]||"#")}" target="_blank" rel="noopener" class="thumbs" style="display:block;width:40px"><img loading="lazy" src="${esc(urls[p.chemin]||"")}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:4px"></a></td>
       <td><span class="mono">${fr(p.pris_le.slice(0,10))}</span> · <b style="color:${e?"#15803D":"#C2410C"}">${e?"Entrée":"Sortie"}</b>${p.chantier||p.note?`<br><small class="sub">${esc([p.chantier?nameOf(p.chantier):"",p.note||""].filter(Boolean).join(" · "))}</small>`:""}</td>
       <td>${!p.traite?`<span class="sub">en attente</span>`:R&&R.articles.length?R.articles.map(x=>`${e?"+":"−"}${nb(+String(x.q).replace(",",".")||0)} ${esc([x.a,x.l?nb(+x.l)+" m":"",x.c].filter(Boolean).join(" "))}`).join("<br>"):`<span class="sub">${esc(R&&R.txt||"rien de lisible")}</span>`}</td></tr>`}).join("")}</table>`;
 }
@@ -2258,7 +2265,6 @@ function stkDraw(){
   const AL=stk.which==="pose"?(stk.demLines||[]).filter(l=>l.etat==="alerte"):[];
   if(AL.length)h+=`<div class="stkcard" style="border-color:var(--s-rouge);margin-bottom:14px"><h3>⚠️ Consommables non couverts à 2 semaines de la pose</h3><span class="sub">À commander tout de suite (produits spécifiques compris).</span><table class="ctab">${AL.map(l=>`<tr><td>${stkName(l.a)}</td><td><button class="lnk" data-open="${esc(l.job)}">${esc(l.client)}</button><br><small class="sub">pose ${esc(demPose(l))}</small></td><td>manque <b>${nb(Math.ceil(l.manque))}</b> ${esc(stkU(l.a,Math.ceil(l.manque)))}</td></tr>`).join("")}</table></div>`;
   const HS=stk.which==="pose"?(stk.demTodo||[]).filter(t=>!t.cmde).sort((x,y)=>String(x.pose||"9").localeCompare(String(y.pose||"9"))):[];
-  if(HS.length)h+=`<div class="stkcard" style="border-color:var(--s-${HS.some(t=>demHors(t)==="alerte")?"rouge":"orange"});margin-bottom:14px"><h3>🛒 Hors stock : à commander pour les chantiers</h3><span class="sub">Ces consommables n'existent pas dans le stock. Marquez-les « Commandé » plus bas, dans « Hors stock : à commander ».</span><table class="ctab">${HS.map(t=>`<tr><td><b>${esc(t.label)}</b><br><small class="sub">${esc([t.q,t.r].filter(Boolean).join(" · "))}</small></td><td><button class="lnk" data-open="${esc(t.job)}">${esc(t.client)}</button>${t.pose?`<br><small class="sub">pose ${esc(demPose(t))}</small>`:""}</td><td>${demHorsPill(t)}</td></tr>`).join("")}</table></div>`;
   const KO=stk.which==="atelier"?A.filter(a=>stkResManque(a)>0):[];
   if(KO.length)h+=`<div class="stkcard" style="border-color:var(--s-rouge);margin-bottom:14px"><h3>⚠️ Réservations à vérifier</h3><span class="sub">Plus de réservé que de stock : il manquera ces éléments pour une fabrication.</span><div class="stkrows">${KO.map(a=>`<button class="stkrow" data-art="${a.id}"><span class="dot r"></span><span class="stkn">${stkName(a)}<small>${esc(stk.res.filter(r=>r.article===a.id).map(r=>r.commande+" : "+nb(r.qte)).join(" · "))}</small></span><span class="stkq r">manque ${nb(stkResManque(a))}<small>en stock ${nb(stkLvl(a))}</small></span></button>`).join("")}</div></div>`;
   // alertes en haut ; recherche, santé, réservations et liste complète sous les cartes à remplir (Steven, 12/11/2026)
@@ -2427,8 +2433,9 @@ async function stkSheet(id){
   // double bac (atelier) : le premier bac est vide → l'article passe « à commander » jusqu'à la prochaine livraison
   // accessoires et joints de l'atelier = reliquats de chantiers, replacés sur les nouvelles commandes (Christophe, 10/11/2026) : pas de réassort, donc pas de double bac
   if(id!=null&&stkMv()&&(a.stock||"pose")==="atelier"&&(/consommable/i.test(a.famille||"")||a.a_commander))h+=`<div class="crow ccard"><b>Double bac</b>${a.a_commander?`<div class="cinfo"><span class="dot r"></span> Bac signalé vide le ${fr(a.a_commander.slice(0,10))} : à commander. Repart tout seul à la prochaine « Livraison ».</div>${canWrite?`<button class="btn ghost" id="sp-vide0">Annuler le signalement</button>`:""}`:`<div class="cinfo">Le premier bac est vide ? On entame le second et l'article passe dans « À commander ».</div><button class="btn" id="sp-vide">🫙 Bac vide : à commander</button>`}</div>`;
-  if(id!=null&&(a.stock||"pose")==="atelier"&&stk.resOk){const RS=stk.res.filter(r=>r.article===a.id);
-    h+=`<div class="crow ccard"><b>Réservations</b>${RS.length?`<table class="ctab">${RS.map(r=>`<tr><td>${nb(r.qte)}</td><td id="sp-rc-${r.id}">${esc(r.commande)}</td><td>${stkResW()?`<button class="btn ghost small" data-rdel="${r.id}">Retirer</button>`:""}</td></tr>`).join("")}</table>`:`<div class="cinfo">Rien de réservé.</div>`}
+  // un seul bloc « Réservations » pour la lecture ; celui-ci ne sert qu'à Christophe pour réserver ou retirer (02/12/2026)
+  if(id!=null&&(a.stock||"pose")==="atelier"&&stk.resOk&&stkResW()){const RS=stk.res.filter(r=>r.article===a.id);
+    h+=`<div class="crow ccard"><b>Réserver ou retirer</b>${RS.length?`<table class="ctab">${RS.map(r=>`<tr><td>${nb(r.qte)}</td><td id="sp-rc-${r.id}">${esc(r.commande)}</td><td>${stkResW()?`<button class="btn ghost small" data-rdel="${r.id}">Retirer</button>`:""}</td></tr>`).join("")}</table>`:`<div class="cinfo">Rien de réservé.</div>`}
       ${stkResW()?`<div class="cline"><input class="cin" id="sp-rq" inputmode="decimal" placeholder="Qté" aria-label="Quantité à réserver" style="max-width:90px"><select class="cin" id="sp-rcmd" aria-label="Commande atelier"><option value="">Commande atelier…</option></select></div><input class="cin" id="sp-rn" placeholder="Remarque (facultatif)" aria-label="Remarque"><button class="btn ghost" id="sp-rok">📌 Réserver pour cette commande</button>`:""}</div>`}
   if(id!=null)h+=`<div class="crow"><b>Historique</b><div id="sp-h" class="cinfo">Chargement…</div></div>`;
   L.innerHTML=h;
@@ -2571,7 +2578,7 @@ async function loadStockList(nameOf){
   if(wait.length)h+=`<p class="sub">${wait.length} photo${wait.length>1?"s":""} en attente de lecture par Claude.</p>`;
   for(const [c,L] of by){const B=consoBilan(L);
     h+=`<div class="stkch"><h4>${esc(/^libre:/.test(c)?c.slice(6)+" (hors liste)":nameOf(c))}</h4>${B.length?`<table class="ctab"><tr><th>Article</th><th>Sorti</th><th>Remis</th><th>Utilisé</th></tr>${B.map(x=>`<tr><td>${esc([x.a,x.c].filter(Boolean).join(" "))}</td><td>${nb(x.sorti)}</td><td>${nb(x.remis)}</td><td><b>${nb(x.sorti-x.remis)}</b> ${esc(x.u)}</td></tr>`).join("")}</table>`:`<span class="sub">Pas encore relu par Claude.</span>`}
-      <div class="thumbs">${L.map(th).join("")}</div></div>`}
+      <details class="stkph"><summary class="sub">📷 ${L.length} photo${L.length>1?"s":""}</summary><div class="thumbs">${L.map(th).join("")}</div></details></div>`}
   box.innerHTML=h+await depotHtml();
 }
 // entrées au dépôt et commandes photographiées (Yannick, Stéphanie, bureau ; 20/11/2026), avec ce que Claude y a lu
@@ -2579,10 +2586,11 @@ async function depotHtml(){const sb=window.sbClient;
   try{const{data}=await sb.from("photos").select("id,chantier,categorie,chemin,note,pris_le,traite,releve").in("categorie",["conso_entree","commande"]).order("pris_le",{ascending:false}).limit(60);
     if(!data||!data.length)return"";const u=Object.fromEntries((((await sb.storage.from("photos").createSignedUrls(data.map(p=>p.chemin),3600)).data)||[]).map(x=>[x.path,x.signedUrl]));
     const lib={conso_entree:"Entrée en stock",commande:"Commande passée"};
-    return`<h3 style="margin-top:18px">Entrées au dépôt et commandes</h3>`+data.map(p=>{const R=parseReleve(p.releve);
-      return`<div class="crow"><a href="${esc(u[p.chemin]||"#")}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u[p.chemin]||"")}" alt="${esc(lib[p.categorie])}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;float:left;margin-right:10px"></a>
+    const ligne=p=>{const R=parseReleve(p.releve);
+      return`<div class="crow"><a href="${esc(u[p.chemin]||"#")}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u[p.chemin]||"")}" alt="${esc(lib[p.categorie])}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;float:left;margin-right:10px"></a>
         <b>${lib[p.categorie]}</b> · ${fr(p.pris_le.slice(0,10))}${p.chantier?" · "+esc((jobs.get(p.chantier)||{}).client||p.chantier):""}${p.note?`<br><small>${esc(p.note)}</small>`:""}
-        <br><small class="sub">${!p.traite?"en attente de lecture par Claude":R?esc([R.articles.map(x=>[x.q,x.u,x.a,x.c].filter(Boolean).join(" ")).join(" · "),R.txt].filter(Boolean).join(" — ")):""}</small></div>`}).join("")}
+        <br><small class="sub">${!p.traite?"en attente de lecture par Claude":R?esc([R.articles.map(x=>[x.q,x.u,x.a,x.c].filter(Boolean).join(" ")).join(" · "),R.txt].filter(Boolean).join(" — ")):""}</small></div>`};
+    return`<h3 style="margin-top:18px">Entrées au dépôt et commandes</h3>`+data.slice(0,10).map(ligne).join("")+(data.length>10?`<details class="stkph"><summary class="sub">Voir les ${data.length-10} plus anciennes</summary>${data.slice(10).map(ligne).join("")}</details>`:"")}
   catch(_){return""}}
 // « + » : une ligne libre de plus en bas du tableau des consommables (la fiche est enregistrée puis rouverte)
 let consAdding=false;
@@ -4980,6 +4988,7 @@ button.plc{cursor:pointer}
 .rtarc{text-align:left;max-width:260px;margin-left:auto}.rtarc summary{cursor:pointer}
 .thsum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin:4px 0 10px}.thtab{width:100%;border-collapse:collapse;font-size:14px}.thtab td,.thtab th{padding:6px 8px;border-bottom:1px solid var(--line,#d3dae4);text-align:left;vertical-align:top}.thtab .n{text-align:right;white-space:nowrap}.thtab tr.thval td{opacity:.7}.thatl{background:#e08a52;color:#1d2633;border-radius:4px;padding:1px 6px;font-size:13px}.thform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;background:var(--sunk,#e8eff8);border-radius:10px;padding:10px 12px;margin:6px 0 12px}.thform label{display:flex;flex-direction:column;font-size:13px}.thform label.wide{flex:1 1 220px}
 .acal{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0 4px;background:var(--surface)}.acal ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.acal li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:var(--sunk)}.acal li .lnk{justify-self:start;font-weight:700}
+.stksubs{margin-top:10px}.stkph summary{cursor:pointer;margin-top:6px}.stkph .thumbs{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
 .shtabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 14px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:8px 10px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
 .chifv .pldv{display:block}
 .dvdet2{flex-basis:100%;margin-top:4px}.dvdet2 summary{cursor:pointer;font-weight:600}.dvdet2 h5{margin:10px 0 4px;font-size:14px}.dvdet2 p{margin:2px 0}.dvt{border-collapse:collapse;width:100%;font-size:13px}.dvt td{padding:3px 6px;border-bottom:1px solid var(--line,#ddd);vertical-align:top}.dvt td.n{text-align:right;white-space:nowrap}
