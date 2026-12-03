@@ -973,6 +973,8 @@ function toast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTime
 // ouvrir un chantier sur un onglet depuis une autre page (espace poseurs, lien #chantier=…&onglet=…), 01/12/2026
 window.mgdsOuvrir=(id,tab)=>{if(!jobs.has(id)){toast("Chantier introuvable : "+id);return}if(window.showTab)try{showTab("chantiers")}catch(_){}shTab=tab||"resume";openSheet(id)};
 function openSheet(id){openId=id;renderSheet();$("sheet").hidden=false;$("scrim").hidden=false;$("sheet").scrollTop=0}
+// adresses cliquables (Steven, 03/12/2026) : ouvre l'adresse dans l'appli de cartes (Plans sur iPhone / iPad, Google Maps ailleurs)
+const mapUrl=a=>/iPad|iPhone|Macintosh/.test(navigator.userAgent)?"https://maps.apple.com/?q="+encodeURIComponent(a):"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);
 function closeSheet(){if(openId==="__new")window.newFromDv=null;openId=null;if(typeof shTab!=="undefined")shTab="resume";$("sheet").hidden=true;$("scrim").hidden=true}
 // pose : 2 dates proposées (steps.poseprop.d et pose2), date retenue = steps.posevalid.d
 function poseDates(j){return[sd(j,"poseprop"),j.pose2||""].filter(Boolean)}
@@ -1098,11 +1100,11 @@ async function renderSheet0(){
      return A?`<h3>Alertes du chantier</h3><ul class="ctl">${A}</ul>`:`<p class="sub">Aucune alerte sur ce chantier.</p>`})()}
    <div class="fields">
     <label class="wide">Client<input type="text" id="f-cnom" data-field="clientNom" value="${esc(j.clientNom)}" placeholder="M. MME …, SCI …" style="font-weight:700" ${ro}></label>
-    <label class="wide">Adresse du client<input type="text" id="f-cadr" data-field="clientAdresse" value="${esc(j.clientAdresse)}" placeholder="N°, rue - code postal ville" ${ro}></label>
-    <label class="wide">Adresse du chantier<input type="text" id="f-adr" data-field="adresse" value="${esc(j.adresse)}" placeholder="N°, rue" ${ro}></label>
+    <label class="wide"><span>Adresse du client ${j.clientAdresse?`<a class="maplnk" href="${esc(mapUrl(j.clientAdresse))}" target="_blank" rel="noopener">📍 Ouvrir dans Plans</a>`:""}</span><input type="text" id="f-cadr" data-field="clientAdresse" value="${esc(j.clientAdresse)}" placeholder="N°, rue - code postal ville" ${ro}></label>
+    <label class="wide"><span>Adresse du chantier ${j.adresse||j.ville?`<a class="maplnk" href="${esc(mapUrl([j.adresse,j.ville].filter(Boolean).join(", ")))}" target="_blank" rel="noopener">📍 Itinéraire</a>`:""}</span><input type="text" id="f-adr" data-field="adresse" value="${esc(j.adresse)}" placeholder="N°, rue" ${ro}></label>
     <label>Ville<input type="text" id="f-ville" data-field="ville" value="${esc(j.ville)}" ${ro}></label>
-    <label>Téléphone<input type="tel" id="f-tel" data-field="tel" value="${esc(j.tel)}" ${ro}></label>
-    <label>Email du client<input type="email" id="f-email" data-field="email" value="${esc(j.email)}" ${ro}></label>
+    <label><span>Téléphone ${j.tel?`<a class="maplnk" href="tel:${esc(String(j.tel).replace(/[^\d+]/g,""))}">📞 Appeler</a>`:""}</span><input type="tel" id="f-tel" data-field="tel" value="${esc(j.tel)}" ${ro}></label>
+    <label><span>Email du client ${j.email?`<a class="maplnk" href="mailto:${esc(j.email)}">✉️ Écrire</a>`:""}</span><input type="email" id="f-email" data-field="email" value="${esc(j.email)}" ${ro}></label>
    </div>
    </div>
    <div class="shp" data-shp="suivi" ${shTab==="suivi"?"":"hidden"}>
@@ -5092,6 +5094,7 @@ button.plc{cursor:pointer}
 .stkdem .crow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between}.stkdem .crow>div:first-child{flex:1 1 320px}.stkdem .crow select{width:auto;max-width:200px}
 .demcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--sunk);border-radius:8px;padding:8px;margin-top:6px}.demcmd label{display:flex;flex-direction:column;font-size:13px}
 .stksubs{margin-top:10px}.stkph summary{cursor:pointer;margin-top:6px}.stkph .thumbs{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
+.maplnk{font-weight:600;font-size:13px;margin-left:6px;text-decoration:none;white-space:nowrap}
 .shtabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 14px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:8px 10px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
 .chifv .pldv{display:block}
 .dvdet2{flex-basis:100%;margin-top:4px}.dvdet2 summary{cursor:pointer;font-weight:600}.dvdet2 h5{margin:10px 0 4px;font-size:14px}.dvdet2 p{margin:2px 0}.dvt{border-collapse:collapse;width:100%;font-size:13px}.dvt td{padding:3px 6px;border-bottom:1px solid var(--line,#ddd);vertical-align:top}.dvt td.n{text-align:right;white-space:nowrap}
