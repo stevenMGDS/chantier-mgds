@@ -975,6 +975,7 @@ window.mgdsOuvrir=(id,tab)=>{if(!jobs.has(id)){toast("Chantier introuvable : "+i
 function openSheet(id){openId=id;renderSheet();$("sheet").hidden=false;$("scrim").hidden=false;$("sheet").scrollTop=0}
 // adresses cliquables (Steven, 03/12/2026) : ouvre l'adresse dans l'appli de cartes (Plans sur iPhone / iPad, Google Maps ailleurs)
 const mapUrl=a=>/iPad|iPhone|Macintosh/.test(navigator.userAgent)?"https://maps.apple.com/?q="+encodeURIComponent(a):"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);
+const wazeUrl=a=>"https://waze.com/ul?q="+encodeURIComponent(a)+"&navigate=yes";
 function closeSheet(){if(openId==="__new")window.newFromDv=null;openId=null;if(typeof shTab!=="undefined")shTab="resume";$("sheet").hidden=true;$("scrim").hidden=true}
 // pose : 2 dates proposées (steps.poseprop.d et pose2), date retenue = steps.posevalid.d
 function poseDates(j){return[sd(j,"poseprop"),j.pose2||""].filter(Boolean)}
@@ -1100,8 +1101,8 @@ async function renderSheet0(){
      return A?`<h3>Alertes du chantier</h3><ul class="ctl">${A}</ul>`:`<p class="sub">Aucune alerte sur ce chantier.</p>`})()}
    <div class="fields">
     <label class="wide">Client<input type="text" id="f-cnom" data-field="clientNom" value="${esc(j.clientNom)}" placeholder="M. MME …, SCI …" style="font-weight:700" ${ro}></label>
-    <label class="wide"><span>Adresse du client ${j.clientAdresse?`<a class="maplnk" href="${esc(mapUrl(j.clientAdresse))}" target="_blank" rel="noopener">📍 Ouvrir dans Plans</a>`:""}</span><input type="text" id="f-cadr" data-field="clientAdresse" value="${esc(j.clientAdresse)}" placeholder="N°, rue - code postal ville" ${ro}></label>
-    <label class="wide"><span>Adresse du chantier ${j.adresse||j.ville?`<a class="maplnk" href="${esc(mapUrl([j.adresse,j.ville].filter(Boolean).join(", ")))}" target="_blank" rel="noopener">📍 Itinéraire</a>`:""}</span><input type="text" id="f-adr" data-field="adresse" value="${esc(j.adresse)}" placeholder="N°, rue" ${ro}></label>
+    <label class="wide"><span>Adresse du client ${j.clientAdresse?`<a class="maplnk" href="${esc(mapUrl(j.clientAdresse))}" target="_blank" rel="noopener">📍 Plans</a><a class="maplnk" href="${esc(wazeUrl(j.clientAdresse))}" target="_blank" rel="noopener">🚗 Waze</a>`:""}</span><input type="text" id="f-cadr" data-field="clientAdresse" value="${esc(j.clientAdresse)}" placeholder="N°, rue - code postal ville" ${ro}></label>
+    <label class="wide"><span>Adresse du chantier ${j.adresse||j.ville?`<a class="maplnk" href="${esc(mapUrl([j.adresse,j.ville].filter(Boolean).join(", ")))}" target="_blank" rel="noopener">📍 Plans</a><a class="maplnk" href="${esc(wazeUrl([j.adresse,j.ville].filter(Boolean).join(", ")))}" target="_blank" rel="noopener">🚗 Waze</a>`:""}</span><input type="text" id="f-adr" data-field="adresse" value="${esc(j.adresse)}" placeholder="N°, rue" ${ro}></label>
     <label>Ville<input type="text" id="f-ville" data-field="ville" value="${esc(j.ville)}" ${ro}></label>
     <label><span>Téléphone ${j.tel?`<a class="maplnk" href="tel:${esc(String(j.tel).replace(/[^\d+]/g,""))}">📞 Appeler</a>`:""}</span><input type="tel" id="f-tel" data-field="tel" value="${esc(j.tel)}" ${ro}></label>
     <label><span>Email du client ${j.email?`<a class="maplnk" href="mailto:${esc(j.email)}">✉️ Écrire</a>`:""}</span><input type="email" id="f-email" data-field="email" value="${esc(j.email)}" ${ro}></label>
