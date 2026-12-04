@@ -378,8 +378,9 @@ textarea{min-height:64px;resize:vertical}
     <h1>Chantiers MGDS<small id="sum">Chargement des chantiers…</small></h1>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="newBtn" hidden>Nouveau chantier</button></div>
   </header>
-  <nav class="tabs" id="tabs" hidden role="tablist"><button role="tab" data-tab="accueil" id="tabAccueil" aria-selected="false">Accueil</button><button role="tab" data-tab="chantiers" aria-selected="true">Chantiers</button><button role="tab" data-tab="planning" aria-selected="false">Planning</button><button role="tab" data-tab="stock" aria-selected="false">Stock</button><button role="tab" data-tab="atelier" id="tabAtl" aria-selected="false" hidden>Atelier</button><button role="tab" data-tab="heures" id="tabHeures" aria-selected="false" hidden>Mes heures</button><button role="tab" data-tab="direction" id="tabDir" aria-selected="false" hidden>Direction</button><button role="tab" data-tab="reglages" id="tabReg" aria-selected="false" hidden>Réglages</button></nav>
+  <nav class="tabs" id="tabs" hidden role="tablist"><button role="tab" data-tab="accueil" id="tabAccueil" aria-selected="false">Accueil</button><button role="tab" data-tab="chantiers" aria-selected="true">Chantiers</button><button role="tab" data-tab="sav" id="tabSav" aria-selected="false">SAV</button><button role="tab" data-tab="planning" aria-selected="false">Planning</button><button role="tab" data-tab="stock" aria-selected="false">Stock</button><button role="tab" data-tab="atelier" id="tabAtl" aria-selected="false" hidden>Atelier</button><button role="tab" data-tab="heures" id="tabHeures" aria-selected="false" hidden>Mes heures</button><button role="tab" data-tab="direction" id="tabDir" aria-selected="false" hidden>Direction</button><button role="tab" data-tab="reglages" id="tabReg" aria-selected="false" hidden>Réglages</button></nav>
   <section id="tab-accueil" hidden aria-label="Accueil"><div id="afaire"></div><div id="afaireY"></div><div id="acAlertes"></div></section>
+  <section id="tab-sav" hidden aria-label="SAV et fins de chantier"></section>
   <div id="tab-planning" hidden></div>
   <div id="tab-stock" hidden></div>
   <section id="tab-atelier" hidden aria-label="Atelier"></section>
@@ -875,12 +876,14 @@ function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")re
     const A=[...(j.bloque?[{k:"bloque",t:"Bloqué : "+j.bloque}]:[]),...LATE.filter(R=>{try{return R[0](j)}catch(_){return false}}).map(R=>{try{return{k:R[1],t:R[2](j)}}catch(_){return null}}).filter(Boolean)];
     const M=A.filter(a=>mine(a.k));cache+=A.length-M.length;if(M.length)L.push({id,j,A:M})}
   L.sort((a,b)=>(b.j.bloque?1:0)-(a.j.bloque?1:0)||b.A.length-a.A.length||String(a.j.client).localeCompare(String(b.j.client)));
-  const n=L.reduce((t,x)=>t+x.A.length,0),w=canWrite||canFill;
+  const SA=window.savAlertes&&(AC.tout||!nom||nom==="Yannick"||nom==="Marine")?savAlertes():[];
+  const n=L.reduce((t,x)=>t+x.A.length,0)+SA.length,w=canWrite||canFill;
   const item=(x,a)=>{const key=x.id+"|"+a.k,ed=AC.edit===key;
     return`<div class="acrow"><span>${esc(a.t)}</span>${w&&acCochable(x.j,a.k)?(ed?`<form class="acdone" data-acform="${esc(key)}"><label>Fait le<input type="date" name="d" min="2000-01-01" max="2099-12-31" value="${today()}" required></label><button class="btn small">Valider</button><button type="button" class="btn ghost small" data-acdone="">Annuler</button></form>`:`<button type="button" class="btn ghost small" data-acdone="${esc(key)}">C'est fait</button>`):""}</div>`};
   el.innerHTML=`<section class="acal"><div class="acalh"><h3>${AC.tout||!nom?"Alertes des chantiers":"Mes alertes"}${n?` <span class="afb">${n}</span>`:""}</h3>
      ${nom?`<div class="chips"><button class="chip" data-actout="0" aria-pressed="${!AC.tout}">Mes alertes</button><button class="chip" data-actout="1" aria-pressed="${!!AC.tout}">Tout voir</button></div>`:""}</div>
    ${!AC.tout&&cache?`<p class="sub">${cache} autre${cache>1?"s":""} alerte${cache>1?"s":""} pour le reste de l'équipe : « Tout voir ».</p>`:""}
+   ${SA.length?`<ul>${SA.map(a=>`<li><button type="button" class="lnk" data-savopen="${esc(a.id)}">SAV · ${esc(a.c)}</button><div class="acrow"><span>${esc(a.t)}</span></div></li>`).join("")}</ul>`:""}
    ${L.length?`<ul>${L.map(x=>`<li><button type="button" class="lnk" data-acopen="${esc(x.id)}">${esc(x.j.client||x.id)}</button>${x.A.map(a=>item(x,a)).join("")}</li>`).join("")}</ul>`:`<p class="sub">Aucune alerte : tout est à jour.</p>`}</section>`}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-actout],[data-acdone]");if(!b)return;
   if(b.dataset.actout!=null){AC.tout=b.dataset.actout==="1";acRender();return}
@@ -888,6 +891,7 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
 document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset||!f.dataset.acform)return;e.preventDefault();
   const[id,k]=f.dataset.acform.split("|"),j=jobs.get(id);if(!j)return;const v={d:f.d.value||today(),by:me||""};
   jobs.set(id,{...j,steps:{...(j.steps||{}),[k]:v}});save(id,{steps:{[k]:v}});AC.edit=null;acRender();render();toast("Étape cochée au "+fr(v.d)+".")});
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-savopen]");if(b&&window.savOuvrir)savOuvrir(b.dataset.savopen)});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-acopen]");if(!b)return;shTab="resume";openSheet(b.dataset.acopen)});
 function afRender(){ayRender();const el=$("afaire");if(!el)return;if(!canWrite||!window.mgdsProfil||mgdsProfil.role!=="editeur"){el.innerHTML="";return}
   const T=afTaches(),ouv=T.filter(t=>!t.fait),marine=/marine/i.test(mgdsProfil.nom||mgdsProfil.email||"");
@@ -1203,9 +1207,10 @@ document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.c
 function showTab(t){if(window.navTab)navTab(t);
   // Christophe (atelier, reserve_stock) voit aussi le Planning : charge de l'atelier et de la pose, devis en attente (Steven, 11/11/2026)
   if(window.mgdsProfil&&mgdsProfil.role==="atelier"&&t!=="stock"&&!(t==="heures"&&!$("tabHeures").hidden)&&!(t==="planning"&&mgdsProfil.reserve_stock===true))t="atelier";
-  if(!["accueil","chantiers","planning","stock","atelier","direction","heures","reglages"].includes(t)||(t==="direction"&&$("tabDir").hidden)||(t==="reglages"&&$("tabReg").hidden)||(t==="atelier"&&$("tabAtl").hidden)||(t==="heures"&&$("tabHeures").hidden))t="accueil";
+  if(!["accueil","chantiers","sav","planning","stock","atelier","direction","heures","reglages"].includes(t)||(t==="direction"&&$("tabDir").hidden)||(t==="reglages"&&$("tabReg").hidden)||(t==="atelier"&&$("tabAtl").hidden)||(t==="heures"&&$("tabHeures").hidden))t="accueil";
   document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
-  for(const k of ["accueil","chantiers","planning","stock","atelier","direction","heures","reglages"])$("tab-"+k).hidden=k!==t;
+  for(const k of ["accueil","chantiers","sav","planning","stock","atelier","direction","heures","reglages"])$("tab-"+k).hidden=k!==t;
+  if(t==="sav"&&window.savRender)savRender();
   if(t==="accueil"&&window.acRender)acRender();
   if(t==="reglages")regRender();
   // Mes heures (Manu, 13/11/2026) : la page des heures dans l'appli, comme le planning
@@ -5096,6 +5101,19 @@ button.plc{cursor:pointer}
 .demcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--sunk);border-radius:8px;padding:8px;margin-top:6px}.demcmd label{display:flex;flex-direction:column;font-size:13px}
 .stksubs{margin-top:10px}.stkph summary{cursor:pointer;margin-top:6px}.stkph .thumbs{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
 .maplnk{font-weight:600;font-size:13px;margin-left:6px;text-decoration:none;white-space:nowrap}
+.svtools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:4px 0 10px}.svl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.svc{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}.svc.on{border-color:var(--accent,#10407e)}
+.svh{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 14px;font:inherit;color:inherit;cursor:pointer}.svh.fin{cursor:default}
+.svn{font:600 12px var(--f-mono,monospace);color:var(--muted)}.svt{flex-basis:100%;color:var(--muted);font-size:14px}
+.svp{border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;background:var(--sunk)}.sv-nouveau{background:#fbe3d3;color:#9a3b00}.sv-resolu,.sv-clos{background:#ddf0e2;color:#2f7d4a}.sv-planifie,.sv-piece,.sv-diagnostic{background:#e8eff8;color:#10407e}
+.svb{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 6px}.svb.warn{border-color:#e08a52;color:#9a3b00}
+.svf{padding:4px 14px 14px;display:grid;gap:8px}.svf input:not([type=radio]):not([type=checkbox]),.svf select,.svf textarea{width:100%;box-sizing:border-box;min-height:40px}.svf h4{margin:10px 0 0}.svg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 12px}.svg label,.svf>label{display:flex;flex-direction:column;font-size:13px;gap:3px}.svg .w2,.svf>.w2{grid-column:1/-1}
+.svr{border:1px solid var(--line);border-radius:8px;padding:6px 10px;display:grid;gap:4px}.svr label{flex-direction:row!important;align-items:center;gap:8px;font-size:14px}
+.svdict{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.svmic{font-size:17px;padding:12px 18px}.svmic.rec{background:#b83a3a;color:#fff}
+.svpropre{background:var(--sunk);border-radius:8px;padding:8px 12px}.svpropre p{margin:4px 0 0}
+.svph{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.svph .th img{width:64px;height:64px;object-fit:cover;border-radius:6px}
+.svres{list-style:none;margin:0;padding:0 14px 12px;display:grid;gap:6px}.svres li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;background:var(--sunk);border-radius:8px;padding:6px 10px;font-size:14px}.svres li.ok{opacity:.65}.svra{display:flex;gap:6px;align-items:center}
+.svacts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .shtabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line,#d3dae4);margin:4px 0 14px}.shtabs button{font:600 14px inherit;background:none;border:1px solid transparent;border-radius:8px 8px 0 0;padding:8px 10px;cursor:pointer;color:var(--muted,#566070);margin-bottom:-1px}.shtabs button[aria-selected=true]{background:var(--card,#fff);color:var(--accent,#10407e);border-color:var(--line,#d3dae4);border-bottom:3px solid var(--accent,#10407e)}
 .chifv .pldv{display:block}
 .dvdet2{flex-basis:100%;margin-top:4px}.dvdet2 summary{cursor:pointer;font-weight:600}.dvdet2 h5{margin:10px 0 4px;font-size:14px}.dvdet2 p{margin:2px 0}.dvt{border-collapse:collapse;width:100%;font-size:13px}.dvt td{padding:3px 6px;border-bottom:1px solid var(--line,#ddd);vertical-align:top}.dvt td.n{text-align:right;white-space:nowrap}
@@ -5762,6 +5780,7 @@ window.planRender=planRender;window.PLN_OK=()=>PLN.ok;window.plLoad=plLoad;windo
 <script src="fiches-bureau.js"></script>
 <script src="fiches-tel.js"></script>
 <script src="cond.js"></script>
+<script src="sav.js"></script>
 <script>
 // mémoire de l'appli sur l'appareil (sw.js, 02/12/2026) : ouverture immédiate ; bandeau quand une nouvelle version est en ligne
 if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});
