@@ -35,6 +35,9 @@ le 09/11 par une fusion à trois voies (commit « Fusion des travaux des autres 
   Supabase > SQL Editor (marche à suivre : SQL Editor > New query > coller > Run).
 - Publication : `npx netlify-cli deploy` échoue (« Project not found ») ; publier par l'API :
   `POST /api/v1/sites/72a370ca-216f-42d6-9af6-905d2842708d/deploys?title=…` avec un zip (`Content-Type: application/zip`).
+  Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html metre.js fiches-tel.js
+  fiches-bureau.js rs.js cond.js sav.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
+  outil/shim.js et le dossier croquis/ (A0…N4.png de la réception de support).
   Dossier publié : index.html, poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
   manifest.json, manifest-poseurs.json, icon.svg, icon-180.png, icon-512.png, outil/shim.js (rien d'autre de outil/).
 - `chantiers-mgds.netlify.app`, jsdelivr et cdnjs sont bloqués par le proxy : pour tester l'appli avec Playwright,
