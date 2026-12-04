@@ -109,17 +109,19 @@ function draw(){liste();const f=$r("rsfiche");f.innerHTML="";const rs=S.rs;
   const g2=grp("Réservations"),c2=champs();c2.appendChild(seg("Réservation volet roulant",["Sans VR","Conforme","Non conforme"],()=>m.v.vr,v=>m.v.vr=v,1));
   c2.appendChild(seg("Rejingot",["Aligné nu intérieur","Débord intérieur","Non conforme"],()=>m.v.rej,v=>m.v.rej=v,1));
   c2.appendChild(txt("Cote de rejingot relevée",()=>m.v.rejc,v=>m.v.rejc=v,{mm:1}));c2.appendChild(txt("Remarque rejingot",()=>m.v.rejr,v=>m.v.rejr=v,{large:1}));g2.appendChild(c2);f.appendChild(g2);
-  const g3=grp("Faux aplomb / faux niveau",`<p class="sub">Ne noter que les défauts : vide = OK. Code du croquis (voir « Support et pose ») et écart en mm.</p>`),c3=champs();
+  const g3=grp("Faux aplomb / faux niveau",`<p class="sub">Ne noter que les défauts : vide = OK. Touchez le croquis qui correspond, puis l'écart en mm.</p>`),c3=champs();
   Object.entries(FA).forEach(([k,l])=>{const w=document.createElement("div");w.className="ch fa"+(+m.fa[k]>0||m.fac[k]?" def":"");w.innerHTML=`<span>${E(l)}</span>`;const d=document.createElement("div");d.className="seg";
-    CODES[k].forEach(c=>{const b=document.createElement("button");b.type="button";b.textContent=c;b.title=LEG[c];b.disabled=ro();b.setAttribute("aria-pressed",(m.fac[k]||"").split("+").includes(c));
+    CODES[k].forEach(c=>{const b=document.createElement("button");b.type="button";b.className="bcroq";b.innerHTML=croq(c,"mini")+`<span>${c}<small>${E(LEG[c])}</small></span>`;b.title=LEG[c];b.disabled=ro();b.setAttribute("aria-pressed",(m.fac[k]||"").split("+").includes(c));
       b.onclick=()=>{const a=new Set((m.fac[k]||"").split("+").filter(Boolean));a.has(c)?a.delete(c):a.add(c);m.fac[k]=[...a].sort().join("+");sched();draw()};d.appendChild(b)});
     const i2=document.createElement("input");i2.inputMode="numeric";i2.placeholder="mm";i2.className="mm";i2.value=m.fa[k]||"";i2.disabled=ro();i2.oninput=()=>{m.fa[k]=i2.value.replace(/[^\d]/g,"");sched();liste()};d.appendChild(i2);w.appendChild(d);c3.appendChild(w)});
   g3.appendChild(c3);f.appendChild(g3);
   const g4=grp("Observations et photos"),c4=champs();c4.appendChild(txt("Observations / réserves (vide = support conforme)",()=>m.v.obs,v=>{m.v.obs=v;liste()},{large:1,area:1}));g4.appendChild(c4);g4.appendChild(photos(m));f.appendChild(g4);
   if(!ro()){const z=document.createElement("div");z.className="acts";z.innerHTML=`<button type="button" class="b2 rouge">Retirer cette menuiserie</button>`;
     z.firstChild.onclick=()=>{if(!confirm("Retirer « "+(m.r||"menuiserie "+(i+1))+" » de la fiche ?"))return;rs.men.splice(i,1);S.cur=rs.men.length?String(Math.min(i,rs.men.length-1)):"syn";sched();draw()};f.appendChild(z)}}
-function legende(){const g=grp("Références des croquis");const s=(c,lab)=>`<div class="leg"><b>${c}</b><span>${E(lab)}</span></div>`;
-  g.insertAdjacentHTML("beforeend",`<p class="sub">Montants (gauche / droite) : faux aplomb FA · Traverses (haut / bas) : faux niveau FN · défaut combiné : ex. A1+A3.</p><div class="legs">${Object.entries(LEG).map(([c,l])=>s(c,l)).join("")}</div>`);return g}
+// croquis de la fiche PDF d'origine (croquis/A0.png … N4.png), Steven, 04/12/2026 : « sans les croquis, la légende est compliquée »
+const croq=(c,cls="")=>`<img class="croq ${cls}" src="croquis/${c}.png" alt="${E(c+" : "+(LEG[c]||""))}" loading="lazy">`;
+function legende(){const g=grp("Références des croquis");const s=(c,lab)=>`<div class="leg">${croq(c)}<div><b>${c}</b> <span>${E(lab)}</span></div></div>`;
+  g.insertAdjacentHTML("beforeend",`<p class="sub">Montants (gauche / droite) : faux aplomb FA · Traverses (haut / bas) : faux niveau FN · défaut combiné : ex. A1+A3.</p><p class="sub"><b>Montants (gauche / droite)</b></p><div class="legs">${Object.entries(LEG).filter(([c])=>c[0]==="A").map(([c,l])=>s(c,l)).join("")}</div><p class="sub"><b>Traverses (haut / bas)</b></p><div class="legs">${Object.entries(LEG).filter(([c])=>c[0]==="N").map(([c,l])=>s(c,l)).join("")}</div>`);return g}
 function photos(m){const w=document.createElement("div");w.className="photo";
   if(!ro()){const l=document.createElement("label");l.textContent="📷 Photo";const i=document.createElement("input");i.type="file";i.accept="image/*";i.multiple=true;i.hidden=true;
     const envoi=async fs=>{for(const fl of fs){try{const b=await shrink(fl,3000,.88);const r=await assets.upload(new File([b],"support-"+(m.r||"photo")+".jpg",{type:"image/jpeg"}));m.ph.push(r.id);sched();draw()}catch(_){toast("Photo non envoyée (réseau ?)")}}};
@@ -174,7 +176,9 @@ const css=`#rsov[hidden]{display:none!important}#rsov{position:fixed;inset:0;z-i
 #rsov .seg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#rsov .seg button{font:600 14px inherit;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line,#d2d2d7);background:var(--surface,#fff);color:var(--ink,#1d1d1f);cursor:pointer}
 #rsov .seg button[aria-pressed="true"]{background:#10407e;border-color:#10407e;color:#fff}#rsov .seg input.mm{width:80px;font:16px inherit;padding:8px;border-radius:10px;border:1px solid var(--line,#d2d2d7)}
 #rsov .ch.fa.def>span{color:#c96a2c;font-weight:700}#rsov .alerte{background:#fdecea;color:#8a1c12;border-radius:10px;padding:8px 10px;font-size:14px}#rsov .rouge{color:#c0392b}
-#rsov .legs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px}#rsov .leg{display:flex;gap:8px;font-size:13.5px}#rsov .leg b{min-width:28px;color:#10407e}
+#rsov .legs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}#rsov .leg{display:flex;flex-direction:column;gap:4px;font-size:13px;border:1px solid #d3dae4;border-radius:8px;padding:6px;background:#fff}#rsov .leg b{color:#10407e}
+#rsov img.croq{width:100%;height:auto;display:block;border-radius:4px}#rsov .bcroq{display:flex;flex-direction:column;align-items:stretch;gap:3px;width:112px;padding:4px!important;text-align:center;line-height:1.15}#rsov .bcroq img.croq.mini{width:100%}#rsov .bcroq span{font-weight:700}#rsov .bcroq small{display:block;font-weight:400;font-size:11px}
+#rsov .ch.fa .seg{flex-wrap:wrap;gap:6px}
 #rsov .photo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#rsov .photo label{font:600 14px inherit;padding:9px 12px;border-radius:10px;background:#10407e;color:#fff;cursor:pointer}
 #rsov .photo .th img{width:84px;height:84px;object-fit:cover;border-radius:8px}#rsov .acts{display:flex;gap:8px;flex-wrap:wrap}
 #rsov .b2{font:600 14px inherit;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line,#d2d2d7);background:var(--surface,#fff);color:var(--ink,#1d1d1f);cursor:pointer}#rsov .b2.rouge{color:#c0392b}
