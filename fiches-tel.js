@@ -50,7 +50,7 @@ async function prepTel(d,j){const id=openId;
   let R=null,err="";try{if(/\.pdf$/i.test(d.name||d.id))R=await lireFiche(d)}catch(e){err="La fiche PDF n'a pas pu être lue."}
   const mt=(j.docs||[]).find(x=>x.mt);
   let h=`<section class="ftc"><h2>${esc(j.clientNom||j.client||id)}</h2>
-    ${addr?`<p>📍 ${esc(addr)}</p>`:""}<div class="ftacts">${addr?`<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}" target="_blank" rel="noopener">Itinéraire</a>`:""}${tel?`<a class="btn ghost" href="tel:${esc(tel)}">Appeler le client</a>`:""}</div>
+    ${addr?`<p>📍 ${esc(addr)}</p>`:""}<div class="ftacts">${addr?`<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}" target="_blank" rel="noopener">Itinéraire</a><a class="btn ghost" href="https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes" target="_blank" rel="noopener">🚗 Waze</a>`:""}${tel?`<a class="btn ghost" href="tel:${esc(tel)}">Appeler le client</a>`:""}</div>
     <p><b>Pose prévue :</b> ${jours.length?jours.map(frD).join(", "):"pas encore au planning"}${qui.length?` · ${esc(qui.join(", "))}`:""}${+j.jp?` · ${String(j.jp).replace(".",",")} jour${+j.jp>1?"s":""} prévu${+j.jp>1?"s":""} (équipe de 2)`:""}</p>
     ${j.commercial?`<p class="sub">Contact MGDS : ${esc(j.commercial)}</p>`:""}</section>`;
   h+=`<section class="ftc" id="ftstock"><h3>🧰 À prendre au stock</h3><p class="sub">Chargement du stock…</p></section>`;
