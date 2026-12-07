@@ -39,7 +39,9 @@ MOIS = {"JANV": 1, "FEV": 2, "MARS": 3, "AVR": 4, "MAI": 5, "JUIN": 6, "JUIL": 7
 # mots trop généraux pour reconnaître un chantier
 VIDES = {"CONSTRUCTION", "VILLE", "ORLEANS", "IMMOBILIER", "VILLAGE", "ENTREPRISE", "PORTE", "ENTREE", "SAFETY", "LOFTS", "GLOBALE", "SYSTEM"}
 # correspondances fixes : texte Excel -> n° de chantier dans l'appli
-FIXES = {"CHEVRE QUI DANSE": "SMBL-CHEVRE", "HOURY": "SCI-HOURY"}
+FIXES = {"CHEVRE QUI DANSE": "SMBL-CHEVRE", "HOURY": "SCI-HOURY",
+         # même client saisi sous un autre nom dans l'Excel (Steven, 07/12/2026) : CEIVOK = Nicollin, Villa Aimante (SGTI)
+         "CEIVOK": "NICOLLIN-AIMANTE", "CEIVOC": "NICOLLIN-AIMANTE", "VILLA AIMANTE": "NICOLLIN-AIMANTE"}
 DEVIS = re.compile(r"\bD ?(\d{9})(?!\d)")  # n° de devis : « D260201722 » ou « D 260201722 »
 ATELIER = "À l'atelier"
 
