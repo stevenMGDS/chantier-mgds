@@ -877,12 +877,14 @@ function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")re
     const M=A.filter(a=>mine(a.k));cache+=A.length-M.length;if(M.length)L.push({id,j,A:M})}
   L.sort((a,b)=>(b.j.bloque?1:0)-(a.j.bloque?1:0)||b.A.length-a.A.length||String(a.j.client).localeCompare(String(b.j.client)));
   const SA=window.savAlertes&&(AC.tout||!nom||nom==="Yannick"||nom==="Marine")?savAlertes():[];
-  const n=L.reduce((t,x)=>t+x.A.length,0)+SA.length,w=canWrite||canFill;
+  const TA=window.tresoAlertes&&(AC.tout||!nom||nom==="Marine")?tresoAlertes():[];
+  const n=L.reduce((t,x)=>t+x.A.length,0)+SA.length+TA.length,w=canWrite||canFill;
   const item=(x,a)=>{const key=x.id+"|"+a.k,ed=AC.edit===key;
     return`<div class="acrow"><span>${esc(a.t)}</span>${w&&acCochable(x.j,a.k)?(ed?`<form class="acdone" data-acform="${esc(key)}"><label>Fait le<input type="date" name="d" min="2000-01-01" max="2099-12-31" value="${today()}" required></label><button class="btn small">Valider</button><button type="button" class="btn ghost small" data-acdone="">Annuler</button></form>`:`<button type="button" class="btn ghost small" data-acdone="${esc(key)}">C'est fait</button>`):""}</div>`};
   el.innerHTML=`<section class="acal"><div class="acalh"><h3>${AC.tout||!nom?"Alertes des chantiers":"Mes alertes"}${n?` <span class="afb">${n}</span>`:""}</h3>
      ${nom?`<div class="chips"><button class="chip" data-actout="0" aria-pressed="${!AC.tout}">Mes alertes</button><button class="chip" data-actout="1" aria-pressed="${!!AC.tout}">Tout voir</button></div>`:""}</div>
    ${!AC.tout&&cache?`<p class="sub">${cache} autre${cache>1?"s":""} alerte${cache>1?"s":""} pour le reste de l'équipe : « Tout voir ».</p>`:""}
+   ${TA.length?`<ul><li><button type="button" class="lnk" data-trouvre="prev">Trésorerie</button>${TA.map(a=>`<div class="acrow"><span>${esc(a.t)}</span><button type="button" class="btn ghost small" data-trouvre="${a.v}">Ouvrir</button></div>`).join("")}</li></ul>`:""}
    ${SA.length?`<ul>${SA.map(a=>`<li><button type="button" class="lnk" data-savopen="${esc(a.id)}">SAV · ${esc(a.c)}</button><div class="acrow"><span>${esc(a.t)}</span></div></li>`).join("")}</ul>`:""}
    ${L.length?`<ul>${L.map(x=>`<li><button type="button" class="lnk" data-acopen="${esc(x.id)}">${esc(x.j.client||x.id)}</button>${x.A.map(a=>item(x,a)).join("")}</li>`).join("")}</ul>`:`<p class="sub">Aucune alerte : tout est à jour.</p>`}</section>`}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-actout],[data-acdone]");if(!b)return;
@@ -891,6 +893,7 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
 document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset||!f.dataset.acform)return;e.preventDefault();
   const[id,k]=f.dataset.acform.split("|"),j=jobs.get(id);if(!j)return;const v={d:f.d.value||today(),by:me||""};
   jobs.set(id,{...j,steps:{...(j.steps||{}),[k]:v}});save(id,{steps:{[k]:v}});AC.edit=null;acRender();render();toast("Étape cochée au "+fr(v.d)+".")});
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-trouvre]");if(b&&window.tresoOuvrir)tresoOuvrir(b.dataset.trouvre)});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-savopen]");if(b&&window.savOuvrir)savOuvrir(b.dataset.savopen)});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-acopen]");if(!b)return;shTab="resume";openSheet(b.dataset.acopen)});
 function afRender(){ayRender();const el=$("afaire");if(!el)return;if(!canWrite||!window.mgdsProfil||mgdsProfil.role!=="editeur"){el.innerHTML="";return}
@@ -5102,6 +5105,7 @@ button.plc{cursor:pointer}
 .demcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--sunk);border-radius:8px;padding:8px;margin-top:6px}.demcmd label{display:flex;flex-direction:column;font-size:13px}
 .stksubs{margin-top:10px}.stkph summary{cursor:pointer;margin-top:6px}.stkph .thumbs{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
 .maplnk{font-weight:600;font-size:13px;margin-left:6px;text-decoration:none;white-space:nowrap}
+.trtva{background:var(--sunk);border-radius:8px;padding:8px 12px;margin:6px 0;display:grid;gap:3px;font-size:14px}
 .trpl{columns:2 260px;margin:6px 0;padding-left:18px}.trchk{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}
 .trtop{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:8px 0}.trc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:4px;background:var(--surface)}.trc label{display:flex;flex-direction:column;font-size:13px}.trc input[type=number]{max-width:180px;min-height:38px;box-sizing:border-box}
 .trk{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;margin:6px 0 10px;font-size:15px}.trwarn{color:#b83a3a;font-weight:700}.trok{color:#2f7d4a;font-weight:600}

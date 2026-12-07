@@ -80,9 +80,9 @@ def lire_vente(chemin, nom):
     m = re.search(r"Net à payer\s*:\s*\n\s*Règlement reçu\s*:\s*\n\s*" + NUM, t)
     m2 = re.search(r"Règlement reçu\s*:\s*\n\s*" + NUM + r"\s*\n", t)
     lignes = re.findall(NUM + r"\s*\n\s*Total TTC\s*:|Total TVA\s*:\s*\n\s*" + NUM + r"\s*\n\s*" + NUM + r"\s*\n\s*Total TTC", t)
-    tot = None
+    tot, tva = None, None
     mt = re.search(r"Total TVA\s*:\s*\n\s*" + NUM + r"\s*€?\s*\n\s*" + NUM + r"\s*€?\s*\n\s*Total TTC", t)
-    if mt: tot = nb(mt.group(2))
+    if mt: tot, tva = nb(mt.group(2)), nb(mt.group(1))
     elif ttc: tot = nb(ttc)
     recu = 0.0
     for d in re.finditer(r"\n\s*" + NUM + r"\s*€?\s*\n\s*" + D + r"\s*\n\s*(Virement|Chèque|Cheque|Espèces|Carte|CB|Prélèvement|Traite)", t, re.I):
@@ -93,7 +93,9 @@ def lire_vente(chemin, nom):
     devis = ("D" + "".join(g for g in dev.groups() if g)) if dev else None
     typ = "avoir" if re.search(r"AVOIR", nom + t[:600], re.I) else "acompte" if re.search(r"Acompte sur commande", t, re.I) else "facture"
     client = re.sub(r"^F\d+\s*-?\s*", "", nom.rsplit(".", 1)[0]).replace("AVOIR", "").strip() or None
-    return {"sens": "entree", "ref": num, "tiers": client, "devis": devis, "type": typ, "echeance": ech, "ttc": tot,
+    dfac = date((re.search(r"(?:Date|Le)\s*:?\s*" + D, t) or re.search(D, t) or [None, ""])[1] or "")
+    if typ == "avoir" and tot: tot, tva = -abs(tot), -abs(tva or 0)
+    return {"v": 2, "sens": "entree", "ref": num, "tiers": client, "devis": devis, "type": typ, "date": dfac, "echeance": ech, "ttc": tot, "tva": tva,
             "recu": round(recu, 2), "reste": reste, "mode": None, "ok": tot is not None and ech is not None}
 
 
@@ -137,7 +139,12 @@ def lire_achat(chemin, nom, fournisseur):
         d = datetime.date.fromisoformat(dfac); fm = (d.replace(day=28) + datetime.timedelta(days=4)); fm = fm - datetime.timedelta(days=fm.day)
         nxt = (fm + datetime.timedelta(days=1)).replace(day=28) + datetime.timedelta(days=4); ech = (nxt - datetime.timedelta(days=nxt.day)).isoformat(); est = True
     num = (re.search(r"(?:Facture|FACTURE|Invoice|Rechnung)\s*(?:n[°o]\.?\s*|N°\s*|:)?\s*([A-Z0-9][A-Z0-9-/]{3,})", nom) or re.search(r"(?:Facture|FACTURE|Invoice|Rechnung)\s*(?:n[°o]\.?\s*|N°\s*|:)\s*([A-Z0-9][A-Z0-9-/]{3,})", t) or [None, None])[1] or nom.rsplit(".", 1)[0]
-    return {"sens": "sortie", "ref": num, "tiers": fournisseur, "type": "avoir" if ttc is not None and re.search(r"\bAVOIR\b", t[:800]) else "facture", "date": dfac, "echeance": ech, "echeance_estimee": est,
+    tva = None
+    if ttc:
+        for x in sorted({nb(v) for v in re.findall(NUM, t)}, reverse=True):
+            if 0 < x < ttc and any(abs(x * (1 + r) - ttc) < 0.03 for r in (0.2, 0.1, 0.055, 0.021)): tva = round(ttc - x, 2); break
+        if tva is None and re.search(r"autoliquidation|exon[ée]r|intracommunautaire|innergemeinschaftlich|MwSt 0", t, re.I): tva = 0.0
+    return {"v": 2, "sens": "sortie", "ref": num, "tiers": fournisseur, "tva": tva, "type": "avoir" if ttc is not None and re.search(r"\bAVOIR\b", t[:800]) else "facture", "date": dfac, "echeance": ech, "echeance_estimee": est,
             "ttc": ttc, "mode": mode_paiement(t), "ok": ttc is not None and ech is not None}
 
 
@@ -150,7 +157,7 @@ def tout(old=None):
         n = f["name"]
         if not n.lower().endswith(".pdf"): continue
         o = deja.get(f["chemin"])
-        if o and o.get("taille") == (f.get("metadata") or {}).get("size") and o.get("ok"): out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
+        if o and o.get("taille") == (f.get("metadata") or {}).get("size") and o.get("ok") and o.get("v") == 2: out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
         try: e = lire_vente(f["chemin"], n)
         except Exception as x: e = {"sens": "entree", "ref": n, "ok": False, "etat": "erreur " + type(x).__name__}
         out.append({**e, "doc": f["chemin"], "taille": (f.get("metadata") or {}).get("size")})
@@ -166,7 +173,7 @@ def tout(old=None):
             out = [o for o in out if o.get("doc") != vus[cle]]
         vus[cle] = f["chemin"]
         o = deja.get(f["chemin"])
-        if o and o.get("taille") == (f.get("metadata") or {}).get("size") and o.get("ok"): out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
+        if o and o.get("taille") == (f.get("metadata") or {}).get("size") and o.get("ok") and o.get("v") == 2: out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
         try: e = lire_achat(f["chemin"], n, four)
         except Exception as x: e = {"sens": "sortie", "ref": n, "tiers": four, "ok": False, "etat": "erreur " + type(x).__name__}
         out.append({**e, "doc": f["chemin"], "taille": (f.get("metadata") or {}).get("size")})
