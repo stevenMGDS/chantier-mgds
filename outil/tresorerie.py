@@ -1,0 +1,221 @@
+"""Trésorerie (Steven, 07/12/2026) : échéancier tiré des factures déposées par Marine dans COMPTABILITE
+(stockage privé « compta », recopié par l'iMac).
+
+  python3 -I tresorerie.py essai        -> lit toutes les factures et affiche l'échéancier, n'écrit rien
+  python3 -I tresorerie.py              -> lit les factures nouvelles ou modifiées et les range dans la table treso_echeances
+
+Factures de vente (Prodevis, « 2026 - Factures de vente prodevis ») : n°, client, chantier (n° de devis D…), échéance,
+total TTC, règlements reçus, reste à payer, acompte / solde / avoir.
+Factures fournisseurs (« 2026. Factures fournisseurs », un dossier par fournisseur) : fournisseur, n°, total TTC,
+échéance, mode de paiement (LCR, traite, virement, prélèvement, chèque, carte). Une facture illisible est rangée « à
+compléter » pour Marine, sans montant inventé. Aucun salaire n'est lu : seuls ces deux dossiers sont ouverts.
+"""
+import datetime, hashlib, json, re, sys, urllib.parse, urllib.request
+
+BASE = "https://azgvzgenfykvlkuwevty.supabase.co"
+H = {"apikey": "x", "Authorization": "Bearer x"}
+VENTES, ACHATS = "2026 - Factures de vente prodevis/", "2026. Factures fournisseurs/"
+NUM = r"(-?\d{1,3}(?:[ .  ]\d{3})*,\d{2}|-?\d+[.,]\d{2})"
+
+
+def req(m, path, body=None, extra=None, raw=False):
+    r = urllib.request.Request(BASE + path, method=m, headers={**H, **({"Content-Type": "application/json"} if body is not None else {}), **(extra or {})},
+                               data=None if body is None else json.dumps(body).encode())
+    with urllib.request.urlopen(r, timeout=120) as x:
+        t = x.read()
+        return t if raw else (json.loads(t) if t else None)
+
+
+def liste(prefix, prof=2):
+    out = []
+    for x in req("POST", "/storage/v1/object/list/compta", {"prefix": prefix, "limit": 1000}) or []:
+        if x.get("id") is None and prof > 0: out += liste(prefix + x["name"] + "/", prof - 1)
+        elif x.get("id") is not None: out.append({**x, "chemin": prefix + x["name"]})
+    return out
+
+
+def texte(chemin):
+    import pymupdf
+    b = req("GET", "/storage/v1/object/compta/" + urllib.parse.quote(chemin), raw=True)
+    return "\n".join(p.get_text() for p in pymupdf.open(stream=b, filetype="pdf")).replace("\xa0", " ")
+
+
+def nb(s):
+    s = re.sub(r"[   €]", "", s)
+    if "," in s: s = s.replace(".", "").replace(",", ".")
+    return round(float(s), 2)
+
+
+def date(s):
+    s = s.strip().replace(".", "/").replace("-", "/")
+    for f in ("%d/%m/%Y", "%d/%m/%y", "%Y/%m/%d"):
+        try: return datetime.datetime.strptime(s, f).date().isoformat()
+        except ValueError: pass
+    return None
+
+
+D = r"(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})"
+
+
+def apres(t, label, motif, n=160):
+    m = re.search(label, t, re.I)
+    if not m: return None
+    v = re.search(motif, t[m.end():m.end() + n])
+    return v.group(1) if v else None
+
+
+def mode_paiement(t):
+    u = t.upper()
+    for k, lab in (("LCR", "LCR"), ("TRAITE", "Traite"), ("PRELEVEMENT", "Prélèvement"), ("PRÉLÈVEMENT", "Prélèvement"),
+                   ("VIREMENT", "Virement"), ("CHEQUE", "Chèque"), ("CHÈQUE", "Chèque"), ("CARTE BANCAIRE", "Carte")):
+        if k in u: return lab
+    return None
+
+
+def lire_vente(chemin, nom):
+    t = texte(chemin)
+    num = (re.search(r"FACTURE N°\s*(F\d+)", t) or re.search(r"(F\d{9})", nom) or [None, None])[1]
+    ttc = apres(t, r"Total TTC\s*:", NUM, 80) or apres(t, r"Net à payer", NUM, 120)
+    # mise en page Prodevis : « Net à payer : | Règlement reçu : | <reste> | ... »
+    m = re.search(r"Net à payer\s*:\s*\n\s*Règlement reçu\s*:\s*\n\s*" + NUM, t)
+    m2 = re.search(r"Règlement reçu\s*:\s*\n\s*" + NUM + r"\s*\n", t)
+    lignes = re.findall(NUM + r"\s*\n\s*Total TTC\s*:|Total TVA\s*:\s*\n\s*" + NUM + r"\s*\n\s*" + NUM + r"\s*\n\s*Total TTC", t)
+    tot = None
+    mt = re.search(r"Total TVA\s*:\s*\n\s*" + NUM + r"\s*€?\s*\n\s*" + NUM + r"\s*€?\s*\n\s*Total TTC", t)
+    if mt: tot = nb(mt.group(2))
+    elif ttc: tot = nb(ttc)
+    recu = 0.0
+    for d in re.finditer(r"\n\s*" + NUM + r"\s*€?\s*\n\s*" + D + r"\s*\n\s*(Virement|Chèque|Cheque|Espèces|Carte|CB|Prélèvement|Traite)", t, re.I):
+        recu += nb(d.group(1))
+    reste = round((tot or 0) - recu, 2) if tot is not None else None
+    ech = date(apres(t, r"[EÉ]ch[ée]ance\s*:", D, 40) or "")
+    dev = re.search(r"devis n°\s*D\s*(\d)\s*(\d{8})", t.replace(" ", " "), re.I) or re.search(r"\bD\s?(\d{9})", t)
+    devis = ("D" + "".join(g for g in dev.groups() if g)) if dev else None
+    typ = "avoir" if re.search(r"AVOIR", nom + t[:600], re.I) else "acompte" if re.search(r"Acompte sur commande", t, re.I) else "facture"
+    client = re.sub(r"^F\d+\s*-?\s*", "", nom.rsplit(".", 1)[0]).replace("AVOIR", "").strip() or None
+    return {"sens": "entree", "ref": num, "tiers": client, "devis": devis, "type": typ, "echeance": ech, "ttc": tot,
+            "recu": round(recu, 2), "reste": reste, "mode": None, "ok": tot is not None and ech is not None}
+
+
+def ttc_generique(t):
+    """le plus grand montant qui vaut HT + TVA (20, 10, 5,5 ou 2,1 %) avec HT et TVA présents dans la facture"""
+    v = sorted({nb(x) for x in re.findall(NUM, t)})
+    S = set(v)
+    best = None
+    for ht in v:
+        if ht <= 0: continue
+        for r in (0.2, 0.1, 0.055, 0.021):
+            tva = round(ht * r, 2)
+            for d in (-0.01, 0, 0.01):
+                tv = round(tva + d, 2)
+                if tv in S and round(ht + tv, 2) in S:
+                    if best is None or ht + tv > best: best = round(ht + tv, 2)
+    return best
+
+
+def lire_achat(chemin, nom, fournisseur):
+    t = texte(chemin)
+    if len(t.strip()) < 30: return {"sens": "sortie", "tiers": fournisseur, "ref": nom, "ok": False, "etat": "scan"}
+    ttc = None
+    for lab in (r"Net à payer|NET A PAYER", r"Total\s+montant\s+TTC\s+à\s+payer", r"Montant\s+Total\s+TTC(?:\s*\|?\s*EUR)?", r"Total\s+€\s+TTC", r"Total\s+TTC(?:\s+EUR)?",
+                r"Montant restant dû", r"Total en EUR", r"TOTAL\s+T\.T\.C\.?(?:\s*EUR)*", r"Montant\s+TTC", r"Reste à payer", r"\bTotal\s*:"):
+        v = apres(t, lab, NUM, 200)
+        if v and nb(v) > 0: ttc = nb(v); break
+    g = ttc_generique(t)
+    if g and (ttc is None or (abs(g - ttc) > 0.02 and not re.search(r"Total\s+TTC|NET A PAYER|Net à payer", t, re.I))): ttc = g
+    ech, est = None, False
+    for lab in (r"[EÉ]ch[ée]ance\s*:?", r"Date\s+(?:d')?[ée]ch[ée]ance\s*:?", r"Traite directe au", r"A régler avant le", r"par VIREMENT au", r"F[äa]llig(?:keit)?|zahlbar bis"):
+        v = apres(t, lab, D, 60)
+        if v and date(v): ech = date(v); break
+    if not ech:
+        m = re.search(D + r"\s*\n\s*[EÉ]ch[ée]ance", t, re.I)
+        if m: ech = date(m.group(1))
+    dfac = None
+    m = re.search(r"(?:Date\s+(?:de\s+)?(?:facture|facturation)|Date)\s*:?\s*\n?\s*" + D, t, re.I) or re.search(r"du\s+(\d{2}-\d{2}-\d{4})", nom) or re.search(D, t)
+    if m: dfac = date(m.group(1))
+    if not ech and dfac:   # pas d'échéance écrite : 30 jours fin de mois, à vérifier par Marine
+        d = datetime.date.fromisoformat(dfac); fm = (d.replace(day=28) + datetime.timedelta(days=4)); fm = fm - datetime.timedelta(days=fm.day)
+        nxt = (fm + datetime.timedelta(days=1)).replace(day=28) + datetime.timedelta(days=4); ech = (nxt - datetime.timedelta(days=nxt.day)).isoformat(); est = True
+    num = (re.search(r"(?:Facture|FACTURE|Invoice|Rechnung)\s*(?:n[°o]\.?\s*|N°\s*|:)?\s*([A-Z0-9][A-Z0-9-/]{3,})", nom) or re.search(r"(?:Facture|FACTURE|Invoice|Rechnung)\s*(?:n[°o]\.?\s*|N°\s*|:)\s*([A-Z0-9][A-Z0-9-/]{3,})", t) or [None, None])[1] or nom.rsplit(".", 1)[0]
+    return {"sens": "sortie", "ref": num, "tiers": fournisseur, "type": "avoir" if ttc is not None and re.search(r"\bAVOIR\b", t[:800]) else "facture", "date": dfac, "echeance": ech, "echeance_estimee": est,
+            "ttc": ttc, "mode": mode_paiement(t), "ok": ttc is not None and ech is not None}
+
+
+def tout(old=None):
+    """old : échéances déjà rangées ; un fichier de même taille déjà lu n'est pas relu"""
+    old = old or {}
+    deja = {d.get("doc"): d for d in old.values() if d.get("doc")}
+    out = []
+    for f in liste(VENTES):
+        n = f["name"]
+        if not n.lower().endswith(".pdf"): continue
+        o = deja.get(f["chemin"])
+        if o and o.get("taille") == (f.get("metadata") or {}).get("size") and o.get("ok"): out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
+        try: e = lire_vente(f["chemin"], n)
+        except Exception as x: e = {"sens": "entree", "ref": n, "ok": False, "etat": "erreur " + type(x).__name__}
+        out.append({**e, "doc": f["chemin"], "taille": (f.get("metadata") or {}).get("size")})
+    vus = {}
+    for f in liste(ACHATS):
+        n = f["name"]
+        if not n.lower().endswith(".pdf"): continue
+        rel = f["chemin"][len(ACHATS):]
+        four = rel.split("/")[0] if "/" in rel else None
+        cle = (n, (f.get("metadata") or {}).get("size"))
+        if cle in vus and not four: continue          # copie à la racine d'une facture déjà rangée dans son dossier
+        if cle in vus and four:                         # la version rangée dans le dossier du fournisseur l'emporte
+            out = [o for o in out if o.get("doc") != vus[cle]]
+        vus[cle] = f["chemin"]
+        o = deja.get(f["chemin"])
+        if o and o.get("taille") == (f.get("metadata") or {}).get("size") and o.get("ok"): out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
+        try: e = lire_achat(f["chemin"], n, four)
+        except Exception as x: e = {"sens": "sortie", "ref": n, "tiers": four, "ok": False, "etat": "erreur " + type(x).__name__}
+        out.append({**e, "doc": f["chemin"], "taille": (f.get("metadata") or {}).get("size")})
+    # facture déposée à la racine : fournisseur retrouvé par le début du nom de fichier (2207448901 -> TECHNAL)
+    conn = {}
+    for o in out:
+        if o["sens"] == "sortie" and o.get("tiers"): conn.setdefault(o["doc"].split("/")[-1][:5].upper(), o["tiers"])
+    for o in out:
+        if o["sens"] == "sortie" and not o.get("tiers"): o["tiers"] = conn.get(o["doc"].split("/")[-1][:5].upper())
+    return out
+
+
+GARDE = ("statut", "paye_le", "paye_par", "paye", "ligne", "note", "manuel")   # ce que Marine a noté dans l'appli
+
+
+def existantes():
+    out, i = {}, 0
+    while True:
+        r = req("GET", f"/rest/v1/treso_echeances?select=id,data&order=id&limit=1000&offset={i}") or []
+        out.update({x["id"]: x["data"] or {} for x in r})
+        if len(r) < 1000: return out
+        i += 1000
+
+
+def ecrire(L):
+    """range l'échéancier sans effacer ce que Marine a noté (payée, échéance ou montant corrigés à la main)"""
+    le = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    old = existantes(); rows = []
+    for e in L:
+        id_ = "f_" + hashlib.sha1(e["doc"].encode()).hexdigest()[:16]
+        o = old.get(id_) or {}
+        d = {**e, "source": "facture", "lu_le": le}
+        for k in GARDE:
+            if k in o: d[k] = o[k]
+        if o.get("manuel"):                      # corrigée à la main : on garde ses valeurs
+            for k in ("echeance", "ttc", "reste", "tiers", "mode"):
+                if k in o: d[k] = o[k]
+        rows.append({"id": id_, "data": d})
+    for i in range(0, len(rows), 200):
+        req("POST", "/rest/v1/treso_echeances?on_conflict=id", rows[i:i + 200], {"Prefer": "resolution=merge-duplicates"})
+    print(len(rows), "échéances rangées")
+
+
+if __name__ == "__main__":
+    L = tout() if sys.argv[1:2] == ["essai"] else tout(existantes())
+    if sys.argv[1:2] == ["essai"]:
+        for e in sorted(L, key=lambda e: (e["sens"], e.get("echeance") or "9999")):
+            print(f"{'+' if e['sens']=='entree' else '-'} {str(e.get('echeance') or '?'):<10} {str(e.get('tiers') or '?')[:22]:<22} {str(e.get('ref'))[:18]:<18} "
+                  f"TTC {e.get('ttc')!s:>10}  reste {e.get('reste', '')!s:>10}  {e.get('type') or ''} {e.get('mode') or ''} {'' if e.get('ok') else '⚠ ' + e.get('etat', 'à compléter')}")
+        ok = sum(1 for e in L if e.get("ok")); print(f"\n{ok}/{len(L)} factures lues en entier")
+    else:
+        ecrire(L)

@@ -4146,12 +4146,13 @@ function renderDir(){
   const ecs=prixEcarts(all).filter(e=>!dirMois||e.date.startsWith(dirMois));
   const total=ls.reduce((s,l)=>s+(l.ht||0),0),stock=ls.filter(l=>l.aff==="stock").reduce((s,l)=>s+(l.ht||0),0),todo=ls.filter(toSort),sur=ecs.filter(e=>e.sur>0).reduce((s,e)=>s+e.sur,0);
   const ACH=["affecter","debourses","prix","analyses"],enAch=ACH.includes(dirTab);
-  const head=`<div class="dtop">${[["rentabilite","Rentabilité"],[enAch?dirTab:(rt.ach||"affecter"),"Achats"+(todo.length?" ("+todo.length+" à affecter)":""),true],["heures","Heures"]].map(([k,t,a])=>`<button class="chip" data-dirtab="${k}" aria-pressed="${a?enAch:dirTab===k}">${t}</button>`).join("")}</div>
+  const head=`<div class="dtop">${[["rentabilite","Rentabilité"],["tresorerie","Trésorerie"],[enAch?dirTab:(rt.ach||"affecter"),"Achats"+(todo.length?" ("+todo.length+" à affecter)":""),true],["heures","Heures"]].map(([k,t,a])=>`<button class="chip" data-dirtab="${k}" aria-pressed="${a?enAch:dirTab===k}">${t}</button>`).join("")}</div>
    ${enAch?`<div class="dtop dsub">${[["affecter","À affecter ("+todo.length+")"],["debourses","Déboursés"],["prix","Prix d'achat ("+ecs.length+")"],["analyses","Analyses"]].map(([k,t])=>`<button class="chip" data-dirtab="${k}" aria-pressed="${dirTab===k}">${t}</button>`).join("")}
    <select id="dirMois" aria-label="Période"><option value="">Toute la période</option>${mois.map(m=>`<option value="${m}" ${m===dirMois?"selected":""}>${m.slice(5)}/${m.slice(0,4)}</option>`).join("")}</select></div>`:""}
    <div class="kpis"><div class="kpi"><b>${eur(total)}</b><span>Achats HT</span></div><div class="kpi"><b>${eur(stock)}</b><span>Entrés en stock</span></div><div class="kpi ${todo.length?"o":""}"><b>${todo.length}</b><span>Lignes à affecter</span></div><div class="kpi ${sur>0?"r":""}"><b>${eur(sur)}</b><span>Surcoût des hausses de prix</span></div></div>`;
   let body="";
   if(dirTab==="heures")body=dirHeuresHtml();
+  else if(dirTab==="tresorerie")body=window.tresoHtml?tresoHtml():"";
   else if(dirTab==="rentabilite")body=rtHtml();
   else if(!all.length)body=`<div class="empty">Aucune facture pour l'instant. Envoie l'export Cense à Claude : il chargera et affectera les lignes ici.</div>`;
   else if(dirTab==="affecter"){
@@ -4169,7 +4170,7 @@ function renderDir(){
     const desc=r=>r.sort((x,y)=>y[1]-x[1]);
     body=`<div class="charts"><div class="chart"><h3>Par fournisseur</h3>${bars(desc(sumBy(ls,l=>l.four)).slice(0,10))}</div><div class="chart"><h3>Par famille</h3>${bars(desc(sumBy(ls,l=>l.fam||"Non classé")).slice(0,10))}</div><div class="chart"><h3>Par destination</h3>${bars(desc(sumBy(ls,l=>l.aff==="stock"||l.aff==="fg"?affLab(l.aff):l.aff?"Chantiers":"À affecter")))}</div><div class="chart"><h3>Par mois</h3>${bars(sumBy(all,l=>l.date.slice(0,7)||"?").sort((x,y)=>x[0].localeCompare(y[0])).slice(-12).map(([m,v])=>[m.slice(5)+"/"+m.slice(0,4),v]))}</div></div>`;
   }
-  $("tab-direction").innerHTML=(dirTab==="heures"||dirTab==="rentabilite"?head.replace(/<div class="kpis">[\s\S]*$/,""):head)+body;
+  $("tab-direction").innerHTML=(dirTab==="heures"||dirTab==="rentabilite"||dirTab==="tresorerie"?head.replace(/<div class="kpis">[\s\S]*$/,""):head)+body;
 }
 async function dirPut(id,d){try{await dirDb.put(id,d)}catch(_){toast("Enregistrement impossible, réessayez.")}}
 $("tab-direction").addEventListener("click",e=>{if(e.target.closest("#dirHtout")){dirH.tout=!dirH.tout;renderDir();return}if(e.target.closest("#rtTout")){rt.tout=!rt.tout;renderDir();return}const rm=e.target.closest("[data-rtm]");if(rm){rt.sel=rm.dataset.rtm;renderDir();return}const b=e.target.closest("[data-dirtab],#dirAll");if(!b)return;if(b.id==="dirAll")dirAll=!dirAll;else{dirTab=b.dataset.dirtab;if(["affecter","debourses","prix","analyses"].includes(dirTab))rt.ach=dirTab}if(dirTab==="heures"||dirTab==="rentabilite")dirH.ok=false;renderDir()});
@@ -5101,6 +5102,11 @@ button.plc{cursor:pointer}
 .demcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--sunk);border-radius:8px;padding:8px;margin-top:6px}.demcmd label{display:flex;flex-direction:column;font-size:13px}
 .stksubs{margin-top:10px}.stkph summary{cursor:pointer;margin-top:6px}.stkph .thumbs{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
 .maplnk{font-weight:600;font-size:13px;margin-left:6px;text-decoration:none;white-space:nowrap}
+.trpl{columns:2 260px;margin:6px 0;padding-left:18px}.trchk{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.trtop{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:8px 0}.trc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:4px;background:var(--surface)}.trc label{display:flex;flex-direction:column;font-size:13px}.trc input[type=number]{max-width:180px;min-height:38px;box-sizing:border-box}
+.trk{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;margin:6px 0 10px;font-size:15px}.trwarn{color:#b83a3a;font-weight:700}.trok{color:#2f7d4a;font-weight:600}
+.trsvg{width:100%;height:150px;background:var(--sunk);border-radius:8px}.trsvg .tr0{stroke:#566070;stroke-width:.3}.trsvg .trp{fill:#2a78d6}.trsvg .tro{fill:#e08a52}.trsvg .trr{fill:#b83a3a}.trsvg .trdispo{stroke:#2f7d4a;stroke-width:.6;vector-effect:non-scaling-stroke}
+.trtab{width:100%;border-collapse:collapse;font-size:14px}.trtab td,.trtab th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.trtab .n{text-align:right;white-space:nowrap}.trtab tr.trlate td{background:#fdecea}.trtab .trin{color:#2f7d4a}.trtab details summary{cursor:pointer}
 .svtools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:4px 0 10px}.svl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .svc{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}.svc.on{border-color:var(--accent,#10407e)}
 .svh{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 14px;font:inherit;color:inherit;cursor:pointer}.svh.fin{cursor:default}
@@ -5781,6 +5787,7 @@ window.planRender=planRender;window.PLN_OK=()=>PLN.ok;window.plLoad=plLoad;windo
 <script src="fiches-tel.js"></script>
 <script src="cond.js"></script>
 <script src="sav.js"></script>
+<script src="tresorerie.js"></script>
 <script>
 // mémoire de l'appli sur l'appareil (sw.js, 02/12/2026) : ouverture immédiate ; bandeau quand une nouvelle version est en ligne
 if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});

@@ -36,7 +36,7 @@ le 09/11 par une fusion à trois voies (commit « Fusion des travaux des autres 
 - Publication : `npx netlify-cli deploy` échoue (« Project not found ») ; publier par l'API :
   `POST /api/v1/sites/72a370ca-216f-42d6-9af6-905d2842708d/deploys?title=…` avec un zip (`Content-Type: application/zip`).
   Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html metre.js fiches-tel.js
-  fiches-bureau.js rs.js cond.js sav.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
+  fiches-bureau.js rs.js cond.js sav.js tresorerie.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
   outil/shim.js et le dossier croquis/ (A0…N4.png de la réception de support).
   Dossier publié : index.html, poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
   manifest.json, manifest-poseurs.json, icon.svg, icon-180.png, icon-512.png, outil/shim.js (rien d'autre de outil/).
@@ -123,3 +123,11 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 ## Lecture des ARC (Steven, 02/12/2026)
 - Montant retenu = la dernière ligne HT, remises comprises : celle qui, TVA 20 % comprise, donne le Total TTC final (ex. Internorm : HT brut 16 281,05, remise 58 %, « Montant intermédiaire » 6 858,89 → 6 858,89).
 - Une version « validée » d'un ARC passe avant les autres ; plans et récapitulatifs sans prix ne comptent pas.
+
+## Trésorerie (Steven, 07/12/2026) — Direction › Trésorerie, pour Marine
+- Comptes : Caisse d'Épargne (principal, court terme 180 000 €), Crédit Mutuel (court terme 40 000 €), CIC = SCI Les Roulettes
+  (propriétaire du bâtiment, hors prévision MGDS). Relevés importés par export CSV / OFX ; connexion directe prévue plus tard.
+- Échéancier : outil/tresorerie.py lit COMPTABILITE (factures de vente Prodevis, factures fournisseurs) -> treso_echeances ;
+  garde ce que Marine a noté (payée, corrigée). Salaires : une ligne globale, sans nom. TVA trimestrielle.
+- Prévision prudente : client en retard = semaine suivante, > 60 j = non compté ; fournisseur en retard = tout de suite ;
+  estimations des chantiers en option (décochée).
