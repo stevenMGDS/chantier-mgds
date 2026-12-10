@@ -129,5 +129,13 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   (propriétaire du bâtiment, hors prévision MGDS). Relevés importés par export CSV / OFX ; connexion directe prévue plus tard.
 - Échéancier : outil/tresorerie.py lit COMPTABILITE (factures de vente Prodevis, factures fournisseurs) -> treso_echeances ;
   garde ce que Marine a noté (payée, corrigée). Salaires : une ligne globale, sans nom. TVA trimestrielle.
+- Marine (10/12/2026) : elle enregistre les factures sur le serveur dans CLAUDEDIRECTION (« Factures de vente prodevis »,
+  « 2026 - Factures fournisseurs »), plus dans Cense. L'iMac recopie ces deux dossiers seulement vers « compta »/CLAUDEDIRECTION/ ;
+  tresorerie.py trouve les dossiers par leur nom (racine ou CLAUDEDIRECTION/), une facture en double n'est comptée qu'une fois.
+  Ventes : case « Réglée ». Fournisseurs : « Payée le » (date de paiement ou de passage en LCR) + mode ; chantier reconnu dans
+  les références de la facture (« Réf. Cde : MANCOSU ») ou choisi par Marine -> achats réels du chantier (Rentabilité, Déboursés ;
+  l'ARC reste le plancher tant que les factures sont partielles). Charges fixes : import Excel/CSV (colonnes par mois reconnues),
+  montant par mois (ENERGEO, ULYS, URSSAF, CIBTP), case « passé » par mois ; l'import du relevé la coche tout seul (nom + date).
+  Rapprochement : nom du fournisseur, puis charge fixe du même nom, le montant seul en dernier.
 - Prévision prudente : client en retard = semaine suivante, > 60 j = non compté ; fournisseur en retard = tout de suite ;
   estimations des chantiers en option (décochée).

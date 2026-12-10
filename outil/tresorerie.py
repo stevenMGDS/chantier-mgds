@@ -1,5 +1,9 @@
-"""Trésorerie (Steven, 07/12/2026) : échéancier tiré des factures déposées par Marine dans COMPTABILITE
-(stockage privé « compta », recopié par l'iMac).
+"""Trésorerie (Steven, 07/12/2026) : échéancier tiré des factures déposées par Marine sur le serveur (stockage privé
+« compta », recopié par l'iMac). Depuis le 10/12/2026 Marine enregistre dans CLAUDEDIRECTION (« Factures de vente
+prodevis », « 2026 - Factures fournisseurs ») : les dossiers sont trouvés par leur nom, à la racine de « compta » ou dans
+CLAUDEDIRECTION/ ; une facture présente aux deux endroits (même nom, même taille) n'est comptée qu'une fois et garde ce que
+Marine a déjà noté. Factures fournisseurs : les lignes de référence (« Réf. Cde : MANCOSU », « V/REF », « Affaire : … »)
+sont relevées dans « refs » ; l'appli s'en sert pour relier la facture à son chantier (déboursés).
 
   python3 -I tresorerie.py essai        -> lit toutes les factures et affiche l'échéancier, n'écrit rien
   python3 -I tresorerie.py              -> lit les factures nouvelles ou modifiées et les range dans la table treso_echeances
@@ -14,7 +18,9 @@ import datetime, hashlib, json, re, sys, urllib.parse, urllib.request
 
 BASE = "https://azgvzgenfykvlkuwevty.supabase.co"
 H = {"apikey": "x", "Authorization": "Bearer x"}
-VENTES, ACHATS = "2026 - Factures de vente prodevis/", "2026. Factures fournisseurs/"
+VENTES_RE = re.compile(r"factures?\s+de\s+vente", re.I)
+ACHATS_RE = re.compile(r"factures?\s+fournisseurs?", re.I)
+V = 3          # version de lecture : une facture lue par une version plus ancienne est relue
 NUM = r"(-?\d{1,3}(?:[ .  ]\d{3})*,\d{2}|-?\d+[.,]\d{2})"
 
 
@@ -32,6 +38,30 @@ def liste(prefix, prof=2):
         if x.get("id") is None and prof > 0: out += liste(prefix + x["name"] + "/", prof - 1)
         elif x.get("id") is not None: out.append({**x, "chemin": prefix + x["name"]})
     return out
+
+
+def dossiers(motif, prefix="", prof=2):
+    """dossiers dont le nom correspond (« Factures de vente prodevis », « 2026 - Factures fournisseurs »…), à la racine
+    ou un niveau plus bas (CLAUDEDIRECTION/…)"""
+    out = []
+    for x in req("POST", "/storage/v1/object/list/compta", {"prefix": prefix, "limit": 1000}) or []:
+        if x.get("id") is not None: continue
+        if motif.search(x["name"]): out.append(prefix + x["name"] + "/")
+        elif prof > 1: out += dossiers(motif, prefix + x["name"] + "/", prof - 1)
+    return out
+
+
+def refs(t):
+    """lignes de référence d'une facture fournisseur (chantier) ; « Notre référence » (le commercial) est écartée"""
+    L = []
+    for l in t.splitlines():
+        l = l.strip()
+        if not l or len(l) > 120 or re.search(r"notre\s+r[ée]f|nos\s+r[ée]f|bancaire|abonn|article|IBAN|BIC|TVA|appel d'offres", l, re.I): continue
+        if re.search(r"(?:v(?:otre|/|os)\s*\.?\s*r[ée]f|r[ée]f(?:[ée]rence)?s?\.?)[^:]{0,20}:|(?:affaire|chantier|objet)\s*:", l, re.I):
+            v = re.split(r":", l, 1)[-1].strip()
+            if len(v) >= 3: L.append(v)
+    dv = sorted(set("D" + x for x in re.findall(r"\bD\s?(\d{9})", t)))
+    return " | ".join(dict.fromkeys(L))[:300], dv
 
 
 def texte(chemin):
@@ -95,7 +125,7 @@ def lire_vente(chemin, nom):
     client = re.sub(r"^F\d+\s*-?\s*", "", nom.rsplit(".", 1)[0]).replace("AVOIR", "").strip() or None
     dfac = date((re.search(r"(?:Date|Le)\s*:?\s*" + D, t) or re.search(D, t) or [None, ""])[1] or "")
     if typ == "avoir" and tot: tot, tva = -abs(tot), -abs(tva or 0)
-    return {"v": 2, "sens": "entree", "ref": num, "tiers": client, "devis": devis, "type": typ, "date": dfac, "echeance": ech, "ttc": tot, "tva": tva,
+    return {"v": V, "sens": "entree", "ref": num, "tiers": client, "devis": devis, "type": typ, "date": dfac, "echeance": ech, "ttc": tot, "tva": tva,
             "recu": round(recu, 2), "reste": reste, "mode": None, "ok": tot is not None and ech is not None}
 
 
@@ -144,39 +174,37 @@ def lire_achat(chemin, nom, fournisseur):
         for x in sorted({nb(v) for v in re.findall(NUM, t)}, reverse=True):
             if 0 < x < ttc and any(abs(x * (1 + r) - ttc) < 0.03 for r in (0.2, 0.1, 0.055, 0.021)): tva = round(ttc - x, 2); break
         if tva is None and re.search(r"autoliquidation|exon[ée]r|intracommunautaire|innergemeinschaftlich|MwSt 0", t, re.I): tva = 0.0
-    return {"v": 2, "sens": "sortie", "ref": num, "tiers": fournisseur, "tva": tva, "type": "avoir" if ttc is not None and re.search(r"\bAVOIR\b", t[:800]) else "facture", "date": dfac, "echeance": ech, "echeance_estimee": est,
+    rf, dv = refs(t)
+    return {"v": V, "refs": rf, "devis_cites": dv, "sens": "sortie", "ref": num, "tiers": fournisseur, "tva": tva, "type": "avoir" if ttc is not None and re.search(r"\bAVOIR\b", t[:800]) else "facture", "date": dfac, "echeance": ech, "echeance_estimee": est,
             "ttc": ttc, "mode": mode_paiement(t), "ok": ttc is not None and ech is not None}
 
 
 def tout(old=None):
-    """old : échéances déjà rangées ; un fichier de même taille déjà lu n'est pas relu"""
+    """old : échéances déjà rangées ; un fichier de même taille déjà lu (même version) n'est pas relu.
+    Une facture présente à deux endroits (même sens, même nom, même taille) n'est gardée qu'une fois : celle déjà rangée
+    (pour garder ce que Marine a noté), sinon celle de CLAUDEDIRECTION."""
     old = old or {}
     deja = {d.get("doc"): d for d in old.values() if d.get("doc")}
+    taille = lambda f: (f.get("metadata") or {}).get("size")
+    cands = {}
+    for sens, motif in (("entree", VENTES_RE), ("sortie", ACHATS_RE)):
+        for base in dossiers(motif):
+            for f in liste(base):
+                n = f["name"]
+                if not n.lower().endswith(".pdf"): continue
+                rel = f["chemin"][len(base):]
+                four = rel.split("/")[0] if (sens == "sortie" and "/" in rel) else None
+                cle = (sens, n.lower(), taille(f))
+                rang = (f["chemin"] in deja, bool(four), "CLAUDEDIRECTION" in f["chemin"].upper())
+                if cle not in cands or rang > cands[cle][0]: cands[cle] = (rang, f, four)
     out = []
-    for f in liste(VENTES):
-        n = f["name"]
-        if not n.lower().endswith(".pdf"): continue
-        o = deja.get(f["chemin"])
-        if o and o.get("taille") == (f.get("metadata") or {}).get("size") and o.get("ok") and o.get("v") == 2: out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
-        try: e = lire_vente(f["chemin"], n)
-        except Exception as x: e = {"sens": "entree", "ref": n, "ok": False, "etat": "erreur " + type(x).__name__}
-        out.append({**e, "doc": f["chemin"], "taille": (f.get("metadata") or {}).get("size")})
-    vus = {}
-    for f in liste(ACHATS):
-        n = f["name"]
-        if not n.lower().endswith(".pdf"): continue
-        rel = f["chemin"][len(ACHATS):]
-        four = rel.split("/")[0] if "/" in rel else None
-        cle = (n, (f.get("metadata") or {}).get("size"))
-        if cle in vus and not four: continue          # copie à la racine d'une facture déjà rangée dans son dossier
-        if cle in vus and four:                         # la version rangée dans le dossier du fournisseur l'emporte
-            out = [o for o in out if o.get("doc") != vus[cle]]
-        vus[cle] = f["chemin"]
-        o = deja.get(f["chemin"])
-        if o and o.get("taille") == (f.get("metadata") or {}).get("size") and o.get("ok") and o.get("v") == 2: out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
-        try: e = lire_achat(f["chemin"], n, four)
-        except Exception as x: e = {"sens": "sortie", "ref": n, "tiers": four, "ok": False, "etat": "erreur " + type(x).__name__}
-        out.append({**e, "doc": f["chemin"], "taille": (f.get("metadata") or {}).get("size")})
+    for (sens, _, _), (_, f, four) in cands.items():
+        n, o = f["name"], deja.get(f["chemin"])
+        if o and o.get("taille") == taille(f) and o.get("ok") and o.get("v") == V:
+            out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
+        try: e = lire_vente(f["chemin"], n) if sens == "entree" else lire_achat(f["chemin"], n, four)
+        except Exception as x: e = {"sens": sens, "ref": n, "tiers": four, "ok": False, "etat": "erreur " + type(x).__name__}
+        out.append({**e, "doc": f["chemin"], "taille": taille(f)})
     # facture déposée à la racine : fournisseur retrouvé par le début du nom de fichier (2207448901 -> TECHNAL)
     conn = {}
     for o in out:
@@ -186,7 +214,7 @@ def tout(old=None):
     return out
 
 
-GARDE = ("statut", "paye_le", "paye_par", "paye", "ligne", "note", "manuel")   # ce que Marine a noté dans l'appli
+GARDE = ("statut", "paye_le", "paye_par", "paye", "ligne", "note", "manuel", "chantier", "mode_paye")   # ce que Marine a noté dans l'appli
 
 
 def existantes():

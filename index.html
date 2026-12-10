@@ -3989,14 +3989,16 @@ function rtData(){
   const pj=new Map();(dirH.pl||[]).forEach(p=>pj.set(p.chantier,(pj.get(p.chantier)||0)+1));
   for(const[id,n]of pj){const o=A.get(id);if(o&&!o.jPrev){o.jPrev=n/2;o.jSrc="planning"}}
   const fac={};dirLines().forEach(l=>{if(jobs.has(l.aff))fac[l.aff]=(fac[l.aff]||0)+(l.ht||0)});
+  // factures fournisseurs enregistrées par Marine sur le serveur, reliées au chantier (Trésorerie, 10/12/2026)
+  const trF=window.tresoAchatsChantier?tresoAchatsChantier():{};
   return[...A.values()].map(o=>{
     const C=o.chif,v=dirDocs.get("vente_"+o.id)||{},AR=rtArcs((dirDocs.get("achat_"+o.id)||{}).arcs||[]),
       pv=C&&+C.achats>0?+C.achats+dvFraisMarge(C):(dirDocs.get("prev_"+o.id)||{}).achat; // achats du chiffrage, frais compris
     if(C&&!o.atlP&&+C.ha>0)o.atlP=+C.ha;
-    const arc=AR.total,f=fac[o.id]||0;o.arcs=AR;
+    const arc=AR.total,f=fac[o.id]||trF[o.id]||0;o.arcs=AR;
     o.vente=+v.ht||0;o.venteMan=!!v.man;o.venteDoc=(v.devis||[]).map(d=>d.doc).join(", ");o.illis=(v.illisibles||[]).length;
     o.achP=pv!=null?+pv:arc;o.achPSrc=pv!=null?(C&&+C.achats>0?"chiffrage":"prévu"):arc?"ARC":"";
-    if(!o.vente&&C&&+C.montant>0){o.vente=+C.montant;o.venteDoc="chiffrage"}o.achR=f||arc;o.achRSrc=f?"factures":arc?"ARC":"";
+    if(!o.vente&&C&&+C.montant>0){o.vente=+C.montant;o.venteDoc="chiffrage"}o.achR=f&&arc?Math.max(f,arc):f||arc;o.achRSrc=f&&f>=arc?"factures":arc?"ARC":""; // factures partielles : l'ARC reste le plancher
     o.jReel=(o.poseH+o.posAtlH)/PL_EQ;o.fin=o.j?done(o.j):false;
     // actualisé : on garde le plus grand du prévu et du réalisé (un chantier en cours n'a pas encore tout consommé)
     o.jAct=Math.max(o.jPrev,o.jReel);o.atlAct=Math.max(o.atlP,o.atlH);o.achAct=Math.max(o.achP,o.achR);
@@ -4164,6 +4166,7 @@ function renderDir(){
     body=`<div class="tools"><button class="chip" id="dirAll" aria-pressed="${dirAll}">Toutes les lignes</button></div>`+(rows.length?`<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Désignation</th><th class="n">Qté</th><th class="n">PU HT</th><th class="n">Total HT</th><th>Affectation</th></tr></thead><tbody>${rows.map(l=>`<tr><td class="n">${fr(l.date)}</td><td>${esc(l.four)}<br><span class="mono">${esc(l.num)}</span></td><td class="des">${esc(l.des)}${l.ref?`<br><span class="mono">${esc(l.ref)}</span>`:""}${l.doute?`<br><span class="flag o">${esc(l.doute)}</span>`:""}</td><td class="n">${esc(l.qte??"")}</td><td class="n">${eur2(l.pu)}</td><td class="n">${eur2(l.ht)}</td><td><select data-aff="${esc(l.fid)}" data-i="${l.i}" aria-label="Affectation"><option value="">À affecter</option><option value="stock" ${l.aff==="stock"?"selected":""}>Stock</option><option value="fg" ${l.aff==="fg"?"selected":""}>Frais généraux</option>${jl.map(([id,j])=>`<option value="${esc(id)}" ${l.aff===id?"selected":""}>${esc(j.client)} · ${esc(id)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Tout est affecté.</div>`);
   }else if(dirTab==="debourses"){
     const reel=Object.fromEntries(sumBy(all.filter(l=>jobs.has(l.aff)),l=>l.aff));
+    if(window.tresoAchatsChantier){const T=tresoAchatsChantier();for(const k in T)if(!reel[k])reel[k]=T[k]} // factures fournisseurs de la Trésorerie
     const rows=[...jobs.entries()].map(([id,j])=>({id,j,pv:(dirDocs.get("prev_"+id)||{}).achat,re:reel[id]||0})).filter(r=>!done(r.j)||r.re||r.pv).map(r=>({...r,ec:r.pv?r.re-r.pv:null})).sort((x,y)=>(y.ec??-1e12)-(x.ec??-1e12));
     body=`<p class="sub">Achats affectés aux chantiers, hors main-d'œuvre et sorties de stock.</p><div class="tbl"><table><thead><tr><th>Chantier</th><th class="n">Prévu HT</th><th class="n">Réel HT</th><th class="n">Écart</th><th class="des">Consommé</th></tr></thead><tbody>${rows.map(r=>{const p=r.pv?r.re/r.pv*100:0;return`<tr><td><b>${esc(r.j.client)}</b><br><span class="mono">${esc(r.id)}</span></td><td class="n"><input type="number" min="0" step="1" data-prev="${esc(r.id)}" value="${r.pv??""}" aria-label="Déboursé prévu ${esc(r.j.client)}"></td><td class="n">${eur(r.re)}</td><td class="n ${r.ec>0?"up":r.ec<0?"dn":""}">${r.ec==null?"":(r.ec>0?"+":"")+eur(r.ec)}</td><td class="des">${r.pv?`<div class="hb" style="margin:0"><span class="sub">${Math.round(p)} %</span><b></b><i style="width:${Math.min(p,100)}%;background:var(${p>100?"--s-rouge":"--s-vert"})"></i></div>`:""}</td></tr>`}).join("")}</tbody></table></div>`;
   }else if(dirTab==="prix"){
@@ -5106,6 +5109,10 @@ button.plc{cursor:pointer}
 .stksubs{margin-top:10px}.stkph summary{cursor:pointer;margin-top:6px}.stkph .thumbs{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
 .maplnk{font-weight:600;font-size:13px;margin-left:6px;text-decoration:none;white-space:nowrap}
 .trtva{background:var(--sunk);border-radius:8px;padding:8px 12px;margin:6px 0;display:grid;gap:3px;font-size:14px}
+.trsub{margin:4px 0}.trpay{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;font-size:14px}.trsel{max-width:200px}
+.trimp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.trimp small{flex-basis:100%}
+.trfx input[data-k=libelle]{min-width:190px}.trfx select{max-width:132px}.trfx select[data-k=mois]{width:64px;max-width:64px;min-width:0}.trfx td{white-space:nowrap}
+.trfx .trp{display:flex;gap:4px;align-items:center;font-size:12px;justify-content:flex-end;color:var(--muted,#667)}.trfx td.trlatec{background:#fdecea}
 .trpl{columns:2 260px;margin:6px 0;padding-left:18px}.trchk{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}
 .trtop{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:8px 0}.trc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:4px;background:var(--surface)}.trc label{display:flex;flex-direction:column;font-size:13px}.trc input[type=number]{max-width:180px;min-height:38px;box-sizing:border-box}
 .trk{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;margin:6px 0 10px;font-size:15px}.trwarn{color:#b83a3a;font-weight:700}.trok{color:#2f7d4a;font-weight:600}
