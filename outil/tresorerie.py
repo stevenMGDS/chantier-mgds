@@ -20,8 +20,8 @@ BASE = "https://azgvzgenfykvlkuwevty.supabase.co"
 H = {"apikey": "x", "Authorization": "Bearer x"}
 VENTES_RE = re.compile(r"factures?\s+de\s+vente", re.I)
 ACHATS_RE = re.compile(r"factures?\s+fournisseurs?", re.I)
-V = 3          # version de lecture : une facture lue par une version plus ancienne est relue
-NUM = r"(-?\d{1,3}(?:[ .  ]\d{3})*,\d{2}|-?\d+[.,]\d{2})"
+V = 4          # version de lecture : une facture lue par une version plus ancienne est relue
+NUM = r"(-?\d{1,3}(?:[ .   ]\d{3})*,\d{2}|-?\d+[.,]\d{2})"   # espace fine (Riou Glass : « 3 742,51 »)
 
 
 def req(m, path, body=None, extra=None, raw=False):
@@ -71,7 +71,7 @@ def texte(chemin):
 
 
 def nb(s):
-    s = re.sub(r"[   €]", "", s)
+    s = re.sub(r"[\s\u00a0\u202f\u2009€]", "", s)
     if "," in s: s = s.replace(".", "").replace(",", ".")
     return round(float(s), 2)
 
@@ -145,6 +145,12 @@ def ttc_generique(t):
     return best
 
 
+def coherent(t, ttc):
+    """vrai si la facture contient un HT tel que HT × (1 + TVA) = ttc (20, 10, 5,5 ou 2,1 %, ou 0 % : HT = TTC ailleurs)"""
+    v = {nb(x) for x in re.findall(NUM, t)}
+    return any(abs(h * (1 + r) - ttc) < 0.03 for h in v if 0 < h < ttc for r in (0.2, 0.1, 0.055, 0.021))
+
+
 def lire_achat(chemin, nom, fournisseur):
     t = texte(chemin)
     if len(t.strip()) < 30: return {"sens": "sortie", "tiers": fournisseur, "ref": nom, "ok": False, "etat": "scan"}
@@ -154,7 +160,9 @@ def lire_achat(chemin, nom, fournisseur):
         v = apres(t, lab, NUM, 200)
         if v and nb(v) > 0: ttc = nb(v); break
     g = ttc_generique(t)
-    if g and (ttc is None or (abs(g - ttc) > 0.02 and not re.search(r"Total\s+TTC|NET A PAYER|Net à payer", t, re.I))): ttc = g
+    # Marine, 10/12/2026 : Saint-Gobain écrit « Total T.T.C. » juste avant le poids (« 49,18 » = Total Kg) ; un TTC lu
+    # près de son libellé n'est gardé que s'il vaut un HT présent sur la facture + TVA, sinon le trio HT + TVA = TTC l'emporte
+    if g and (ttc is None or (abs(g - ttc) > 0.02 and (not coherent(t, ttc) or not re.search(r"Total\s+TTC|NET A PAYER|Net à payer", t, re.I)))): ttc = g
     ech, est = None, False
     for lab in (r"[EÉ]ch[ée]ance\s*:?", r"Date\s+(?:d')?[ée]ch[ée]ance\s*:?", r"Traite directe au", r"A régler avant le", r"par VIREMENT au", r"F[äa]llig(?:keit)?|zahlbar bis"):
         v = apres(t, lab, D, 60)
