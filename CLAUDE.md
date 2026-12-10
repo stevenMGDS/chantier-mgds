@@ -1,0 +1,10 @@
+# Chantiers MGDS — consignes pour chaque session Claude
+
+- Lire d'abord la mémoire : page « Mémoire application MGDS » (https://claude.ai/artifact/VTDW6pygZPA97raYPibxJL),
+  puis MEMOIRE.md (la copie Supabase `outil/memoire/MEMOIRE.md` fait foi si elle est plus récente).
+- **Règle de Steven (10/12/2026) : toute modification majeure est notée TOUT DE SUITE dans la mémoire**, sans attendre la
+  fin de la session : nouvel onglet ou écran, nouvelle règle de calcul ou de lecture, nouvelle table ou SQL, nouvelle
+  consigne iMac ou tâche planifiée, publication. À mettre à jour : le Journal de la page Mémoire (et la section concernée),
+  MEMOIRE.md et sa copie Supabase, et après une publication le bundle dans `outil/depot/` (coupé en `.part0`, `.part1` au-delà
+  de 1 Mo).
+- Répondre à Steven en français, simplement ; demander « publie » avant chaque publication Netlify.
