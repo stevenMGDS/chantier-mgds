@@ -14,6 +14,8 @@ Plusieurs sessions Claude travaillent en parallèle sans se voir : cette mémoir
   (lire : `curl -sS "https://azgvzgenfykvlkuwevty.supabase.co/storage/v1/object/outil/memoire/MEMOIRE.md" -H "apikey: x" -H "Authorization: Bearer x"`).
   Le fichier du même nom dans le code peut être plus ancien : en cas de doute, la copie Supabase fait foi.
 - Le code de référence : bucket `outil`, dossier `depot/`, dernier fichier `chantier-mgds-*.bundle` (historique git complet).
+  Limite de 1 Mo par fichier : depuis la v110 le bundle est coupé en `.part0`, `.part1`… (`split -b 900k -d -a 1`), à recoller
+  avec `cat` avant `git clone`.
 - La sauvegarde hebdomadaire du Mac copie aussi ces fichiers sur le serveur de Steven.
 
 ## Règles pour ne plus s'écraser (incident du 09/11/2026)
@@ -114,7 +116,8 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
-- 10/12 (Trésorerie, retours de Marine) : **v110 publiée** (bundle outil/depot/chantier-mgds-v110-2026-12-10.bundle).
+- 10/12 (Trésorerie, retours de Marine) : **v110 publiée** (bundle en 2 morceaux, le stockage refuse plus de 1 Mo par fichier :
+  outil/depot/chantier-mgds-v110-2026-12-10.bundle.part0 et .part1 ; recoller : `cat …part0 …part1 > chantier-mgds-v110.bundle`).
   Factures lues dans CLAUDEDIRECTION (ventes : case « Réglée » ; fournisseurs : « Payée le » + mode, chantier reconnu dans les
   références → achats réels du chantier) ; charges fixes : import Excel, montant et case « passé » par mois, pointage
   automatique à l'import du relevé. Lecture des montants fournisseurs : TTC gardé seulement s'il vaut un HT présent + TVA,
