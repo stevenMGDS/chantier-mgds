@@ -1,6 +1,11 @@
 # Mémoire partagée des sessions Claude — Chantiers MGDS
 
 **À lire en entier au début de chaque session, et à mettre à jour à la fin de chaque série de modifications.**
+**Règle de Steven (10/12/2026) : toute modification majeure (nouvel onglet ou écran, nouvelle règle de calcul ou de lecture,
+nouvelle table, nouvelle consigne iMac ou tâche planifiée, publication) est notée TOUT DE SUITE dans la mémoire, sans attendre
+la fin de la session : la page « Mémoire application MGDS » (journal + section concernée), ce fichier, sa copie Supabase
+`outil/memoire/MEMOIRE.md`, et après une publication le bundle dans `outil/depot/`.**
+
 Steven (gérant de MGDS, menuiserie) n'est pas développeur : lui répondre en français, simplement.
 Plusieurs sessions Claude travaillent en parallèle sans se voir : cette mémoire est le seul fil commun.
 
@@ -109,6 +114,47 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 10/12 (Trésorerie, retours de Marine) : **v110 publiée** (bundle outil/depot/chantier-mgds-v110-2026-12-10.bundle).
+  Factures lues dans CLAUDEDIRECTION (ventes : case « Réglée » ; fournisseurs : « Payée le » + mode, chantier reconnu dans les
+  références → achats réels du chantier) ; charges fixes : import Excel, montant et case « passé » par mois, pointage
+  automatique à l'import du relevé. Lecture des montants fournisseurs : TTC gardé seulement s'il vaut un HT présent + TVA,
+  sinon trio HT + TVA = TTC (Saint-Gobain : « Total T.T.C. » suivi du poids ; Riou Glass : espace fine dans les milliers) ;
+  14 factures corrigées. **En attente : consigne iMac CLAUDEDIRECTION** (texte donné à Steven le 10/12, l'iMac ne recopie
+  que COMPTABILITE, arrêté au 04/12).
+- 07/12 (Trésorerie) : Direction › Trésorerie (tables treso_*, outil/tresorerie.sql passé par Steven) : comptes et court
+  terme, import CSV/OFX, rapprochement, échéancier (outil/tresorerie.py, tâche 12 h 27 / 18 h 27), prévision 13 semaines /
+  6 mois prudente, TVA trimestrielle estimée, ARC à venir, impôts dans les charges fixes, alertes de Marine sur l'Accueil.
+  v108 (Waze pour tous les salariés) puis v109 publiées. Note pour Marine et Stéphanie : https://claude.ai/artifact/J8F6xHeBUasq56CE6VHwXh
+- 04/12 : onglet SAV (dictée, origine, facturation, fins de chantier reprises de la réception ; dictées mises au propre par
+  outil/sav_propre.py) ; croquis A0–N4 dans la réception de support (dossier croquis/) ; planning « CEIVOK » relié à
+  NICOLLIN-AIMANTE ; liens Waze.
+- 03/12 : adresses cliquables (Plans / Google Maps), téléphone et email cliquables.
+- 02/12 : Direction en instantané (ARC et devis lus dans l'appli) ; ARC = dernière ligne HT après remise (règle ci-dessous) ;
+  lecture des totaux de nombreux fournisseurs ; service worker sw.js (bandeau « Nouvelle version ») ; Accueil par personne
+  avec « C'est fait » ; devis signé → chantier pré-rempli ; Stock « Commandé » avec dates.
+- 01/12 : architecture B : fiche chantier en 6 sous-onglets (Résumé, Suivi, Fiches, Documents, Planning et heures en lecture
+  seule, Chiffrage relié au devis) ; Accueil ; Stock en 5 sous-onglets ; Direction : ARC sans doublon, marge jour seulement
+  si données complètes ; Stéphanie éditrice, mêmes accès que Steven et Marine.
+- 30/11 – 25/11 : métré et réception : file d'enregistrement + bouton Enregistrer ; devis : temps du métré non compté, frais
+  (déplacement, transport, métré) dans les achats réels, détail en 5 blocs ; alerte « Métré à programmer » ; chiffrage
+  (achats réels, marge à dégager, prix minimum) ; conditionnement atelier (pupitres, plans d'exé) ; réception de support et
+  préparation en HTML ; Direction ouverte à Marine et Stéphanie ; dépôt comptable (bucket compta, consigne iMac
+  COMPTABILITE) ; heures de Marine (absences) ; ARC validés du serveur.
+- 24/11 – 18/11 : voir la page « Mémoire application MGDS » (journal détaillé) ; dernier bundle avant le 10/12 : v43.
+- 10/11 après-midi (Note de reprise) : NOUVEL'R IMMOBILIER (D250101270, neuf) : fiche Réception de support de 27 menuiseries
+  (une par ligne du devis, bât. B / 2A / 2B / 4A / 4B) déposée à la place du métré vierge
+  (outil/generateurs/support_nouvelr.py + apparences.py, modèle = RS MANCOSU). Synchronisation serveur lancée à la demande de
+  Steven (nouveau chantier pour Yannick + plan EXE 3_2 mis à jour) : refusée depuis une session cloud (« run not approved for
+  iMac ») → à lancer depuis l'iMac ou passage automatique de 19 h 07.
+
+- 10/11 (Note de reprise) : **v17 publiée** (deploy 6af2cbe5f1161f67d80d0b45, bundle outil/depot/chantier-mgds-v17-2026-11-10.bundle) :
+  réservation dans le stock pose des consommables des fiches de préparation (jusqu'à la pose) ; pattes de fixation
+  calculées d'après le texte du métré (« … tous les 40 cm 2 montant 1 traverse haute », JOIN_V=2) ; chantiers neufs
+  (SUP_V=5) : silicone en cartouches (12 m/cartouche), compribande en rouleaux (3-7 = 8 m, 4-11 = 5,6, 5-14 = 4,3,
+  9-20 / 5-20 = ISO-BLOCO MAX 600 R rouleaux 12 m, cartons 72 m), colle membrane ISO-TOP COLLE XP 600 ml ≈ 8 m/sachet
+  (estimation, site iso-chemie.eu bloqué depuis les sessions). Christophe : accessoires atelier = reliquats, pas de
+  réassort (aucun seuil ; double bac seulement sur les consommables atelier).
+
 - 09/11 après-midi (Note de reprise) : fusion des travaux écrasés (Réception de support du 08/11, temps atelier du
   09/11) ; espace poseurs réservé aux poseurs ; création de cette mémoire.
 - 09/11 (Note de reprise) : accès par poste ; onglet Stock (photos) pour les poseurs ; cotes hors tout facultatives ;
@@ -137,5 +183,8 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   l'ARC reste le plancher tant que les factures sont partielles). Charges fixes : import Excel/CSV (colonnes par mois reconnues),
   montant par mois (ENERGEO, ULYS, URSSAF, CIBTP), case « passé » par mois ; l'import du relevé la coche tout seul (nom + date).
   Rapprochement : nom du fournisseur, puis charge fixe du même nom, le montant seul en dernier.
+- Montant d'une facture fournisseur (10/12/2026, signalé par Marine) : un TTC lu près de son libellé n'est gardé que s'il vaut
+  un HT présent sur la facture + TVA (20 / 10 / 5,5 / 2,1 %) ; sinon le plus grand trio HT + TVA = TTC de la facture.
+  Nombres : espaces des milliers normale, insécable, fine (U+202F, U+2009). Ce que Marine corrige à la main n'est jamais écrasé.
 - Prévision prudente : client en retard = semaine suivante, > 60 j = non compté ; fournisseur en retard = tout de suite ;
   estimations des chantiers en option (décochée).
