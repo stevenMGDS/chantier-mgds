@@ -116,6 +116,10 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 11/12 (Trésorerie, pas encore publié) : graphique 13 semaines refait (Steven : « peu lisible ») : dessiné à la taille réelle
+  de l'écran (redessiné si la fenêtre change), axe des montants en k€, ligne du zéro, date sous chaque barre (une sur deux sur
+  téléphone), montant sur chaque barre quand il y a la place, légende au-dessus, toucher une semaine -> détail (début,
+  entrées, sorties, solde, disponible, 8 plus gros mouvements). tresorerie.js barres(), TR.sem, data-trsem ; CSS .trgr .trleg .trdet.
 - 11/12 (Trésorerie, Steven) : Marine met toute la partie financière dans CLAUDEDIRECTION -> tresorerie.py ne lit plus
   que compta/CLAUDEDIRECTION/ (ventes et achats ; anciens dossiers seulement si CLAUDEDIRECTION absent). Rien ne manquait.
   Facture déjà rangée depuis un ancien dossier : même identifiant gardé (pointages bancaires, payée, chantier), retrouvée

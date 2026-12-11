@@ -189,10 +189,33 @@ async function importCharges(file){try{
     if(Object.keys(x.montants).length)d.montants={...(d.montants||{}),...x.montants};await putEch(id,d)}
   toast(`${L.length} charges enregistrées.`);draw()}catch(err){toast("Fichier illisible : "+(err&&err.message||err))}}
 // ---- affichage ----
-function barres(W){const max=Math.max(1,...W.map(w=>Math.max(Math.abs(w.fin),Math.abs(w.dispo)))),H=140,y=v=>H/2-v/max*(H/2-8),bw=100/W.length;
-  return`<svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" class="trsvg" role="img" aria-label="Solde prévu par semaine"><line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}" class="tr0"/>
-   ${W.map((w,i)=>`<rect x="${i*bw+bw*.15}" width="${bw*.7}" y="${Math.min(y(0),y(w.fin))}" height="${Math.abs(y(w.fin)-y(0))}" class="${w.fin>=0?"trp":w.dispo>=0?"tro":"trr"}"><title>Semaine du ${frc(w.a)} : solde ${eur(w.fin)} · disponible ${eur(w.dispo)}</title></rect>`).join("")}
-   <polyline fill="none" class="trdispo" points="${W.map((w,i)=>`${i*bw+bw/2},${y(w.dispo)}`).join(" ")}"/></svg>`}
+// Steven, 11/12/2026 : graphique « peu lisible » -> dessiné à la taille réelle (le texte reste lisible), axe des montants,
+// date sous chaque barre, ligne du zéro, légende, et un toucher sur une semaine affiche son détail (entrées, sorties, solde)
+const kE=v=>{const a=Math.abs(v),s=v<0?"−":"";return a>=1e6?s+(a/1e6).toLocaleString("fr-FR",{maximumFractionDigits:1})+" M€":a>=1e3?s+Math.round(a/1e3)+" k€":s+Math.round(a)+" €"};
+function pas(r){const p=Math.pow(10,Math.floor(Math.log10(r/4||1))),n=r/4/p;return(n<=1?1:n<=2?2:n<=5?5:10)*p}
+function barres(W){
+  const box=document.getElementById("trBox"),VW=Math.round(Math.max(300,Math.min(960,(box&&box.clientWidth)||640))),VH=VW<480?230:260;
+  const ml=VW<480?44:56,mr=8,mt=14,mb=34,pw=VW-ml-mr,ph=VH-mt-mb,n=W.length,bw=pw/n;
+  const vals=W.flatMap(w=>[w.fin,w.dispo,0]);let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<1)hi=lo+1;
+  const st=pas(hi-lo);lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;
+  const y=v=>mt+(hi-v)/(hi-lo)*ph,x=i=>ml+i*bw,fs=VW<480?10:11,lab=bw>=40;
+  const grid=[];for(let v=lo;v<=hi+st/2;v+=st)grid.push(`<line x1="${ml}" x2="${VW-mr}" y1="${y(v)}" y2="${y(v)}" class="${Math.abs(v)<st/2?"tr0":"trg"}"/><text x="${ml-5}" y="${y(v)+3.5}" text-anchor="end" class="trax">${Math.abs(v)<st/2?"0 €":kE(v)}</text>`);
+  const sel=TR.sem;
+  const bars=W.map((w,i)=>{const cls=w.fin>=0?"trp":w.dispo>=0?"tro":"trr",y0=y(0),y1=y(w.fin),top=Math.min(y0,y1),h=Math.max(1,Math.abs(y1-y0));
+    const vy=w.fin>=0?top-4:top+h+fs+1;
+    return`<g data-trsem="${i}" class="trbar${sel===i?" on":""}"><rect x="${x(i)}" y="${mt}" width="${bw}" height="${ph}" class="trhit"/>
+      <rect x="${x(i)+bw*.18}" y="${top}" width="${bw*.64}" height="${h}" rx="2" class="${cls}"/>
+      ${lab||sel===i?`<text x="${x(i)+bw/2}" y="${vy}" text-anchor="middle" class="trval">${kE(w.fin)}</text>`:""}
+      ${sel===i||(bw>=30||(i%2===0&&!(sel!=null&&Math.abs(sel-i)===1)))?`<text x="${x(i)+bw/2}" y="${VH-mb+15}" text-anchor="middle" class="trax${sel===i?" on":""}">${frc(w.a)}</text>`:""}</g>`}).join("");
+  const pts=W.map((w,i)=>`${x(i)+bw/2},${y(w.dispo)}`).join(" ");
+  const g=`<svg viewBox="0 0 ${VW} ${VH}" width="${VW}" height="${VH}" class="trsvg" role="img" aria-label="Solde prévu en fin de semaine, 13 semaines" style="font-size:${fs}px">
+    ${grid.join("")}${bars}<polyline fill="none" class="trdispo" points="${pts}"/>${W.map((w,i)=>`<circle cx="${x(i)+bw/2}" cy="${y(w.dispo)}" r="${sel===i?4:2.5}" class="trdot"/>`).join("")}</svg>`;
+  const leg=`<div class="trleg"><span><i class="trp"></i>Solde fin de semaine</span><span><i class="tro"></i>Négatif, couvert par le court terme</span><span><i class="trr"></i>Au-delà du court terme</span><span><i class="trl"></i>Disponible (solde + court terme)</span></div>`;
+  const w=sel!=null&&W[sel];
+  const det=w?`<div class="trdet"><b>Semaine du ${frc(w.a)} au ${frc(w.b)}</b> · début ${eur(w.deb)} · entrées <span class="pos">+${eur(w.e)}</span> · sorties <span class="neg">−${eur(w.o)}</span> · <b>solde fin ${eur(w.fin)}</b> · disponible ${eur(w.dispo)}
+     ${w.X.length?`<div class="sub">${w.X.slice().sort((a,b)=>b.montant-a.montant).slice(0,8).map(m=>`${m.sens==="entree"?"+":"−"} ${esc(m.lib||m.tiers||m.libelle||"")} ${eur(m.montant)}`).join(" · ")}${w.X.length>8?" · …":""}</div>`:""}</div>`
+     :`<p class="sub">Touchez une semaine pour voir son détail.</p>`;
+  return leg+`<div class="trgr">${g}</div>`+det}
 function draw(){const el=document.getElementById("trBox");if(!el)return;el.innerHTML=html();}
 function html(){
   if(TR.ok===null){load().then(draw);return`<p class="sub">Chargement de la trésorerie…</p>`}
@@ -227,7 +250,7 @@ function html(){
      ${alerte?`<span class="trwarn">⚠ Dépassement des autorisations prévu semaine du ${fr(alerte.a)} (${eur(alerte.dispo)})</span>`:`<span class="trok">Pas de dépassement prévu sur 13 semaines</span>`}</div>
    <div class="chips">${[["prev","Prévision"],["payer","À payer ("+pay.length+")"],["encaisser","À encaisser ("+enc.length+")"],["fixes","Charges fixes"],["banque","Banque"+(nonR.length?" ("+nonR.length+" à classer)":"")]].map(([k,l])=>`<button class="chip" data-trvue="${k}" aria-pressed="${TR.vue===k}">${l}</button>`).join("")}</div>
    ${TR.vue==="prev"?`<label class="trchk"><input type="checkbox" data-trprevarc ${TR.prevArc?"checked":""}> Anticiper les factures fournisseurs à venir (ARC des chantiers pas encore livrés, payées à la livraison + 45 j)</label>
-     <label class="trchk"><input type="checkbox" data-trprevch ${TR.prevCh?"checked":""}> Ajouter les acomptes et soldes à facturer des chantiers à venir (estimés, TTC ≈ HT × 1,1 : à manier avec prudence)</label><h3>13 semaines</h3>${barres(W)}<p class="sub">Barres : solde prévu en fin de semaine (bleu positif, orange dans le court terme, rouge au-delà). Trait : disponible avec le court terme.</p>
+     <label class="trchk"><input type="checkbox" data-trprevch ${TR.prevCh?"checked":""}> Ajouter les acomptes et soldes à facturer des chantiers à venir (estimés, TTC ≈ HT × 1,1 : à manier avec prudence)</label><h3>13 semaines</h3>${barres(W)}
      <div class="tbl"><table class="trtab"><thead><tr><th>Semaine du</th><th class="n">Début</th><th class="n">Encaissements</th><th class="n">Décaissements</th><th class="n">Fin</th><th class="n">Disponible</th></tr></thead><tbody>
      ${W.map((w,i)=>`<tr class="${w.dispo<0?"trlate":""}"><td><details><summary>${fr(w.a)}</summary>${w.X.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<div class="sub">${frc(x.date)} ${x.sens==="entree"?"+":"−"}${eur(x.montant)} · ${esc(x.tiers||"")} ${esc(x.type||"")}${x.retard?" (en retard)":""}${x.estime?" (estimé)":""}</div>`).join("")||`<div class="sub">rien de prévu</div>`}</details></td><td class="n">${eur(w.deb)}</td><td class="n">${eur(w.e)}</td><td class="n">${eur(w.o)}</td><td class="n"><b>${eur(w.fin)}</b></td><td class="n">${eur(w.dispo)}</td></tr>`).join("")}</tbody></table></div>
      <h3>6 mois</h3><div class="tbl"><table class="trtab"><thead><tr><th>Mois</th><th class="n">Encaissements</th><th class="n">Décaissements</th><th class="n">Fin de mois</th><th class="n">Disponible</th></tr></thead><tbody>${Mo.map(m=>`<tr class="${m.dispo<0?"trlate":""}"><td>${m.m}</td><td class="n">${eur(m.e)}</td><td class="n">${eur(m.o)}</td><td class="n"><b>${eur(m.fin)}</b></td><td class="n">${eur(m.dispo)}</td></tr>`).join("")}</tbody></table></div>
@@ -258,8 +281,10 @@ function html(){
    ${TR.vue==="banque"?`<p class="sub">Mouvements importés non rapprochés d'une facture. Les salaires sont regroupés en une ligne, sans nom.</p>${nonR.length?`<div class="tbl"><table class="trtab"><tbody>${nonR.map(l=>`<tr><td>${fr(l.jour)}</td><td><small>${esc(TR.comptes.get(l.compte)?.banque||l.compte)}</small></td><td>${esc(l.libelle)}</td><td class="n ${l.montant<0?"":"trin"}">${eur2(l.montant)}</td>
        <td><select data-trcat="${esc(l.id)}"><option value="">Classer…</option>${["Fournisseur","Client","Salaires","URSSAF / charges sociales","TVA / impôts","Loyer","Banque / agios","Emprunt","Leasing","Assurance","Carburant / véhicules","Autre"].map(c=>`<option>${c}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>`:`<p class="sub">Tout est rapproché ou classé.</p>`}`:""}`}
 window.tresoHtml=()=>`<div id="trBox">${html()}</div>`;
+let trRz=0;window.addEventListener("resize",()=>{clearTimeout(trRz);trRz=setTimeout(()=>{const b=document.getElementById("trBox");if(b&&TR.ok===true&&TR.vue==="prev")draw()},250)});
 
-document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-trvue],[data-tretat],[data-trpaye],[data-trdoc],[data-trfxadd],[data-trfxbase],[data-trfxoff],[data-trfxmodele]");if(!t||!document.getElementById("trBox")||!document.getElementById("trBox").contains(t))return;
+document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-trsem],[data-trvue],[data-tretat],[data-trpaye],[data-trdoc],[data-trfxadd],[data-trfxbase],[data-trfxoff],[data-trfxmodele]");if(!t||!document.getElementById("trBox")||!document.getElementById("trBox").contains(t))return;
+  if(t.dataset.trsem!=null){const i=+t.dataset.trsem;TR.sem=TR.sem===i?null:i;draw();return}
   if(t.dataset.trvue){TR.vue=t.dataset.trvue;TR.etat="att";draw();return}
   if(t.dataset.tretat){TR.etat=t.dataset.tretat;draw();return}
   if(t.dataset.trfxmodele){const mo=[];for(let i=0;i<12;i++){const x=new Date(today().slice(0,7)+"-01T12:00");x.setMonth(x.getMonth()+i);mo.push(x.toLocaleDateString("fr-FR",{month:"short",year:"numeric"}))}
