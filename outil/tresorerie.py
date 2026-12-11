@@ -162,6 +162,8 @@ def lire_achat(chemin, nom, fournisseur):
     if ttc is None:   # facture à 0,00 € (pièce gratuite, Riou Glass 008657) : Net à payer et totaux tous à zéro
         m = re.search(r"Net à payer\s*\n((?:\s*" + NUM + r"\s*\n){2,6})\s*EUR", t)
         if m and all(nb(x) == 0 for x in re.findall(NUM, m.group(1))): ttc = 0.0
+        v = apres(t, r"Montant\s+Total\s+TTC(?:\s*EUR)?", NUM, 60)   # Technal : pièce gratuite, « Montant Total TTC EUR 0,00 »
+        if ttc is None and v is not None and nb(v) == 0: ttc = 0.0
     g = ttc_generique(t)
     # Marine, 10/12/2026 : Saint-Gobain écrit « Total T.T.C. » juste avant le poids (« 49,18 » = Total Kg) ; un TTC lu
     # près de son libellé n'est gardé que s'il vaut un HT présent sur la facture + TVA, sinon le trio HT + TVA = TTC l'emporte
