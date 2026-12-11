@@ -20,8 +20,8 @@ BASE = "https://azgvzgenfykvlkuwevty.supabase.co"
 H = {"apikey": "x", "Authorization": "Bearer x"}
 VENTES_RE = re.compile(r"factures?\s+de\s+vente", re.I)
 ACHATS_RE = re.compile(r"factures?\s+fournisseurs?", re.I)
-V = 5          # version de lecture : une facture lue par une version plus ancienne est relue
-NUM = r"(-?\d{1,3}(?:[ .   ]\d{3})*,\d{2}|-?\d+[.,]\d{2})"   # espace fine (Riou Glass : « 3 742,51 »)
+V = 6          # version de lecture : une facture lue par une version plus ancienne est relue
+NUM = r"(-?\d{1,3}(?:[ .   ]\d{3})*,\d{2}(?![\d.,])|-?\d+[.,]\d{2}(?![\d.,]))"   # espace fine (Riou Glass : « 3 742,51 »)
 
 
 def req(m, path, body=None, extra=None, raw=False):
@@ -88,10 +88,10 @@ D = r"(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})"
 
 
 def apres(t, label, motif, n=160):
-    m = re.search(label, t, re.I)
-    if not m: return None
-    v = re.search(motif, t[m.end():m.end() + n])
-    return v.group(1) if v else None
+    for m in re.finditer(label, t, re.I):          # libellé répété (FAAC : 1re fois sans montant, 2e fois « 5.200,00 »)
+        v = re.search(motif, t[m.end():m.end() + n])
+        if v: return v.group(1)
+    return None
 
 
 def mode_paiement(t):
@@ -221,7 +221,9 @@ def tout(old=None):
     for (sens, _, _), (_, f, four) in cands.items():
         n, o = f["name"], deja.get(f["chemin"])
         if o and o.get("taille") == taille(f) and o.get("ok") and o.get("v") == V:
-            out.append({k: v for k, v in o.items() if k not in ("source", "lu_le")}); continue
+            e = {k: v for k, v in o.items() if k not in ("source", "lu_le")}
+            if sens == "sortie" and not four and not o.get("manuel"): e.pop("tiers", None); e.pop("tiers_devine", None)   # recalculé plus bas
+            out.append(e); continue
         try: e = lire_vente(f["chemin"], n) if sens == "entree" else lire_achat(f["chemin"], n, four)
         except Exception as x: e = {"sens": sens, "ref": n, "tiers": four, "ok": False, "etat": "erreur " + type(x).__name__}
         out.append({**e, "doc": f["chemin"], "taille": taille(f)})
@@ -233,13 +235,75 @@ def tout(old=None):
         k = (o["ref"], o["ttc"])
         if k in vus_ref: o["doublon"] = vus_ref[k]; o["statut"] = "annulee"
         else: vus_ref[k] = o["doc"].split("/")[-1]
-    # facture déposée à la racine : fournisseur retrouvé par le début du nom de fichier (2207448901 -> TECHNAL)
+    # facture déposée sans sous-dossier (11/12/2026 : « facture setin 5260976.pdf » était mise au nom de DELIXIR parce que
+    # son nom commençait comme « Facture - FA008281.pdf ») : 1) un fournisseur connu (nom d'un sous-dossier) cité dans le nom
+    # du fichier puis dans la facture ; 2) même début de nom, seulement s'il est en chiffres (2207448901 -> TECHNAL) ;
+    # 3) un mot propre du nom du fichier (« setin ») ; 4) l'en-tête de la facture (« FAAC Entrance Solutions France »)
+    connus = sorted({o["tiers"] for o in out if o["sens"] == "sortie" and o.get("tiers") and not o.get("tiers_devine")}, key=len, reverse=True)
     conn = {}
     for o in out:
-        if o["sens"] == "sortie" and o.get("tiers"): conn.setdefault(o["doc"].split("/")[-1][:5].upper(), o["tiers"])
+        if o["sens"] == "sortie" and o.get("tiers") and not o.get("tiers_devine"):
+            k = o["doc"].split("/")[-1][:5]
+            if k.isdigit(): conn.setdefault(k, o["tiers"])
     for o in out:
-        if o["sens"] == "sortie" and not o.get("tiers"): o["tiers"] = conn.get(o["doc"].split("/")[-1][:5].upper())
+        if o["sens"] != "sortie" or (o.get("tiers") and not o.get("tiers_devine")): continue
+        nom = o["doc"].split("/")[-1].rsplit(".", 1)[0]
+        o["tiers"] = fournisseur_devine(nom, o, connus, conn)
+        o["tiers_devine"] = True
     return out
+
+
+GENERIQUES = set("FACTURE FACTURES INVOICE RECHNUNG AVOIR SCAN DOC DOCUMENT PDF MGDS SARL SAS NUMERO JUSTIFICATIFACHAT READABLE VOTRE NOTRE CLIENT FAC".split())
+
+
+def _plat(x):
+    import unicodedata
+    return re.sub(r"[^A-Z0-9 ]", " ", unicodedata.normalize("NFD", str(x or "")).encode("ascii", "ignore").decode().upper())
+
+
+_CHANTIERS = None
+
+
+def mots_chantiers():
+    """noms des chantiers (clients) : jamais pris pour un fournisseur (« … - PELICAN SARL INGRE » chez FAAC)"""
+    global _CHANTIERS
+    if _CHANTIERS is None:
+        _CHANTIERS = set()
+        try:
+            for r in req("GET", "/rest/v1/chantiers?select=id,data->>client") or []:
+                _CHANTIERS |= {w for w in _plat(r["id"].replace("-", " ") + " " + (r.get("client") or "")).split() if len(w) >= 4}
+        except Exception: pass
+    return _CHANTIERS
+
+
+def fournisseur_devine(nom, o, connus, conn):
+    n = _plat(nom); n2 = n.replace(" ", "")
+    def cite(c, x, x2):
+        cp = _plat(c).strip()
+        return bool(re.search(r"\b" + re.escape(cp) + r"\b", x)) or ((" " in cp or len(cp) >= 5) and cp.replace(" ", "") in x2)
+    for c in connus:
+        if cite(c, n, n2): return c
+    try: brut = texte(o["doc"])
+    except Exception: brut = ""
+    t = _plat(brut[:2500]); t2 = t.replace(" ", "")
+    for c in connus:
+        if cite(c, t, t2): return c
+    k = nom[:5]
+    if k.isdigit() and k in conn: return conn[k]
+    for l in brut.splitlines()[:40]:              # ligne d'en-tête avec forme sociale (« FAAC Entrance Solutions », « GROUPE SETIN (Siège) »)
+        l = l.strip()
+        if not (3 <= len(l) <= 60) or re.search(r"MGDS|capital|RCS|SIRE|PELICAN", l, re.I): continue
+        if not re.search(r"\b(SAS|SARL|EURL|SASU|S\.A\.|GROUPE|Solutions|Entrance)\b", l): continue
+        nomf = re.sub(r"\s*\(.*$", "", re.sub(r"\b(SAS|SARL|EURL|SASU|S\.A\.|GROUPE)\b", " ", l)).strip(" ,.-")
+        if len(re.sub(r"[^A-Za-z]", "", nomf)) >= 3 and not (set(_plat(nomf).split()) & mots_chantiers()):
+            return re.sub(r"\s+", " ", nomf)[:40]
+    ch = mots_chantiers()
+    mots = [w for w in n.split() if len(w) >= 4 and not w.isdigit() and w not in GENERIQUES and w not in ch and not re.match(r"^[A-Z]{0,4}\d", w)]
+    if len(mots) == 1 and mots[0] in t: return mots[0]          # « facture setin 5260976 » + « SETIN » dans la facture
+    T, T2 = _plat(brut), _plat(brut).replace(" ", "")              # en dernier : nom connu cité plus bas (CGV « UNIV’R DISTRIBUTION »)
+    for c in connus:
+        if cite(c, T, T2): return c
+    return None
 
 
 GARDE = ("statut", "paye_le", "paye_par", "paye", "ligne", "note", "manuel", "chantier", "mode_paye")   # ce que Marine a noté dans l'appli

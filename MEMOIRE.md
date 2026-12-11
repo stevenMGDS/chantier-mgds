@@ -116,6 +116,13 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 11/12 (v111 publiée, Trésorerie) : alerte « facture en doublon » en ligne. Fournisseur des factures posées à la racine
+  de « Factures fournisseurs » (sans dossier fournisseur) : on ne devine plus avec les 5 premières lettres du nom du fichier
+  (Marine : facture SETIN 1 164 € passée au nom de DELIXIR, idem FAAC et Prestige IT). Ordre : nom de dossier fournisseur
+  cité dans le nom du fichier puis en haut de la facture ; préfixe chiffré connu (TECHNAL) ; ligne d'en-tête avec forme
+  sociale (SAS, SARL, GROUPE…, sans MGDS ni nom de chantier) ; un seul mot du nom de fichier présent dans la facture ; nom
+  connu cité plus bas (CGV « UNIV’R ») ; sinon vide (Marine complète). Montants : « capital de 1.000.000 € » n'est plus lu
+  comme 1,00 € (NUM refuse un nombre suivi d'un chiffre, point ou virgule ; FAAC = 5 200 € autoliquidé). V = 6 (tout relu).
 - 11/12 (Trésorerie) : consigne CLAUDEDIRECTION collée sur l'iMac, passage lancé par Steven : 114 factures recopiées
   (compta/CLAUDEDIRECTION/), 116 échéances (23 nouvelles), aucune comptée deux fois. tresorerie.py (V = 5) : même facture de
   vente sous deux noms -> la 2e marquée « doublon », sortie de la prévision, alerte à Marine (F261201176 - HEIB.pdf contient
