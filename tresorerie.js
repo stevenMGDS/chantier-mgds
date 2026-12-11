@@ -299,6 +299,8 @@ window.tresoAlertes=()=>{if(TR.ok!==true)return[];const A=[],t0=today(),ech=[...
     if(pointer.length)A.push({t:`${pointer.length} charge${pointer.length>1?"s":""} du mois à pointer « passé » (${pointer.slice(0,4).map(d=>d.libelle).join(", ")}${pointer.length>4?"…":""}) : tant qu'elles ne le sont pas, la prévision les compte encore`,v:"fixes"});
     const vides=fx.filter(d=>!(+d.montant)&&!Object.keys(d.montants||{}).length&&!/^TVA/i.test(d.libelle||"")&&!/imp[ôo]t sur les soci|taxe sur les v/i.test(d.libelle||"")).map(d=>d.libelle).filter(Boolean);
     if(vides.length)A.push({t:`Montants à saisir dans les charges fixes : ${vides.slice(0,6).join(", ")}${vides.length>6?"…":""}`,v:"fixes"})}
+  const dbl=ech.filter(d=>d.doublon&&d.statut==="annulee");
+  if(dbl.length)A.push({t:`${dbl.length} fichier${dbl.length>1?"s":""} de facture de vente en double, écarté${dbl.length>1?"s":""} de la prévision : ${dbl.slice(0,3).map(d=>`« ${String(d.doc||"").split("/").pop()} » contient la facture ${d.ref} (déjà dans « ${d.doublon} »)`).join(" ; ")} — vérifier le fichier sur le serveur`,v:"encaisser"});
   const inc=ech.filter(d=>d.kind!=="fixe"&&ouverte(d)&&(d.ttc==null||!d.echeance));
   if(inc.length)A.push({t:`${inc.length} facture${inc.length>1?"s":""} illisible${inc.length>1?"s":""} ou sans échéance : montant ou date à compléter`,v:"payer"});
   const est=ech.filter(d=>d.kind!=="fixe"&&ouverte(d)&&d.echeance_estimee&&!d.manuel);

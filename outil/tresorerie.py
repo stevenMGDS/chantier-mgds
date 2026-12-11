@@ -20,7 +20,7 @@ BASE = "https://azgvzgenfykvlkuwevty.supabase.co"
 H = {"apikey": "x", "Authorization": "Bearer x"}
 VENTES_RE = re.compile(r"factures?\s+de\s+vente", re.I)
 ACHATS_RE = re.compile(r"factures?\s+fournisseurs?", re.I)
-V = 4          # version de lecture : une facture lue par une version plus ancienne est relue
+V = 5          # version de lecture : une facture lue par une version plus ancienne est relue
 NUM = r"(-?\d{1,3}(?:[ .   ]\d{3})*,\d{2}|-?\d+[.,]\d{2})"   # espace fine (Riou Glass : « 3 742,51 »)
 
 
@@ -159,6 +159,9 @@ def lire_achat(chemin, nom, fournisseur):
                 r"Montant restant dû", r"Total en EUR", r"TOTAL\s+T\.T\.C\.?(?:\s*EUR)*", r"Montant\s+TTC", r"Reste à payer", r"\bTotal\s*:"):
         v = apres(t, lab, NUM, 200)
         if v and nb(v) > 0: ttc = nb(v); break
+    if ttc is None:   # facture à 0,00 € (pièce gratuite, Riou Glass 008657) : Net à payer et totaux tous à zéro
+        m = re.search(r"Net à payer\s*\n((?:\s*" + NUM + r"\s*\n){2,6})\s*EUR", t)
+        if m and all(nb(x) == 0 for x in re.findall(NUM, m.group(1))): ttc = 0.0
     g = ttc_generique(t)
     # Marine, 10/12/2026 : Saint-Gobain écrit « Total T.T.C. » juste avant le poids (« 49,18 » = Total Kg) ; un TTC lu
     # près de son libellé n'est gardé que s'il vaut un HT présent sur la facture + TVA, sinon le trio HT + TVA = TTC l'emporte
@@ -171,8 +174,13 @@ def lire_achat(chemin, nom, fournisseur):
         m = re.search(D + r"\s*\n\s*[EÉ]ch[ée]ance", t, re.I)
         if m: ech = date(m.group(1))
     dfac = None
-    m = re.search(r"(?:Date\s+(?:de\s+)?(?:facture|facturation)|Date)\s*:?\s*\n?\s*" + D, t, re.I) or re.search(r"du\s+(\d{2}-\d{2}-\d{4})", nom) or re.search(D, t)
-    if m: dfac = date(m.group(1))
+    # 11/12/2026 : jamais la « Date d'échéance » (Foussier) ni une date à venir (« Assistance à partir du 22/01/2027 », SFR)
+    demain = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+    for m in [re.search(r"Date\s+(?:de\s+)?(?:facture|facturation)\s*:?\s*\n?\s*" + D, t, re.I),
+              re.search(r"Date(?!\s*d['’]?\s*[ée]ch)\s*:?\s*\n?\s*" + D, t, re.I), re.search(r"du\s+(\d{2}-\d{2}-\d{4})", nom),
+              re.search(r"(?m)^\s*Du\s+" + D + r"\s*$", t)] + \
+             [x for x in re.finditer(D, t) if not re.search(r"[ée]ch[ée]ance|à partir du|jusqu|au\s*$", t[max(0, x.start() - 30):x.start()], re.I)]:
+        if m and date(m.group(1)) and date(m.group(1)) <= demain: dfac = date(m.group(1)); break
     if not ech and dfac:   # pas d'échéance écrite : 30 jours fin de mois, à vérifier par Marine
         d = datetime.date.fromisoformat(dfac); fm = (d.replace(day=28) + datetime.timedelta(days=4)); fm = fm - datetime.timedelta(days=fm.day)
         nxt = (fm + datetime.timedelta(days=1)).replace(day=28) + datetime.timedelta(days=4); ech = (nxt - datetime.timedelta(days=nxt.day)).isoformat(); est = True
@@ -182,8 +190,12 @@ def lire_achat(chemin, nom, fournisseur):
         for x in sorted({nb(v) for v in re.findall(NUM, t)}, reverse=True):
             if 0 < x < ttc and any(abs(x * (1 + r) - ttc) < 0.03 for r in (0.2, 0.1, 0.055, 0.021)): tva = round(ttc - x, 2); break
         if tva is None and re.search(r"autoliquidation|exon[ée]r|intracommunautaire|innergemeinschaftlich|MwSt 0", t, re.I): tva = 0.0
+    if ttc == 0: tva = 0.0
+    # avoir fournisseur (11/12/2026 : « avoir_A2612_05797.pdf », SFR, était compté à payer) : en notre faveur, montant négatif
+    typ = "avoir" if ttc is not None and (re.search(r"\bavoir", nom, re.I) or re.search(r"\bAVOIR\b", t[:1500])) else "facture"
+    if typ == "avoir": ttc, tva = -abs(ttc), (-abs(tva) if tva else tva)
     rf, dv = refs(t)
-    return {"v": V, "refs": rf, "devis_cites": dv, "sens": "sortie", "ref": num, "tiers": fournisseur, "tva": tva, "type": "avoir" if ttc is not None and re.search(r"\bAVOIR\b", t[:800]) else "facture", "date": dfac, "echeance": ech, "echeance_estimee": est,
+    return {"v": V, "refs": rf, "devis_cites": dv, "sens": "sortie", "ref": num, "tiers": fournisseur, "tva": tva, "type": typ, "date": dfac, "echeance": ech, "echeance_estimee": est,
             "ttc": ttc, "mode": mode_paiement(t), "ok": ttc is not None and ech is not None}
 
 
@@ -213,6 +225,14 @@ def tout(old=None):
         try: e = lire_vente(f["chemin"], n) if sens == "entree" else lire_achat(f["chemin"], n, four)
         except Exception as x: e = {"sens": sens, "ref": n, "tiers": four, "ok": False, "etat": "erreur " + type(x).__name__}
         out.append({**e, "doc": f["chemin"], "taille": taille(f)})
+    # même facture de vente enregistrée sous deux noms (11/12/2026 : « F261201176 - HEIB.pdf » contient la facture F261201175) :
+    # on garde celle dont le nom porte son n°, l'autre est marquée doublon (sortie de la prévision, signalée à Marine)
+    vus_ref = {}
+    for o in sorted(out, key=lambda o: str(o.get("ref") or "") not in o["doc"].split("/")[-1]):
+        if o["sens"] != "entree" or not o.get("ref") or o.get("ttc") is None: continue
+        k = (o["ref"], o["ttc"])
+        if k in vus_ref: o["doublon"] = vus_ref[k]; o["statut"] = "annulee"
+        else: vus_ref[k] = o["doc"].split("/")[-1]
     # facture déposée à la racine : fournisseur retrouvé par le début du nom de fichier (2207448901 -> TECHNAL)
     conn = {}
     for o in out:
@@ -243,7 +263,7 @@ def ecrire(L):
         o = old.get(id_) or {}
         d = {**e, "source": "facture", "lu_le": le}
         for k in GARDE:
-            if k in o: d[k] = o[k]
+            if k in o and not (k == "statut" and e.get("doublon") and o.get(k) != "payee"): d[k] = o[k]
         if o.get("manuel"):                      # corrigée à la main : on garde ses valeurs
             for k in ("echeance", "ttc", "reste", "tiers", "mode"):
                 if k in o: d[k] = o[k]

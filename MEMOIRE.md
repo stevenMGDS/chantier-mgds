@@ -116,6 +116,12 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 11/12 (Trésorerie) : consigne CLAUDEDIRECTION collée sur l'iMac, passage lancé par Steven : 114 factures recopiées
+  (compta/CLAUDEDIRECTION/), 116 échéances (23 nouvelles), aucune comptée deux fois. tresorerie.py (V = 5) : même facture de
+  vente sous deux noms -> la 2e marquée « doublon », sortie de la prévision, alerte à Marine (F261201176 - HEIB.pdf contient
+  F261201175) ; facture à 0,00 € acceptée ; avoir fournisseur (nom du fichier ou « AVOIR ») en négatif ; date de facture
+  jamais une échéance ni une date future (Foussier : ligne « Du 30/11/2026 »). L'alerte des doublons est dans tresorerie.js :
+  à publier (v111).
 - 10/12 (Trésorerie, retours de Marine) : **v110 publiée** (bundle en 2 morceaux, le stockage refuse plus de 1 Mo par fichier :
   outil/depot/chantier-mgds-v110-2026-12-10.bundle.part0 et .part1 ; recoller : `cat …part0 …part1 > chantier-mgds-v110.bundle`).
   Factures lues dans CLAUDEDIRECTION (ventes : case « Réglée » ; fournisseurs : « Payée le » + mode, chantier reconnu dans les
