@@ -206,29 +206,42 @@ def tout(old=None):
     Une facture présente à deux endroits (même sens, même nom, même taille) n'est gardée qu'une fois : celle déjà rangée
     (pour garder ce que Marine a noté), sinon celle de CLAUDEDIRECTION."""
     old = old or {}
-    deja = {d.get("doc"): d for d in old.values() if d.get("doc")}
     taille = lambda f: (f.get("metadata") or {}).get("size")
+    # Steven, 11/12/2026 : Marine met toute la partie financière dans CLAUDEDIRECTION -> on ne lit que là (les anciens
+    # dossiers « 2026 - Factures de vente prodevis »… ne sont lus que si CLAUDEDIRECTION n'existe pas). Une facture déjà
+    # rangée depuis un ancien dossier garde son identifiant (pointages bancaires, payée, chantier) : retrouvée par sens + nom + taille
+    parcle, parnom = {}, {}
+    for i, d in old.items():
+        if d.get("doc") and d.get("source") == "facture":
+            parcle.setdefault((d.get("sens"), d["doc"].split("/")[-1].lower(), d.get("taille")), (i, d))
+            parnom.setdefault((d.get("sens"), d["doc"].split("/")[-1].lower()), []).append((i, d))   # ré-exportée (BLAISE F261201178)
+    deja = {}
     cands = {}
     for sens, motif in (("entree", VENTES_RE), ("sortie", ACHATS_RE)):
-        for base in dossiers(motif):
+        bases = dossiers(motif)
+        bases = [b for b in bases if b.upper().startswith("CLAUDEDIRECTION/")] or bases
+        for base in bases:
             for f in liste(base):
                 n = f["name"]
                 if not n.lower().endswith(".pdf"): continue
                 rel = f["chemin"][len(base):]
                 four = rel.split("/")[0] if (sens == "sortie" and "/" in rel) else None
                 cle = (sens, n.lower(), taille(f))
-                rang = (f["chemin"] in deja, bool(four), "CLAUDEDIRECTION" in f["chemin"].upper())
+                rang = (bool(four), "CLAUDEDIRECTION" in f["chemin"].upper())
                 if cle not in cands or rang > cands[cle][0]: cands[cle] = (rang, f, four)
     out = []
     for (sens, _, _), (_, f, four) in cands.items():
-        n, o = f["name"], deja.get(f["chemin"])
+        n = f["name"]
+        oid, o = parcle.get((sens, n.split("/")[-1].lower(), taille(f))) or (None, None)
+        if not oid and len(parnom.get((sens, n.split("/")[-1].lower()), [])) == 1:
+            oid, o = parnom[(sens, n.split("/")[-1].lower())][0]
         if o and o.get("taille") == taille(f) and o.get("ok") and o.get("v") == V:
             e = {k: v for k, v in o.items() if k not in ("source", "lu_le")}
             if sens == "sortie" and not four and not o.get("manuel"): e.pop("tiers", None); e.pop("tiers_devine", None)   # recalculé plus bas
-            out.append(e); continue
+            out.append({**e, "doc": f["chemin"], "_id": oid}); continue
         try: e = lire_vente(f["chemin"], n) if sens == "entree" else lire_achat(f["chemin"], n, four)
         except Exception as x: e = {"sens": sens, "ref": n, "tiers": four, "ok": False, "etat": "erreur " + type(x).__name__}
-        out.append({**e, "doc": f["chemin"], "taille": taille(f)})
+        out.append({**e, "doc": f["chemin"], "taille": taille(f), "_id": oid})
     # même facture de vente enregistrée sous deux noms (11/12/2026 : « F261201176 - HEIB.pdf » contient la facture F261201175) :
     # on garde celle dont le nom porte son n°, l'autre est marquée doublon (sortie de la prévision, signalée à Marine)
     vus_ref = {}
@@ -324,8 +337,10 @@ def ecrire(L):
     """range l'échéancier sans effacer ce que Marine a noté (payée, échéance ou montant corrigés à la main)"""
     le = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
     old = existantes(); rows = []
+    pris = set()
     for e in L:
-        id_ = "f_" + hashlib.sha1(e["doc"].encode()).hexdigest()[:16]
+        e = dict(e); id_ = e.pop("_id", None) or "f_" + hashlib.sha1(e["doc"].encode()).hexdigest()[:16]
+        pris.add(id_)
         o = old.get(id_) or {}
         d = {**e, "source": "facture", "lu_le": le}
         for k in GARDE:
@@ -334,6 +349,11 @@ def ecrire(L):
             for k in ("echeance", "ttc", "reste", "tiers", "mode"):
                 if k in o: d[k] = o[k]
         rows.append({"id": id_, "data": d})
+    # facture d'un ancien dossier absente de CLAUDEDIRECTION (« F261201176 - HEIB.pdf », copie mal nommée) : sortie de la
+    # prévision sans alerte ; rien n'est effacé
+    for i_, o in old.items():
+        if o.get("source") == "facture" and i_ not in pris and o.get("statut") != "payee" and not o.get("hors_direction"):
+            rows.append({"id": i_, "data": {**{k: v for k, v in o.items() if k != "doublon"}, "statut": "annulee", "hors_direction": True, "lu_le": le}})
     for i in range(0, len(rows), 200):
         req("POST", "/rest/v1/treso_echeances?on_conflict=id", rows[i:i + 200], {"Prefer": "resolution=merge-duplicates"})
     print(len(rows), "échéances rangées")

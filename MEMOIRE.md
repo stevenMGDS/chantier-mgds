@@ -116,6 +116,13 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 11/12 (Trésorerie, Steven) : Marine met toute la partie financière dans CLAUDEDIRECTION -> tresorerie.py ne lit plus
+  que compta/CLAUDEDIRECTION/ (ventes et achats ; anciens dossiers seulement si CLAUDEDIRECTION absent). Rien ne manquait.
+  Facture déjà rangée depuis un ancien dossier : même identifiant gardé (pointages bancaires, payée, chantier), retrouvée
+  par sens + nom + taille, sinon par nom seul s'il est unique. Facture d'un ancien dossier absente de CLAUDEDIRECTION et non
+  payée : statut annulee + hors_direction (sans alerte, rien d'effacé). Alerte doublon HEIB levée : « F261201176 - HEIB.pdf »
+  était une vieille copie mal nommée de F261201175 (la 176 est SIGURET, 3 300 €). À voir avec Marine : BLAISE F261201178
+  existe en deux versions (19 700,81 € marquée réglée le 10/12 ; 17 952,44 € dans CLAUDEDIRECTION, prix baissés, en attente).
 - 11/12 (v111 publiée, Trésorerie) : alerte « facture en doublon » en ligne. Fournisseur des factures posées à la racine
   de « Factures fournisseurs » (sans dossier fournisseur) : on ne devine plus avec les 5 premières lettres du nom du fichier
   (Marine : facture SETIN 1 164 € passée au nom de DELIXIR, idem FAAC et Prestige IT). Ordre : nom de dossier fournisseur
