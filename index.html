@@ -716,7 +716,11 @@ let jobs=new Map(),openId=null,filter="encours",who="Tous",q="",pendingSheet=fal
 // tri de la liste (Steven, 08/11/2026) : pose la plus proche par défaut, ou retards et alertes, ou alphabétique (demande de Marine) ; retenu sur chaque appareil
 let tri=(()=>{try{return localStorage.getItem("chantiers-tri")||"pose"}catch(e){return"pose"}})();
 
-const sd=(j,k)=>{const v=(j.steps||{})[k];return v&&v.d?v.d:""};
+const sd=(j,k)=>{const v=(j.steps||{})[k];if(v&&v.d)return v.d;
+  // Steven, 11/12/2026 (NICOLLIN) : réceptionné sans réserve -> « Réserves levées » est réputée faite, à la date de la réception
+  if(k==="levees"){const S=j.steps||{};if(S.recep&&S.recep.d&&!(S.reserves&&S.reserves.d))return S.recep.d}
+  return""};
+const sansReserve=j=>{const S=j.steps||{};return!!(S.recep&&S.recep.d&&!(S.reserves&&S.reserves.d)&&!(S.levees&&S.levees.d))};
 function stepsOf(j){return STEPS.filter(s=>!s.only||(s.only==="reno"&&j.type!=="neuf"&&!j.sansMetre)||(s.only==="neuf"&&j.type==="neuf")||(s.only==="plans"&&j.plans)||(s.only==="acompte"&&!j.sansAcompte))}
 function nDone(j){return stepsOf(j).filter(s=>sd(j,s.k)).length}
 function curStep(j){const ss=stepsOf(j);for(let n=0;n<ss.length;n++){const s=ss[n];if(s.opt)continue;if(s.k==="levees"&&!sd(j,"reserves"))continue;if(s.k==="facac"&&sd(j,"acompte"))continue;if((s.man||s.k==="prepa")&&ss.slice(n+1).some(x=>sd(j,x.k)))continue;if(!sd(j,s.k))return s.k}return null}
@@ -780,8 +784,8 @@ function partStep(j,k){const fs=facsOf(j);
   if(k==="paye")return hasFacs(j)&&!sd(j,"paye")&&fs.some(f=>f.paye&&f.paye.d);
   return false}
 function anyPart(j){return["pose","facture","paye"].some(k=>partStep(j,k))}
-function stateOf(j,k){if(sd(j,k))return"done";if(j.bloque&&k===curStep(j))return"blk";if(k===lateIdx(j))return"late";if(partStep(j,k))return"part";return""}
-function moments(j){const ks=stepsOf(j).map(s=>s.k);return MOMENTS.filter(m=>ks.includes(m[0]))}
+function stateOf(j,k){if(sd(j,k)||(k==="reserves"&&sansReserve(j)))return"done";if(j.bloque&&k===curStep(j))return"blk";if(k===lateIdx(j))return"late";if(partStep(j,k))return"part";return""}
+function moments(j){const ks=stepsOf(j).map(s=>s.k);return MOMENTS.filter(m=>ks.includes(m[0])&&!(m[0]==="levees"&&sansReserve(j)))}   // pas de mail « réserves levées » s'il n'y en avait pas
 function mailsDue(j){return moments(j).filter(m=>sd(j,m[0])&&!(j.mails||{})[m[0]]).length}
 function newDocs(j){return (j.docs||[]).filter(d=>!d.traite).length}
 function done(j){return curStep(j)===null}
@@ -1025,6 +1029,7 @@ async function renderSheet0(){
     const m=MOMENTS.find(x=>x[0]===i)?`<em>email client</em>`:"";
     const autoP=(hasPhases(j)&&i==="pose")||(hasFacs(j)&&(i==="facture"||i==="paye"));
     if(autoP)return `<li><button class="box" role="checkbox" aria-checked="${!!(v&&v.d)}" aria-label="${lab(j,s)}" disabled>${v&&v.d?tick:""}</button><span class="lab">${lab(j,s)}<em>${i==="pose"?nPosed(j)+"/"+phasesOf(j).length+" poses faites · se coche avec les poses":i==="facture"?"se coche avec la facture de solde":facsOf(j).filter(f=>f.paye&&f.paye.d).length+"/"+facsOf(j).length+" payées · se coche avec les factures"}</em>${tag(i)}</span><span class="date">${fr(v&&v.d)}</span></li>`;
+    if(i==="levees"&&sansReserve(j))return `<li><button class="box" role="checkbox" aria-checked="true" aria-label="${lab(j,s)}" disabled>${tick}</button><span class="lab">${lab(j,s)}<em>aucune réserve à la réception · se décoche si on coche « Avec réserves »</em>${tag(i)}</span><span class="date">${fr(sd(j,i))}</span></li>`;
     const auto=hasArcs(j)&&ARC_STEPS.includes(i);
     if(auto)return `<li><button class="box" role="checkbox" aria-checked="${!!(v&&v.d)}" aria-label="${lab(j,s)}" disabled>${v&&v.d?tick:""}</button><span class="lab">${lab(j,s)}<em>${i==="arc"?arcCount(j,a=>(a.ok&&a.ok.d)||(a.sansArc&&a.sansArc.d))+" ARC validés ou sans ARC":i==="livprev"?arcCount(j,a=>a.prev)+" semaines notées":arcCount(j,a=>a.livre&&a.livre.d)+" livraisons reçues"} · se coche avec les ARC</em>${tag(i)}</span><span class="date">${i==="livprev"?sem(v&&v.d):fr(v&&v.d)}</span></li>`;
     const fl=FORM_STEPS[i]&&!(v&&v.d)&&!formDone(j,i);

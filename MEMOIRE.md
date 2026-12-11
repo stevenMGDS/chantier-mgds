@@ -116,7 +116,10 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
-- 11/12 (Trésorerie, pas encore publié) : graphique 13 semaines refait (Steven : « peu lisible ») : dessiné à la taille réelle
+- 11/12 (v112 publiée) : réceptionné sans réserve -> « Réserves levées » réputée faite à la date de réception (sd()
+  dans index.html ; case cochée grisée, case « Avec réserves » verte dans la barre ; pas de mail « réserves levées » ;
+  se décoche si on coche « Avec réserves »). Demande de Steven sur NICOLLIN.
+- 11/12 (Trésorerie, publié en v112) : graphique 13 semaines refait (Steven : « peu lisible ») : dessiné à la taille réelle
   de l'écran (redessiné si la fenêtre change), axe des montants en k€, ligne du zéro, date sous chaque barre (une sur deux sur
   téléphone), montant sur chaque barre quand il y a la place, légende au-dessus, toucher une semaine -> détail (début,
   entrées, sorties, solde, disponible, 8 plus gros mouvements). tresorerie.js barres(), TR.sem, data-trsem ; CSS .trgr .trleg .trdet.
