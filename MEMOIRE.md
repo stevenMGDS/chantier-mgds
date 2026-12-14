@@ -116,6 +116,8 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 14/12 (BLAISE F261201178) : l'ancienne version erronée (19 700,81, marquée réglée le 10/12) est passée en annulee +
+  hors_direction ; la bonne (17 952,44) reste en attente. Steven : pas réglée a priori, le suivi du paiement est à Marine.
 - 14/12 (consigne iMac collée par Steven, vérifiée ; copies de devis retirées) : 160 copies de OFFRE MGDS retirées de
   documents/serveur (317 Mo ; les devis arrivent déjà dans documents/app ; rien touché sur le serveur). GARDÉES : les copies
   des 8 chantiers dont le devis signé est scanné et dont la vente est lue dans OFFRE MGDS (offre_lisible de rentabilite.py) :
