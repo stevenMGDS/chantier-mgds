@@ -8,6 +8,7 @@
   python3 -I outil/releve_conso.py questions              questions répondues à traiter (et nombre de questions encore ouvertes)
   python3 -I outil/releve_conso.py applique <n°> ['<json>']  fait les mouvements du choix retenu (ou du JSON donné), puis clôt
   python3 -I outil/releve_conso.py classe <n°> '<texte>'  clôt une question sans mouvement de stock (ex. réponse « Non »)
+  python3 -I outil/releve_conso.py purge [essai]         supprime les photos d'inventaire déjà lues et validées (voir purge())
 
 Le relevé est un JSON : {"articles":[{"a":"Silicone","fiche":"Silicone","c":"blanc","q":4,"u":"cartouche"}],"txt":"remarque"}
 - a : article (nom courant) ; fiche : intitulé exact de la ligne dans la fiche de préparation, si on le connaît ;
@@ -181,6 +182,8 @@ def questions():
                           "le": q["repondu_le"]}, ensure_ascii=False))
     ouv = req("GET", "/rest/v1/questions_claude?select=id&statut=eq.ouverte")
     print(f"{len(R)} réponse(s) à traiter, {len(ouv)} question(s) sans réponse")
+    try: purge()          # 14/12/2026 : à chaque passage, les photos d'inventaire lues et validées sont retirées du stockage
+    except Exception as e: print("purge des photos : échec", type(e).__name__, e)
 
 
 def _clos(qid, suite):
@@ -219,6 +222,42 @@ def classe(qid, suite):
     print(f"question {qid} close sans mouvement")
 
 
+CATS = ("conso_sortie", "conso_retour", "conso_entree", "commande", "atl_entree", "atl_sortie")
+
+
+def purge(essai=False):
+    """Steven, 14/12/2026 : les photos d'entrées / sorties d'inventaire ne servent qu'à être lues ; une fois lues et validées,
+    on les supprime du stockage (le relevé, lui, reste dans l'appli, avec « photo_supprimee »). Une photo est gardée tant que :
+    - elle n'est pas relue (traite = false) ou date de moins de 3 jours (le bureau a le temps de vérifier le relevé) ;
+    - une question à son sujet est ouverte ou répondue mais pas encore appliquée ;
+    - c'est une sortie de chantier (conso_sortie) sans retour relu après elle pour le même chantier (le vrac se compare
+      entre la photo de sortie et celle du retour), sauf au-delà de 60 jours."""
+    import datetime
+    now = datetime.datetime.now(datetime.timezone.utc)
+    age = lambda p: (now - datetime.datetime.fromisoformat(str(p["pris_le"]).replace("Z", "+00:00"))).days if p.get("pris_le") else 999
+    P = req("GET", "/rest/v1/photos?select=id,chantier,categorie,chemin,pris_le,traite,releve&categorie=in.(" + ",".join(CATS) + ")&order=pris_le")
+    Q = {q["photo"] for q in req("GET", "/rest/v1/questions_claude?select=photo&statut=in.(ouverte,repondue)") if q.get("photo")}
+    retours = [p for p in P if p["categorie"] == "conso_retour" and p["traite"]]
+    out = []
+    for p in P:
+        try: r = json.loads(p.get("releve") or "{}") if isinstance(p.get("releve"), str) else (p.get("releve") or {})
+        except Exception: r = {"txt": p.get("releve")}
+        if not p["traite"] or r.get("photo_supprimee") or p["id"] in Q or age(p) < 3 or not p.get("chemin"): continue
+        if p["categorie"] == "conso_sortie" and age(p) < 60 and not any(x["chantier"] == p["chantier"] and str(x["pris_le"]) > str(p["pris_le"]) for x in retours):
+            continue
+        out.append((p, r))
+    print(len(out), "photo(s) lue(s) et validée(s) à supprimer" + (" (essai : rien n'est supprimé)" if essai else ""))
+    if essai or not out: return
+    le = now.date().isoformat()
+    for i in range(0, len(out), 100):
+        lot = out[i:i + 100]
+        req("DELETE", "/storage/v1/object/photos", {"prefixes": [p["chemin"] for p, _ in lot]})
+        for p, r in lot:
+            req("PATCH", f"/rest/v1/photos?id=eq.{int(p['id'])}", {"releve": json.dumps({**r, "photo_supprimee": le}, ensure_ascii=False)},
+                {"Prefer": "return=minimal"})
+    print(len(out), "photo(s) supprimée(s) du stockage ; les relevés restent dans l'appli")
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["liste"]:
@@ -233,6 +272,8 @@ if __name__ == "__main__":
         questions()
     elif a[:1] == ["applique"] and len(a) in (2, 3):
         applique(a[1], a[2] if len(a) == 3 else None)
+    elif a[:1] == ["purge"]:
+        purge(a[1:2] == ["essai"])
     elif a[:1] == ["classe"] and len(a) == 3:
         classe(a[1], a[2])
     else:

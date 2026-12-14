@@ -116,6 +116,14 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 14/12 (v113 publiée, économie Supabase, suite) : fiches_pose.py ne retélécharge plus chaque fiche remplie pour la
+  comparer (taille gardée dans son état ; 9 Mo par passage avant). releve_conso.py purge : photos d'inventaire
+  (conso_*, commande, atl_*) supprimées du stockage une fois relues, sans question en cours, après 3 jours (sortie de
+  chantier : gardée jusqu'au retour relu, 60 j au plus) ; le relevé reste (releve.photo_supprimee) ; lancé à chaque passage
+  par la commande « questions » ; 40 photos retirées. Appli : photos de fiche et captures du chiffrage réduites à 2400 px,
+  img sans photo masquée. Nouvelle consigne iMac (outil/consigne-synchro-imac.txt) à coller par Steven : registre local
+  recopies.tsv (jamais de renvoi), plus de COMPTABILITE, OFFRE MGDS seulement pour les devis signés scannés, veille atelier
+  lancée seulement si atelier.json a changé. Stockage : 1,03 Go mesuré. Règle d'économie ajoutée à CLAUDE.md.
 - 14/12 (Supabase au-delà de la partie gratuite : Egress 5,72 Go / 5, stockage 1,005 Go / 1) : cause principale =
   rentabilite.py (Direction, 12 h 27 et 18 h 27) retéléchargeait TOUS les devis et ARC de tous les chantiers à chaque passage
   (238 Mo, ≈ 10 Go/mois). Corrigé : mémoire des lectures outil/cache/rentabilite.json (résultat gardé tant que la taille du
