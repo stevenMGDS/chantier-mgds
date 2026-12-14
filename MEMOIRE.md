@@ -116,6 +116,13 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 14/12 (consigne iMac collée par Steven, vérifiée ; copies de devis retirées) : 160 copies de OFFRE MGDS retirées de
+  documents/serveur (317 Mo ; les devis arrivent déjà dans documents/app ; rien touché sur le serveur). GARDÉES : les copies
+  des 8 chantiers dont le devis signé est scanné et dont la vente est lue dans OFFRE MGDS (offre_lisible de rentabilite.py) :
+  D261102022, D240701057, D260801906, D260901915, D260901934, D261001964, D261102006, D261102007 (19 fichiers, 51 Mo).
+  Attention : reglages devis_illisibles ne liste que les devis scannés SANS copie lisible ; un nouveau devis scanné y entre,
+  l'iMac recopie son OFFRE MGDS, puis il en sort. Ne jamais effacer les OFFRE MGDS d'un chantier dont vente_<id> cite
+  « lu à la place du devis signé scanné ». Stockage : ≈ 716 Mo / 1 Go (documents 600, compta 69, photos 42).
 - 14/12 (v113 publiée, économie Supabase, suite) : fiches_pose.py ne retélécharge plus chaque fiche remplie pour la
   comparer (taille gardée dans son état ; 9 Mo par passage avant). releve_conso.py purge : photos d'inventaire
   (conso_*, commande, atl_*) supprimées du stockage une fois relues, sans question en cours, après 3 jours (sortie de
