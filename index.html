@@ -1338,9 +1338,10 @@ function guessType(n){n=n.toLowerCase();
 function ctype(f){if(f.type&&!/;/.test(f.type)&&f.type!=="application/vnd.ms-excel")return f.type;const e=f.name.split(".").pop().toLowerCase();return{pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",csv:"text/csv",txt:"text/plain"}[e]||f.type}
 async function upload(files){
   if(!(canWrite||canFill)||!assets||!openId)return;const id=openId;
-  for(const f of files){
+  for(let f of files){
     toast("Envoi de « "+f.name+" »…");
     try{
+      f=await photoLegere(f);
       const r=await assets.upload(f,{type:ctype(f)});
       const j=jobs.get(id)||{};
       const docs=[...(j.docs||[]),{id:r.id,name:f.name,type:guessType(f.name),size:r.sizeBytes,at:today(),by:me||"",traite:false}];
@@ -3246,6 +3247,10 @@ async function saveFill(opts={}){
 // ---------- photos du métré et annexe de la fiche de préparation ----------
 // photo réduite pour ne pas remplir le stockage : 1800 px pour les photos du métré (elles vont dans le PDF) ;
 // 3000 px et meilleure qualité pour les photos de stock et d'inventaire, que Claude doit lire (Steven, 18/11/2026)
+// Steven, 14/12/2026 (Supabase au-delà de la partie gratuite) : une photo déposée dans une fiche ou une capture du chiffrage
+// est réduite avant l'envoi (2400 px, JPEG) : 5 à 6 Mo -> 400 à 800 Ko, toujours lisible ; un PDF n'est pas touché
+async function photoLegere(f,max=2400,q=.85){if(!f||!/^image\/(jpe?g|png|webp|heic|heif)$/i.test(f.type||"")||f.size<700e3)return f;
+  const b=await shrink(f,max,q);return b&&b!==f&&b.size<f.size?new File([b],f.name.replace(/\.\w+$/,"")+".jpg",{type:"image/jpeg"}):f}
 async function shrink(f,max=1800,q=.82){
   try{const url=URL.createObjectURL(f),im=new Image();im.src=url;await im.decode();
     const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
@@ -5786,6 +5791,7 @@ document.addEventListener("drop",e=>{const r=e.target.closest&&e.target.closest(
   const g=k=>(r.querySelector(`[data-k="${k}"]`)||{}).value||"",id="DV"+Date.now().toString(36),num=k=>g(k)===""?"":Math.max(0,+g(k).replace(",",".")||0);
   dvSave(id,{client:g("client").trim()||"Devis à lire (capture)",montant:num("montant"),chance:g("chance")||"moyenne",jp:num("jp"),ha:num("ha"),periode:g("periode"),etat:"attente",cree:today(),par:me||""}).then(ok=>{if(ok)dvChifUp(id,f)})});
 async function dvChifUp(id,f){
+  f=await photoLegere(f,2400,.85);
   if(f.size>15e6){toast("Fichier trop lourd (15 Mo au plus).");return}
   const ext=(f.name.match(/\.([a-z0-9]{2,4})$/i)||[,f.type==="application/pdf"?"pdf":"jpg"])[1].toLowerCase(),path=`chiffrage/${id}/${Date.now().toString(36)}.${ext}`;
   toast("Envoi de la capture…");const{error}=await window.sbClient.storage.from("documents").upload(path,f,{contentType:f.type||"application/octet-stream",upsert:false});

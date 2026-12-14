@@ -116,6 +116,15 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 14/12 (Supabase au-delà de la partie gratuite : Egress 5,72 Go / 5, stockage 1,005 Go / 1) : cause principale =
+  rentabilite.py (Direction, 12 h 27 et 18 h 27) retéléchargeait TOUS les devis et ARC de tous les chantiers à chaque passage
+  (238 Mo, ≈ 10 Go/mois). Corrigé : mémoire des lectures outil/cache/rentabilite.json (résultat gardé tant que la taille du
+  PDF ne change pas) -> 0 Mo au passage suivant ; script envoyé dans outil/. Stockage : retirés de Supabase (rien sur le serveur)
+  les 4 anciens dossiers de factures de « compta » (244 fichiers, 88 Mo ; tout est dans CLAUDEDIRECTION) et 20 anciennes
+  sauvegardes de outil/depot (gardée : v112). À faire par Steven : retirer de la consigne iMac la recopie COMPTABILITE du
+  25/11 (sinon ces dossiers reviennent) — l'appli ne peut pas changer la consigne sans son accord sur l'iMac. Appli (pas
+  encore publié) : photoLegere() réduit à 2400 px les photos déposées dans une fiche et les captures du chiffrage.
+  Règle : tout outil planifié qui lit des PDF doit garder une mémoire de ce qu'il a déjà lu (jamais tout relire).
 - 11/12 (v112 publiée) : réceptionné sans réserve -> « Réserves levées » réputée faite à la date de réception (sd()
   dans index.html ; case cochée grisée, case « Avec réserves » verte dans la barre ; pas de mail « réserves levées » ;
   se décoche si on coche « Avec réserves »). Demande de Steven sur NICOLLIN.

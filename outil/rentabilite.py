@@ -21,6 +21,54 @@ def req(method, path, body=None, extra=None, raw=False):
         return b if raw else (json.loads(b) if b else None)
 
 
+# Mémoire des lectures (Steven, 14/12/2026 : Supabase au-delà de la partie gratuite, 5,7 Go téléchargés pour 5) : chaque
+# passage retéléchargeait tous les devis et ARC de tous les chantiers (≈ 170 Mo, 2 fois par jour). Un PDF déjà lu dont la taille
+# n'a pas changé n'est plus téléchargé : son résultat est gardé dans outil/cache/rentabilite.json (quelques dizaines de Ko).
+CACHE, TAILLE, LISTES = {}, {}, set()
+CACHE_CHEMIN = "/storage/v1/object/outil/cache/rentabilite.json"
+
+
+def charge_cache():
+    global CACHE
+    try: CACHE = json.loads(req("GET", CACHE_CHEMIN, raw=True)) or {}
+    except Exception: CACHE = {}
+
+
+def garde_cache():
+    try: req("POST", CACHE_CHEMIN, CACHE, {"x-upsert": "true"})
+    except Exception as e: print("mémoire des lectures non enregistrée :", type(e).__name__, e)
+
+
+def taille(chemin):
+    """taille d'un fichier du stockage documents (liste son dossier une fois par passage)"""
+    if chemin not in TAILLE:
+        dos = chemin.rsplit("/", 1)[0] + "/" if "/" in chemin else ""
+        if dos not in LISTES:
+            LISTES.add(dos)
+            try:
+                for x in ls(dos):
+                    if x.get("id") is not None: TAILLE[x["chemin"]] = (x.get("metadata") or {}).get("size")
+            except Exception: pass
+    return TAILLE.get(chemin)
+
+
+def memo(genre, chemin, calcul):
+    """résultat gardé tant que le fichier garde la même taille ; sinon on relit"""
+    s, k = taille(chemin), genre + "|" + chemin
+    o = CACHE.get(k)
+    if s is not None and o and o.get("s") == s: return o.get("r")
+    r = calcul()
+    if s is not None: CACHE[k] = {"s": s, "r": r}
+    return r
+
+
+def devis_ht(chemin):
+    def calc():
+        try: return total_devis(texte(chemin))
+        except Exception: return None
+    return memo("devis", chemin, calc)
+
+
 def texte(doc_id):
     b = req("GET", "/storage/v1/object/documents/" + urllib.parse.quote(doc_id), raw=True)
     d = pymupdf.open(stream=b, filetype="pdf")
@@ -43,6 +91,10 @@ def total_devis(t):
 
 
 def lire_arc(chemin):
+    return memo("arc", chemin, lambda: lire_arc0(chemin))
+
+
+def lire_arc0(chemin):
     """montant HT d'un ARC ; « etat » : scan (image sans texte), sansprix (plan, récapitulatif technique), illisible"""
     try: t = texte(chemin)
     except Exception: return {"ht": None, "etat": "illisible"}
@@ -150,7 +202,7 @@ def ls_tout(prefix, prof=3):
     out = []
     for x in ls(prefix):
         if x.get("id") is None and prof > 0: out += ls_tout(x["chemin"] + "/", prof - 1)
-        elif x.get("id") is not None: out.append(x)
+        elif x.get("id") is not None: out.append(x); TAILLE[x["chemin"]] = (x.get("metadata") or {}).get("size")
     return out
 
 
@@ -185,14 +237,18 @@ def atelier(direction, essai, le):
             s = dv[-1] if dv else None
         v = None
         if s:
-            try:
-                t = texte(s[1]); m = re.findall(r"Total HT\s*:?\s*\n?\s*([\d\s.,]+)\s*€", t); v = nombre(m[-1].strip()) if m else None
-            except Exception: v = None
+            def calc_atl(p=s[1]):
+                try:
+                    t = texte(p); m = re.findall(r"Total HT\s*:?\s*\n?\s*([\d\s.,]+)\s*€", t); return nombre(m[-1].strip()) if m else None
+                except Exception: return None
+            v = memo("atl_devis", s[1], calc_atl)
         mat, lus, illis = 0.0, [], []
         for x in valides:
             if not est_cout(x["chemin"]): continue
-            try: m = total_arc(texte(x["chemin"]))
-            except Exception: m = None
+            def calc_cout(p=x["chemin"]):
+                try: return total_arc(texte(p))
+                except Exception: return None
+            m = memo("atl_cout", x["chemin"], calc_cout)
             if m is None: illis.append(x["name"])
             else: mat += m; lus.append({"doc": x["name"], "ht": round(m, 2)})
         print(f"atelier {a['id']:<10} {d.get('chantier'):<14} vente {'–' if v is None else f'{v:,.2f}'} ({s[2] if s else 'pas de devis client'})"
@@ -222,8 +278,7 @@ def offre_lisible(dos, cid):
         m = re.search(cid + r"([a-z]?)", f["name"], re.I)
         return (1 if m else 0, (m.group(1) or "").lower() if m else "", f.get("updated_at") or "")
     for f in sorted(fichiers, key=cle, reverse=True):
-        try: v = total_devis(texte(f["chemin"]))
-        except Exception: v = None
+        v = devis_ht(f["chemin"])
         if v is not None: return v, f["name"]
     return None, None
 
@@ -243,8 +298,7 @@ def main(essai):
             if d.get("type") == "Devis": par_num[num_devis(d.get("name")) or d["id"]] = d
         vente, srcs, rates = 0.0, [], []
         for k, d in par_num.items():
-            try: v = total_devis(texte(d["id"]))
-            except Exception as e: v = None
+            v = devis_ht(d["id"])
             if v is None: rates.append(d.get("name") or k)
             else: vente += v; srcs.append({"doc": d.get("name") or k, "ht": round(v, 2)})
         c = LIENS.get(r["id"]) or {}; dos = c.get("chemin") or c.get("dossier") or ""
@@ -307,6 +361,8 @@ def outil(nom, essai):
 
 
 if __name__ == "__main__":
+    charge_cache()
     main(len(sys.argv) > 1 and sys.argv[1] == "essai")
+    garde_cache()
     arc_valides(len(sys.argv) > 1 and sys.argv[1] == "essai")
     outil("plans_exe.py", len(sys.argv) > 1 and sys.argv[1] == "essai")   # plans d'exé -> conditionnement (25/11/2026)
