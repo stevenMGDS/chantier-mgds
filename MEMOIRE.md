@@ -116,16 +116,12 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
-- 16/12 (métré tablette, demande de Yannick, choix de Steven « paysage, PDF annoté dans POSE, métré seulement ») :
-  bouton « 📄 Devis » dans la fiche Métré tablette (metre.js) = écran partagé, devis PDF à gauche (pdf.js), poignée
-  pour élargir (25-75 %), en portrait le devis passe en haut. Le devis suit le produit choisi (repère ou 3 premiers mots
-  surlignés en jaune). « ✏️ Annoter » : crayon rouge, bleu, surligneur, ↶ ; traits rangés dans mt.dva[id du devis][page]
-  (coordonnées 0..1). Le devis signé n'est jamais modifié ; il est téléchargé une fois puis gardé dans la tablette
-  (cache « mgds-devis », clé id + taille). Steven (16/12, 2e choix) : « modifie le devis, ne recrée pas un PDF
-  supplémentaire » : fiches_pose.py (bucket outil) écrit les NOUVEAUX traits avec pymupdf dans le devis de l'appli lui-même
-  (même fichier remplacé, taille mise à jour ; l'original OFFRE MGDS du serveur n'est pas touché) et note leurs clés (k)
-  dans le devis : docs[].dvaFait. La tablette ne redessine pas un trait de dvaFait si la copie chargée a la même taille ;
-  ↶ n'efface que les traits pas encore écrits. Aucun PDF dans POSE. À publier (v114).
+- 16/12 (métré tablette, demande de Yannick ; choix final de Steven : « oublie la modification du PDF, je veux simplement
+  qu'il soit visible ») : bouton « 📄 Devis » dans la fiche Métré tablette (metre.js) = écran partagé, devis PDF à gauche
+  (pdf.js, lecture seule, zoom − +, choix du devis s'il y en a plusieurs), poignée pour élargir (25-75 %) ; en portrait le
+  devis passe en haut. Le devis suit le produit choisi (repère ou 3 premiers mots surlignés en jaune). Aucune annotation,
+  aucun PDF créé ni modifié ; fiches_pose.py inchangé. Devis téléchargé une fois puis gardé dans la tablette (cache
+  « mgds-devis », clé id + taille). À publier (v114).
 - 16/12 (tâches automatiques regroupées, demande de Steven) : « Écriture dans l'appli » (planning du vendredi + import
   atelier) et la synchro iMac tournaient dans un environnement « Cowork » sans clé Supabase (401 depuis le 15/12 : atelier
   pas importé, ligne « synchro » plus écrite, devis illisibles pas lus). Une seule tâche cloud maintenant :

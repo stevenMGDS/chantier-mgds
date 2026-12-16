@@ -527,14 +527,10 @@ function majVisuels(){if(!S||!S.mt.prod[S.cur])return;const p=S.mt.prod[S.cur],f
   const[L,H]=dims(p);f.querySelectorAll(".hl .ml").forEach((m,k)=>{const h=p.hab[k];if(h)m.textContent=L&&H&&HAB_POS[h.pos]?mlf(HAB_POS[h.pos](L,H)):"–"})}
 // ---------- devis à côté de la fiche (Yannick par Steven, 16/12/2026) ----------
 // Bouton « Devis » : l'écran se coupe en deux (paysage : devis à gauche, fiche à droite ; portrait : devis en haut).
-// Le devis défile seul ; il suit le produit choisi dans la liste (ligne surlignée) ; il s'annote au doigt ou au stylet.
-// Le PDF signé n'est jamais modifié : les traits sont gardés dans le métré (mt.dva[<id du devis>][<page>]) en coordonnées
-// relatives (0 à 1) ; l'outil fiches_pose.py en fait « Devis annote - … .pdf » dans POSE quand ils changent.
+// Le devis défile seul ; il suit le produit choisi dans la liste (ligne surlignée). Lecture seule : Steven (16/12/2026)
+// « oublie la modification du PDF, je veux simplement qu'il soit visible » (pas d'annotation).
 // Économie (Steven, 14/12/2026) : le devis est téléchargé une fois puis gardé dans la tablette (cache « mgds-devis »).
-// Steven 16/12/2026 : les traits sont ensuite écrits pour de bon dans le devis de l'appli par la tâche automatique
-// (fiches_pose.py, pas de PDF en plus) ; les traits déjà écrits sont notés dans le devis (dvaFait) et ne sont plus redessinés ici.
-const DVC={r:["#c0392b",2.5,1],b:["#1f5fbf",2.5,1],j:["#ffd400",16,.4]};
-const DV={on:false,doc:null,pdf:null,pages:[],z:1,ann:false,c:"r",tok:0};
+const DV={on:false,doc:null,pdf:null,pages:[],z:1,tok:0};
 try{DV.on=localStorage.getItem("mgds-dvon")==="1"}catch(_){}
 const devisDocs=()=>{const j=S&&jobs.get(S.jid);return((j&&j.docs)||[]).filter(d=>d.type==="Devis"&&/\.pdf$/i.test(d.name||d.id||""))};
 async function dvBlob(d){const k="https://cache.mgds/devis/"+encodeURIComponent(d.id)+"/"+(d.size||d.at||"");let c=null;
@@ -542,14 +538,6 @@ async function dvBlob(d){const k="https://cache.mgds/devis/"+encodeURIComponent(
   const r=await fetch("/_blob/"+d.id);if(!r.ok)throw new Error("devis introuvable");const b=await r.arrayBuffer();
   try{if(c){for(const o of await c.keys())if(o.url.startsWith(k.slice(0,k.lastIndexOf("/")+1))&&o.url!==k)await c.delete(o);await c.put(k,new Response(b.slice(0)))}}catch(_){}
   return b}
-const dvCle=s=>s.k||s.p;
-// traits déjà dans le PDF affiché : seulement si la copie chargée est bien celle où ils ont été écrits (même taille)
-const dvFait=()=>{const j=S&&jobs.get(S.jid),d=DV.doc&&((j&&j.docs)||[]).find(x=>x.id===DV.doc.id);return new Set(d&&DV.sz!=null&&d.size===DV.sz?d.dvaFait||[]:[])};
-const dvAnn=()=>{if(!S||!DV.doc)return{};S.mt.dva=S.mt.dva||{};return S.mt.dva[DV.doc.id]=S.mt.dva[DV.doc.id]||{}};
-function dvPaint(P){const r=P.w.getBoundingClientRect();if(!r.width)return;const dp=window.devicePixelRatio||1,cv=P.a;cv.width=r.width*dp;cv.height=r.height*dp;
-  const x=cv.getContext("2d");x.scale(dp,dp);x.lineCap="round";x.lineJoin="round";
-  const F=dvFait();(dvAnn()[P.i]||[]).filter(s=>!F.has(dvCle(s))).forEach(s=>{const[col,w,al]=DVC[s.c]||DVC.r;x.globalAlpha=al;x.strokeStyle=col;x.lineWidth=w*(r.width/700);x.beginPath();
-    s.p.split(" ").forEach((xy,k)=>{const[a,b]=xy.split(",").map(Number);k?x.lineTo(a*r.width,b*r.height):x.moveTo(a*r.width,b*r.height)});x.stroke()});x.globalAlpha=1}
 function dvLayout(){const c=$m("mtov").querySelector(".corps");c.classList.toggle("split",DV.on);$m("mtdvb").setAttribute("aria-pressed",DV.on);
   let w=46;try{w=+localStorage.getItem("mgds-dvw")||46}catch(_){}c.style.setProperty("--dvw",w+"%")}
 async function dvRender(){const tok=++DV.tok,box=$m("mtdvp");if(!DV.on||!S)return;const L=devisDocs(),sel=$m("mtdvsel");
@@ -558,19 +546,16 @@ async function dvRender(){const tok=++DV.tok,box=$m("mtdvp");if(!DV.on||!S)retur
   sel.hidden=L.length<2;sel.innerHTML=L.map(d=>`<option value="${esc2(d.id)}" ${d.id===DV.doc.id?"selected":""}>${esc2(d.name||"Devis")}</option>`).join("");
   if(!DV.pdf||DV.pdf.id!==DV.doc.id){box.innerHTML=`<p class="dvvide">Ouverture du devis…</p>`;
     try{if(!window.pdfjsLib)throw new Error("lecteur PDF absent");pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-      const dc=devisDocs().find(x=>x.id===DV.doc.id)||DV.doc,doc=await pdfjsLib.getDocument({data:await dvBlob(dc)}).promise;if(tok!==DV.tok)return;DV.pdf={id:DV.doc.id,doc,txt:[]};DV.sz=dc.size}
+      const dc=devisDocs().find(x=>x.id===DV.doc.id)||DV.doc,doc=await pdfjsLib.getDocument({data:await dvBlob(dc)}).promise;if(tok!==DV.tok)return;DV.pdf={id:DV.doc.id,doc,txt:[]}}
     catch(e){if(tok===DV.tok)box.innerHTML=`<p class="dvvide">Le devis n'a pas pu s'ouvrir (${esc2(e.message||"réseau ?")}).</p>`;return}}
   const W=Math.max(200,box.clientWidth-16)*DV.z,dp=window.devicePixelRatio||1,top=box.scrollTop/Math.max(1,box.scrollHeight);box.innerHTML="";DV.pages=[];
   for(let i=1;i<=DV.pdf.doc.numPages;i++){const page=await DV.pdf.doc.getPage(i);if(tok!==DV.tok)return;const v1=page.getViewport({scale:1}),sc=W/v1.width,vp=page.getViewport({scale:sc*dp});
     const w=document.createElement("div");w.className="dvpg";w.style.width=W+"px";w.style.height=v1.height*sc+"px";const c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;
-    const a=document.createElement("canvas");a.className="dvann";const h=document.createElement("div");h.className="dvhl";w.append(c,h,a);box.appendChild(w);
-    const P={i:i-1,w,a,h,page,v1,sc};DV.pages.push(P);dvLier(P);
-    await page.render({canvasContext:c.getContext("2d"),viewport:vp,annotationMode:pdfjsLib.AnnotationMode.ENABLE}).promise;if(tok!==DV.tok)return;dvPaint(P);
+    const h=document.createElement("div");h.className="dvhl";w.append(c,h);box.appendChild(w);
+    const P={i:i-1,w,h,page,v1,sc};DV.pages.push(P);
+    await page.render({canvasContext:c.getContext("2d"),viewport:vp,annotationMode:pdfjsLib.AnnotationMode.ENABLE}).promise;if(tok!==DV.tok)return;
     if(i===1)box.scrollTop=top*box.scrollHeight}
-  box.classList.toggle("on",DV.ann);dvSuivre()}
-function dvLier(P){let st=null;const pos=e=>{const r=P.w.getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)).toFixed(4)+","+Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)).toFixed(4)};
-  P.a.onpointerdown=e=>{if(!DV.ann||ro())return;e.preventDefault();P.a.setPointerCapture(e.pointerId);const A=dvAnn();st={c:DV.c,k:Date.now().toString(36)+Math.random().toString(36).slice(2,6),p:pos(e)};(A[P.i]=A[P.i]||[]).push(st)};
-  P.a.onpointermove=e=>{if(st){st.p+=" "+pos(e);dvPaint(P)}};P.a.onpointerup=P.a.onpointercancel=()=>{if(st){st=null;DV.last=P.i;S.mt.dvaLe=new Date().toISOString();sched()}}}
+  dvSuivre()}
 // le devis suit le produit choisi : repère, sinon début de la désignation, cherché dans le texte des pages
 const sansAcc=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
 async function dvTexte(P){const t=DV.pdf.txt;if(!t[P.i]){const c=await P.page.getTextContent();t[P.i]=c.items.map(it=>({s:sansAcc(it.str),t:it.transform,w:it.width,h:it.height||Math.abs(it.transform[3])}))}return t[P.i]}
@@ -580,18 +565,11 @@ async function dvSuivre(){if(!DV.on||!S||!DV.pages.length)return;const p=S.mt.pr
     const[x0,y0,x1,y1]=P.v1.convertToViewportRectangle([it.t[4],it.t[5]-it.h*.25,it.t[4]+it.w,it.t[5]+it.h]),L=Math.min(x0,x1)*P.sc,Tp=Math.min(y0,y1)*P.sc;
     const m=document.createElement("i");m.style.cssText=`left:${L-4}px;top:${Tp-3}px;width:${Math.max(40,P.w.clientWidth-L-8)}px;height:${Math.abs(y1-y0)*P.sc+6}px`;P.h.appendChild(m);
     const box=$m("mtdvp");box.scrollTo({top:box.scrollTop+P.w.getBoundingClientRect().top-box.getBoundingClientRect().top+Tp-60,behavior:"smooth"});return}}
-function dvBar(){const b=$m("mtdvbar");b.innerHTML=`<select id="mtdvsel" aria-label="Devis affiché"></select>`+(ro()?"":`<button type="button" data-a="ann" aria-pressed="${DV.ann}">✏️ Annoter</button>`
-   +Object.entries({r:"Crayon rouge",b:"Crayon bleu",j:"Surligneur"}).map(([k,l])=>`<button type="button" class="pt ${k}" data-c="${k}" aria-label="${l}" aria-pressed="${DV.c===k}"></button>`).join("")+`<button type="button" data-a="undo" aria-label="Annuler le dernier trait">↶</button>`)
-   +`<span class="sp"></span><button type="button" data-a="zm" aria-label="Réduire">−</button><button type="button" data-a="zp" aria-label="Agrandir">+</button>`;
-  b.querySelectorAll("button").forEach(x=>x.onclick=()=>{const a=x.dataset.a;
-    if(a==="ann"){DV.ann=!DV.ann;x.setAttribute("aria-pressed",DV.ann);$m("mtdvp").classList.toggle("on",DV.ann)}
-    else if(a==="undo"){const A=dvAnn(),F=dvFait(),libre=n=>(A[n]||[]).some(s=>!F.has(dvCle(s))),k=DV.last!=null&&libre(DV.last)?DV.last:Object.keys(A).filter(libre).pop();if(k==null)return;
-      const L=A[k];for(let n=L.length-1;n>=0;n--)if(!F.has(dvCle(L[n]))){L.splice(n,1);break}const P=DV.pages[k];if(P)dvPaint(P);S.mt.dvaLe=new Date().toISOString();sched()}
-    else if(a==="zm"||a==="zp"){DV.z=Math.min(3,Math.max(1,DV.z+(a==="zp"?.25:-.25)));dvRender()}
-    else{DV.c=x.dataset.c;b.querySelectorAll(".pt").forEach(y=>y.setAttribute("aria-pressed",y===x));if(!DV.ann){DV.ann=true;b.querySelector('[data-a="ann"]').setAttribute("aria-pressed",true);$m("mtdvp").classList.add("on")}}});
+function dvBar(){const b=$m("mtdvbar");b.innerHTML=`<select id="mtdvsel" aria-label="Devis affiché"></select><span class="sp"></span><button type="button" data-a="zm" aria-label="Réduire">−</button><button type="button" data-a="zp" aria-label="Agrandir">+</button>`;
+  b.querySelectorAll("button").forEach(x=>x.onclick=()=>{DV.z=Math.min(3,Math.max(1,DV.z+(x.dataset.a==="zp"?.25:-.25)));dvRender()});
   $m("mtdvsel").onchange=e=>{DV.doc=devisDocs().find(d=>d.id===e.target.value)||null;DV.pdf=null;dvRender()}}
 function dvBascule(v){DV.on=v??!DV.on;try{localStorage.setItem("mgds-dvon",DV.on?"1":"0")}catch(_){}dvLayout();if(DV.on){dvBar();dvRender()}else{DV.tok++;$m("mtdvp").innerHTML=""}}
-window.mtDvOuvert=()=>{DV.pdf=null;DV.doc=null;DV.ann=false;DV.last=null;const n=devisDocs().length;$m("mtdvb").hidden=!n;$m("mtdvp").innerHTML="";
+window.mtDvOuvert=()=>{DV.pdf=null;DV.doc=null;const n=devisDocs().length;$m("mtdvb").hidden=!n;$m("mtdvp").innerHTML="";
   if(!n){$m("mtov").querySelector(".corps").classList.remove("split");return}dvLayout();if(DV.on){dvBar();dvRender()}};
 // poignée : élargir le devis ou la fiche (gardé dans la tablette)
 function dvPoignee(){const h=$m("mtdvh");let go=false;h.onpointerdown=e=>{go=true;h.setPointerCapture(e.pointerId);e.preventDefault()};
@@ -663,12 +641,8 @@ const css=`#mtov[hidden]{display:none!important}#mtov{position:fixed;inset:0;z-i
 #mtov .dvbar{display:flex;gap:6px;align-items:center;padding:6px 8px;background:#e8eff8;flex-wrap:wrap}#mtov .dvbar .sp{margin-left:auto}
 #mtov .dvbar select{font:600 14px inherit;max-width:230px;padding:7px;border-radius:8px;border:1px solid #c9d1dc}
 #mtov .dvbar button{font:600 15px inherit;min-width:42px;height:42px;padding:0 10px;border-radius:10px;border:1.5px solid #c9d1dc;background:#fff;color:#10407e;cursor:pointer}
-#mtov .dvbar button[aria-pressed="true"]{box-shadow:0 0 0 2px #10407e inset;border-color:#10407e}
-#mtov .dvbar .pt{width:36px;min-width:36px;height:36px;padding:0;border-radius:50%}#mtov .dvbar .pt.r{background:#c0392b}#mtov .dvbar .pt.b{background:#1f5fbf}#mtov .dvbar .pt.j{background:#ffd400}
 #mtov .dvpages{overflow:auto;-webkit-overflow-scrolling:touch;padding:8px;display:grid;gap:10px;justify-content:center;align-content:start;min-height:0}
-#mtov .dvpages.on{outline:3px dashed #c96a2c;outline-offset:-3px}
 #mtov .dvpg{position:relative;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}#mtov .dvpg canvas{display:block;width:100%;height:100%}
-#mtov .dvpg .dvann{position:absolute;inset:0;pointer-events:none}#mtov .dvpages.on .dvann{pointer-events:auto;touch-action:none}
 #mtov .dvhl{position:absolute;inset:0;pointer-events:none}#mtov .dvhl i{position:absolute;background:rgba(255,212,0,.33);border:2px solid #e0a800;border-radius:4px}
 #mtov .dvvide{color:#fff;padding:20px;text-align:center}#mtov .mbar #mtdvb[aria-pressed="true"]{background:#ffd400;color:#10407e}
 #mtov .corps.split .fiche{padding:10px 12px 40px}#mtov .corps.split .champs{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}#mtov .corps.split .liste .it{padding:8px 9px}
