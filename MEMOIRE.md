@@ -121,7 +121,7 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   (pdf.js, lecture seule, zoom − +, choix du devis s'il y en a plusieurs), poignée pour élargir (25-75 %) ; en portrait le
   devis passe en haut. Le devis suit le produit choisi (repère ou 3 premiers mots surlignés en jaune). Aucune annotation,
   aucun PDF créé ni modifié ; fiches_pose.py inchangé. Devis téléchargé une fois puis gardé dans la tablette (cache
-  « mgds-devis », clé id + taille). À publier (v114).
+  « mgds-devis », clé id + taille). Publié le 16/12 (v114, Netlify ready) ; bundle outil/depot/chantier-mgds-v114-2026-12-16.bundle.part0/.part1.
 - 16/12 (tâches automatiques regroupées, demande de Steven) : « Écriture dans l'appli » (planning du vendredi + import
   atelier) et la synchro iMac tournaient dans un environnement « Cowork » sans clé Supabase (401 depuis le 15/12 : atelier
   pas importé, ligne « synchro » plus écrite, devis illisibles pas lus). Une seule tâche cloud maintenant :
