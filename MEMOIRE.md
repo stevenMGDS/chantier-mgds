@@ -121,9 +121,11 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   pour élargir (25-75 %), en portrait le devis passe en haut. Le devis suit le produit choisi (repère ou 3 premiers mots
   surlignés en jaune). « ✏️ Annoter » : crayon rouge, bleu, surligneur, ↶ ; traits rangés dans mt.dva[id du devis][page]
   (coordonnées 0..1). Le devis signé n'est jamais modifié ; il est téléchargé une fois puis gardé dans la tablette
-  (cache « mgds-devis », clé id + taille). fiches_pose.py (bucket outil) reporte les traits avec pymupdf sur une copie
-  déposée dans POSE « Devis annote - <nom du devis>.pdf » (remplacée à chaque changement ; empreinte des traits dans
-  fiches-envoyees.json clé « dva:<métré>:<devis> », le devis n'est relu que si les traits ont changé). À publier (v114).
+  (cache « mgds-devis », clé id + taille). Steven (16/12, 2e choix) : « modifie le devis, ne recrée pas un PDF
+  supplémentaire » : fiches_pose.py (bucket outil) écrit les NOUVEAUX traits avec pymupdf dans le devis de l'appli lui-même
+  (même fichier remplacé, taille mise à jour ; l'original OFFRE MGDS du serveur n'est pas touché) et note leurs clés (k)
+  dans le devis : docs[].dvaFait. La tablette ne redessine pas un trait de dvaFait si la copie chargée a la même taille ;
+  ↶ n'efface que les traits pas encore écrits. Aucun PDF dans POSE. À publier (v114).
 - 16/12 (tâches automatiques regroupées, demande de Steven) : « Écriture dans l'appli » (planning du vendredi + import
   atelier) et la synchro iMac tournaient dans un environnement « Cowork » sans clé Supabase (401 depuis le 15/12 : atelier
   pas importé, ligne « synchro » plus écrite, devis illisibles pas lus). Une seule tâche cloud maintenant :

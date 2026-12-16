@@ -11,9 +11,10 @@ Règles :
   écraser), pour garder la trace des levées de réserves.
 Le dossier du chantier vient de serveur/_liens.json, déposé par l'iMac à chaque synchronisation.
 Ce qui a déjà été envoyé est noté dans documents/claude/fiches-envoyees.json (empreinte du PDF).
-Devis annoté (Steven, 16/12/2026) : les traits que Yannick dessine sur le devis depuis le métré tablette (mt.dva) sont
-reportés sur une copie du devis, déposée dans POSE sous « Devis annote - <nom du devis>.pdf ». Le devis signé n'est jamais
-modifié ; le devis n'est téléchargé que si les annotations ont changé depuis le dernier envoi.
+Devis annoté (Steven, 16/12/2026 : « modifie le devis, ne recrée pas un PDF supplémentaire ») : les traits que Yannick
+dessine sur le devis depuis le métré tablette (mt.dva) sont écrits pour de bon dans le devis de l'appli (même fichier,
+remplacé ; le devis d'origine dans OFFRE MGDS sur le serveur n'est pas touché). Les traits écrits sont notés dans le
+devis (dvaFait) : chacun n'est écrit qu'une fois, et le devis n'est téléchargé que s'il y a de nouveaux traits.
 """
 import datetime, hashlib, json, re, sys, unicodedata, urllib.parse, urllib.request
 
@@ -33,6 +34,15 @@ def req(method, path, body=None, extra=None, raw=False):
 
 
 def q(p): return urllib.parse.quote(p)
+
+
+def ecrit(cid, f):
+    """f(data) -> data modifiée ; réessaie si quelqu'un a écrit entre-temps (colonne version)."""
+    for _ in range(6):
+        r = req("GET", f"/rest/v1/chantiers?select=data,version&id=eq.{q(cid)}")[0]
+        u = req("PATCH", f"/rest/v1/chantiers?id=eq.{q(cid)}&version=eq.{r['version']}", {"data": f(r["data"])}, {"Prefer": "return=representation"})
+        if u: return
+    print(f"{cid} : devis annoté déposé mais pas noté dans le chantier (conflit d'écriture)")
 def sans_accents(s): return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
 
 
@@ -53,6 +63,9 @@ def nom_fiche(doc):
 
 # couleur, épaisseur (pour une page de 700 de large, comme à l'écran) et opacité : les mêmes que DVC dans metre.js
 STYLO = {"r": ((0.753, 0.224, 0.169), 2.5, 1), "b": ((0.122, 0.373, 0.749), 2.5, 1), "j": ((1, 0.831, 0), 16, 0.4)}
+
+
+def cle(t): return t.get("k") or t.get("p", "")
 
 
 def devis_annote(pdf, ann):
@@ -112,19 +125,23 @@ def main(essai):
         for doc in docs:
             dva = (doc.get("mt") or {}).get("dva") or {}
             for did, ann in dva.items():
-                if not any(ann.values()): continue
                 dv = next((d for d in docs if d.get("id") == did), None)
                 if not dv: continue
-                cle = "dva:" + doc["id"] + ":" + did
-                sha = hashlib.sha256(json.dumps(ann, sort_keys=True).encode()).hexdigest()
-                E = etat.get(cle) or {}
-                if E.get("sha") == sha and f"/{chemin}/POSE/" in E.get("cible", ""): continue
-                cible = f"vers-serveur-remplacer/{chemin}/POSE/Devis annote - {nom_fiche(dv)}.pdf"
-                print(("ESSAI " if essai else "") + f"{r['id']} : devis annoté -> {cible}")
+                fait = set(dv.get("dvaFait") or [])
+                neuf = {k: [t for t in (v or []) if cle(t) not in fait] for k, v in ann.items()}
+                neuf = {k: v for k, v in neuf.items() if v}
+                if not neuf: continue
+                nb = sum(len(v) for v in neuf.values())
+                print(("ESSAI " if essai else "") + f"{r['id']} : {nb} trait(s) écrit(s) dans le devis {dv.get('name')}")
                 if not essai:
-                    pdf = devis_annote(req("GET", "/storage/v1/object/documents/" + q(did), raw=True), ann)
-                    deposer(cible, pdf, "application/pdf", ecraser=True)
-                    etat[cle] = {"sha": sha, "cible": cible, "le": maintenant.isoformat(timespec="minutes"), "chantier": r["id"]}
+                    pdf = devis_annote(req("GET", "/storage/v1/object/documents/" + q(did), raw=True), neuf)
+                    deposer(did, pdf, "application/pdf", ecraser=True)
+                    cles = [cle(t) for v in neuf.values() for t in v]
+                    def maj(d, did=did, cles=cles, t=len(pdf)):
+                        for x in d.get("docs") or []:
+                            if x.get("id") == did: x["size"] = t; x["dvaFait"] = list(dict.fromkeys((x.get("dvaFait") or []) + cles))
+                        return d
+                    ecrit(r["id"], maj)
                 n += 1
         for doc in docs:
             if doc.get("type") not in FICHES or not doc.get("rempli") or not str(doc.get("id", "")).startswith("app/"): continue
