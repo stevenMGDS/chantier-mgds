@@ -116,6 +116,18 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- 16/12 (tâches automatiques regroupées, demande de Steven) : « Écriture dans l'appli » (planning du vendredi + import
+  atelier) et la synchro iMac tournaient dans un environnement « Cowork » sans clé Supabase (401 depuis le 15/12 : atelier
+  pas importé, ligne « synchro » plus écrite, devis illisibles pas lus). Une seule tâche cloud maintenant :
+  « Appli Chantiers MGDS – tâche automatique » trig_01G4HL7FzfB8ZwDYjnYPCVmc, environnement « MGDS Supabase »
+  (env_01X5rCBmMtmYY7CDi6ddXHtG), lun.–ven. 7 h 27 / 12 h 27 / 18 h 27 : 7 h 27 = contrôle des documents (+ planning le
+  vendredi) ; 12 h 27 et 18 h 27 = relevés photos, fiches atelier, ARC atelier, fiches de pose, chiffrage, Direction,
+  trésorerie, SAV + chantiers SANS FICHES ; lundi midi = sauvegarde ; reçoit aussi ---JSON--- (atelier) et ---SYNCHRO---
+  (bloquants OFFRE MGDS) envoyés par l'iMac. Supprimées : Relevé, Contrôle des documents, Écriture dans l'appli et 5
+  anciennes tâches désactivées. Gardées : synchro iMac (trig_011ou1xG8Em5wZyktagNWWNX), débrief audience, publications
+  réseaux, rappel sport. Nouvelle consigne iMac (outil/consigne-synchro-imac.txt, version 16/12) à coller par Steven : plus
+  aucun appel Supabase depuis la session de l'iMac, plus de recopie OFFRE MGDS, envoi à la nouvelle tâche seulement si
+  atelier.json ou les bloquants ont changé. Règle : toute tâche cloud se crée avec environment_id « MGDS Supabase ».
 - 14/12 (BLAISE F261201178) : l'ancienne version erronée (19 700,81, marquée réglée le 10/12) est passée en annulee +
   hors_direction ; la bonne (17 952,44) reste en attente. Steven : pas réglée a priori, le suivi du paiement est à Marine.
 - 14/12 (consigne iMac collée par Steven, vérifiée ; copies de devis retirées) : 160 copies de OFFRE MGDS retirées de
