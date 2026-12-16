@@ -199,14 +199,14 @@ window.mtOpen=(jid,did)=>{const j=jobs.get(jid),d=j&&(j.docs||[]).find(d=>d.id==
   S.mt.prod.forEach(p=>{if(p.f!=="porte")return;const o=p.v["Sens (vue int.)"];if(o&&!p.v["Sens d'ouverture (vue int.)"]){const n={TD:"Tirant droit",TG:"Tirant gauche"}[o]||o;p.v["Sens d'ouverture (vue int.)"]=n;if(p.src&&p.src["Sens (vue int.)"]){p.src["Sens d'ouverture (vue int.)"]=n}delete p.v["Sens (vue int.)"];S.conv=1}});if(S.conv&&!ro()){delete S.conv;setTimeout(sched,0)}
   if(!S.mt.prod.length)S.cur=-2;
   $m("mttitre").textContent="Métré · "+(j.client||"");$m("mtsous").textContent=[j.adresse,j.ville].filter(Boolean).join(", ");
-  $m("mtov").hidden=false;$m("mtov").classList.toggle("ro",ro());document.body.style.overflow="hidden";draw();if(rep){sched();toast(rep+" produit"+(rep>1?"s reclassés":" reclassé")+" d'après le devis (volets, stores…)")}completePdf()};
-window.mtClose=async()=>{if(!S)return;if(S.dirty||S.saving){for(let n=0;n<40&&S.saving;n++)await new Promise(r=>setTimeout(r,150));if(S.dirty)await save()}S=null;$m("mtov").hidden=true;document.body.style.overflow=""};
+  $m("mtov").hidden=false;$m("mtov").classList.toggle("ro",ro());document.body.style.overflow="hidden";draw();mtDvOuvert();if(rep){sched();toast(rep+" produit"+(rep>1?"s reclassés":" reclassé")+" d'après le devis (volets, stores…)")}completePdf()};
+window.mtClose=async()=>{if(!S)return;if(S.dirty||S.saving){for(let n=0;n<40&&S.saving;n++)await new Promise(r=>setTimeout(r,150));if(S.dirty)await save()}S=null;DV.tok++;DV.pages=[];DV.pdf=null;$m("mtdvp").innerHTML="";$m("mtov").hidden=true;document.body.style.overflow=""};
 
 // ---------- affichage ----------
 function liste(){const L=$m("mtliste");const P=S.mt.prod;
   L.innerHTML=(ro()?"":`<button type="button" class="ajout haut" data-k="-2">＋ Ajouter un élément oublié</button>`)+P.map((p,k)=>{const[a,b]=prog(p);return`<button type="button" class="it" data-k="${k}" aria-current="${k===S.cur}"><b>${esc2(p.r||"Repère à saisir")}</b><small>${esc2(FAM[p.f].n)}${p.ajout?" · ajouté":""}${(()=>{const e=ecarts({prod:[p]});return e.length&&!p.ajout?` · <b class="ecn">${e[0].items.length} écart${e[0].items.length>1?"s":""}</b>`:""})()}</small><small>${esc2(p.d)}</small><span class="jauge"><i style="width:${Math.round(100*a/Math.max(1,b))}%"></i></span><small>${a}/${b} points</small></button>`}).join("")
    +(()=>{const n=nEcarts(S.mt);return`<button type="button" class="it recap ${n?"ecart":""}" data-k="-3" aria-current="${S.cur===-3}"><b>${n?"⚠ ":""}Écarts avec le devis${n?" ("+n+")":""}</b><small>${n?"à reporter sur la commande":"aucun pour l'instant"}</small></button>`})()+`<button type="button" class="it recap" data-k="-1" aria-current="${S.cur===-1}"><b>Consommables du chantier</b><small>Totaux calculés</small></button>`+(ro()?"":`<button type="button" class="ajout" data-k="-2">+ Ajouter un produit</button>`);
-  L.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{S.cur=+b.dataset.k;draw();$m("mtfiche").scrollTop=0});
+  L.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{S.cur=+b.dataset.k;draw();dvSuivre();$m("mtfiche").scrollTop=0});
   const t=P.reduce((s,p)=>{const[a,b]=prog(p);return[s[0]+a,s[1]+b]},[0,0]);$m("mtglob").textContent=`${t[0]}/${t[1]} points relevés`}
 function draw(){liste();const f=$m("mtfiche");f.innerHTML="";$m("mtjc").value=S.mt.jeu.c;$m("mtjt").value=S.mt.jeu.t;
   if(S.cur===-3){const E=ecarts(S.mt);f.innerHTML=`<div class="ftete"><h2>Écarts avec le devis</h2></div><p class="sub">Tout ce que le métré change par rapport au devis : à reporter sur la commande avant de valider l'ARC. Toute différence de dimension entre la cote du devis et la cote de commande est signalée, même d'un millimètre.</p>${E.length?`<div class="mtlire">${ecartsHtml(E,"")}</div>`:`<p class="sub">Aucun écart pour l'instant.</p>`}`;return}
@@ -525,6 +525,74 @@ function majVisuels(){if(!S||!S.mt.prod[S.cur])return;const p=S.mt.prod[S.cur],f
   f.querySelectorAll("[data-cmdh]").forEach(h=>{const L=+p.v["Tableau L"],H=+p.v["Tableau H"],J=S.mt.jeu,prop=L&&H?`${L-2*J.c} × ${H-J.t}`:"";h.innerHTML=prop?`Calcul : tableau − ${J.c} mm par côté, − ${J.t} mm en tête = <b>${prop}</b> `:"Saisissez le tableau pour avoir le calcul";
     if(prop&&!ro()&&p.v["Cote de commande"]!==prop){const b=document.createElement("button");b.type="button";b.className="b2 mini";b.textContent="Reprendre";b.onclick=()=>{p.v["Cote de commande"]=prop;sched();draw()};h.appendChild(b)}});
   const[L,H]=dims(p);f.querySelectorAll(".hl .ml").forEach((m,k)=>{const h=p.hab[k];if(h)m.textContent=L&&H&&HAB_POS[h.pos]?mlf(HAB_POS[h.pos](L,H)):"–"})}
+// ---------- devis à côté de la fiche (Yannick par Steven, 16/12/2026) ----------
+// Bouton « Devis » : l'écran se coupe en deux (paysage : devis à gauche, fiche à droite ; portrait : devis en haut).
+// Le devis défile seul ; il suit le produit choisi dans la liste (ligne surlignée) ; il s'annote au doigt ou au stylet.
+// Le PDF signé n'est jamais modifié : les traits sont gardés dans le métré (mt.dva[<id du devis>][<page>]) en coordonnées
+// relatives (0 à 1) ; l'outil fiches_pose.py en fait « Devis annote - … .pdf » dans POSE quand ils changent.
+// Économie (Steven, 14/12/2026) : le devis est téléchargé une fois puis gardé dans la tablette (cache « mgds-devis »).
+const DVC={r:["#c0392b",2.5,1],b:["#1f5fbf",2.5,1],j:["#ffd400",16,.4]};
+const DV={on:false,doc:null,pdf:null,pages:[],z:1,ann:false,c:"r",tok:0};
+try{DV.on=localStorage.getItem("mgds-dvon")==="1"}catch(_){}
+const devisDocs=()=>{const j=S&&jobs.get(S.jid);return((j&&j.docs)||[]).filter(d=>d.type==="Devis"&&/\.pdf$/i.test(d.name||d.id||""))};
+async function dvBlob(d){const k="https://cache.mgds/devis/"+encodeURIComponent(d.id)+"/"+(d.size||d.at||"");let c=null;
+  try{c=await caches.open("mgds-devis");const h=await c.match(k);if(h)return await h.arrayBuffer()}catch(_){c=null}
+  const r=await fetch("/_blob/"+d.id);if(!r.ok)throw new Error("devis introuvable");const b=await r.arrayBuffer();
+  try{if(c){for(const o of await c.keys())if(o.url.startsWith(k.slice(0,k.lastIndexOf("/")+1))&&o.url!==k)await c.delete(o);await c.put(k,new Response(b.slice(0)))}}catch(_){}
+  return b}
+const dvAnn=()=>{if(!S||!DV.doc)return{};S.mt.dva=S.mt.dva||{};return S.mt.dva[DV.doc.id]=S.mt.dva[DV.doc.id]||{}};
+function dvPaint(P){const r=P.w.getBoundingClientRect();if(!r.width)return;const dp=window.devicePixelRatio||1,cv=P.a;cv.width=r.width*dp;cv.height=r.height*dp;
+  const x=cv.getContext("2d");x.scale(dp,dp);x.lineCap="round";x.lineJoin="round";
+  (dvAnn()[P.i]||[]).forEach(s=>{const[col,w,al]=DVC[s.c]||DVC.r;x.globalAlpha=al;x.strokeStyle=col;x.lineWidth=w*(r.width/700);x.beginPath();
+    s.p.split(" ").forEach((xy,k)=>{const[a,b]=xy.split(",").map(Number);k?x.lineTo(a*r.width,b*r.height):x.moveTo(a*r.width,b*r.height)});x.stroke()});x.globalAlpha=1}
+function dvLayout(){const c=$m("mtov").querySelector(".corps");c.classList.toggle("split",DV.on);$m("mtdvb").setAttribute("aria-pressed",DV.on);
+  let w=46;try{w=+localStorage.getItem("mgds-dvw")||46}catch(_){}c.style.setProperty("--dvw",w+"%")}
+async function dvRender(){const tok=++DV.tok,box=$m("mtdvp");if(!DV.on||!S)return;const L=devisDocs(),sel=$m("mtdvsel");
+  if(!L.length){box.innerHTML=`<p class="dvvide">Aucun devis PDF dans ce chantier.</p>`;sel.hidden=true;return}
+  if(!DV.doc||!L.some(d=>d.id===DV.doc.id))DV.doc=L[L.length-1];
+  sel.hidden=L.length<2;sel.innerHTML=L.map(d=>`<option value="${esc2(d.id)}" ${d.id===DV.doc.id?"selected":""}>${esc2(d.name||"Devis")}</option>`).join("");
+  if(!DV.pdf||DV.pdf.id!==DV.doc.id){box.innerHTML=`<p class="dvvide">Ouverture du devis…</p>`;
+    try{if(!window.pdfjsLib)throw new Error("lecteur PDF absent");pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      const doc=await pdfjsLib.getDocument({data:await dvBlob(DV.doc)}).promise;if(tok!==DV.tok)return;DV.pdf={id:DV.doc.id,doc,txt:[]}}
+    catch(e){if(tok===DV.tok)box.innerHTML=`<p class="dvvide">Le devis n'a pas pu s'ouvrir (${esc2(e.message||"réseau ?")}).</p>`;return}}
+  const W=Math.max(200,box.clientWidth-16)*DV.z,dp=window.devicePixelRatio||1,top=box.scrollTop/Math.max(1,box.scrollHeight);box.innerHTML="";DV.pages=[];
+  for(let i=1;i<=DV.pdf.doc.numPages;i++){const page=await DV.pdf.doc.getPage(i);if(tok!==DV.tok)return;const v1=page.getViewport({scale:1}),sc=W/v1.width,vp=page.getViewport({scale:sc*dp});
+    const w=document.createElement("div");w.className="dvpg";w.style.width=W+"px";w.style.height=v1.height*sc+"px";const c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;
+    const a=document.createElement("canvas");a.className="dvann";const h=document.createElement("div");h.className="dvhl";w.append(c,h,a);box.appendChild(w);
+    const P={i:i-1,w,a,h,page,v1,sc};DV.pages.push(P);dvLier(P);
+    await page.render({canvasContext:c.getContext("2d"),viewport:vp,annotationMode:pdfjsLib.AnnotationMode.ENABLE}).promise;if(tok!==DV.tok)return;dvPaint(P);
+    if(i===1)box.scrollTop=top*box.scrollHeight}
+  box.classList.toggle("on",DV.ann);dvSuivre()}
+function dvLier(P){let st=null;const pos=e=>{const r=P.w.getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)).toFixed(4)+","+Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)).toFixed(4)};
+  P.a.onpointerdown=e=>{if(!DV.ann||ro())return;e.preventDefault();P.a.setPointerCapture(e.pointerId);const A=dvAnn();st={c:DV.c,p:pos(e)};(A[P.i]=A[P.i]||[]).push(st)};
+  P.a.onpointermove=e=>{if(st){st.p+=" "+pos(e);dvPaint(P)}};P.a.onpointerup=P.a.onpointercancel=()=>{if(st){st=null;DV.last=P.i;S.mt.dvaLe=new Date().toISOString();sched()}}}
+// le devis suit le produit choisi : repère, sinon début de la désignation, cherché dans le texte des pages
+const sansAcc=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+async function dvTexte(P){const t=DV.pdf.txt;if(!t[P.i]){const c=await P.page.getTextContent();t[P.i]=c.items.map(it=>({s:sansAcc(it.str),t:it.transform,w:it.width,h:it.height||Math.abs(it.transform[3])}))}return t[P.i]}
+async function dvSuivre(){if(!DV.on||!S||!DV.pages.length)return;const p=S.mt.prod[S.cur];DV.pages.forEach(P=>P.h.innerHTML="");if(!p)return;
+  const termes=[p.r,(p.d||"").split(/\s+/).slice(0,3).join(" ")].map(sansAcc).filter(x=>x&&x.length>=2&&!/^repere/.test(x));
+  for(const q of termes)for(const P of DV.pages){const T=await dvTexte(P),it=T.find(x=>x.s.includes(q));if(!it)continue;
+    const[x0,y0,x1,y1]=P.v1.convertToViewportRectangle([it.t[4],it.t[5]-it.h*.25,it.t[4]+it.w,it.t[5]+it.h]),L=Math.min(x0,x1)*P.sc,Tp=Math.min(y0,y1)*P.sc;
+    const m=document.createElement("i");m.style.cssText=`left:${L-4}px;top:${Tp-3}px;width:${Math.max(40,P.w.clientWidth-L-8)}px;height:${Math.abs(y1-y0)*P.sc+6}px`;P.h.appendChild(m);
+    const box=$m("mtdvp");box.scrollTo({top:box.scrollTop+P.w.getBoundingClientRect().top-box.getBoundingClientRect().top+Tp-60,behavior:"smooth"});return}}
+function dvBar(){const b=$m("mtdvbar");b.innerHTML=`<select id="mtdvsel" aria-label="Devis affiché"></select>`+(ro()?"":`<button type="button" data-a="ann" aria-pressed="${DV.ann}">✏️ Annoter</button>`
+   +Object.entries({r:"Crayon rouge",b:"Crayon bleu",j:"Surligneur"}).map(([k,l])=>`<button type="button" class="pt ${k}" data-c="${k}" aria-label="${l}" aria-pressed="${DV.c===k}"></button>`).join("")+`<button type="button" data-a="undo" aria-label="Annuler le dernier trait">↶</button>`)
+   +`<span class="sp"></span><button type="button" data-a="zm" aria-label="Réduire">−</button><button type="button" data-a="zp" aria-label="Agrandir">+</button>`;
+  b.querySelectorAll("button").forEach(x=>x.onclick=()=>{const a=x.dataset.a;
+    if(a==="ann"){DV.ann=!DV.ann;x.setAttribute("aria-pressed",DV.ann);$m("mtdvp").classList.toggle("on",DV.ann)}
+    else if(a==="undo"){const A=dvAnn(),k=DV.last!=null&&A[DV.last]&&A[DV.last].length?DV.last:Object.keys(A).filter(n=>A[n].length).pop();if(k==null)return;A[k].pop();const P=DV.pages[k];if(P)dvPaint(P);S.mt.dvaLe=new Date().toISOString();sched()}
+    else if(a==="zm"||a==="zp"){DV.z=Math.min(3,Math.max(1,DV.z+(a==="zp"?.25:-.25)));dvRender()}
+    else{DV.c=x.dataset.c;b.querySelectorAll(".pt").forEach(y=>y.setAttribute("aria-pressed",y===x));if(!DV.ann){DV.ann=true;b.querySelector('[data-a="ann"]').setAttribute("aria-pressed",true);$m("mtdvp").classList.add("on")}}});
+  $m("mtdvsel").onchange=e=>{DV.doc=devisDocs().find(d=>d.id===e.target.value)||null;DV.pdf=null;dvRender()}}
+function dvBascule(v){DV.on=v??!DV.on;try{localStorage.setItem("mgds-dvon",DV.on?"1":"0")}catch(_){}dvLayout();if(DV.on){dvBar();dvRender()}else{DV.tok++;$m("mtdvp").innerHTML=""}}
+window.mtDvOuvert=()=>{DV.pdf=null;DV.doc=null;DV.ann=false;DV.last=null;const n=devisDocs().length;$m("mtdvb").hidden=!n;$m("mtdvp").innerHTML="";
+  if(!n){$m("mtov").querySelector(".corps").classList.remove("split");return}dvLayout();if(DV.on){dvBar();dvRender()}};
+// poignée : élargir le devis ou la fiche (gardé dans la tablette)
+function dvPoignee(){const h=$m("mtdvh");let go=false;h.onpointerdown=e=>{go=true;h.setPointerCapture(e.pointerId);e.preventDefault()};
+  h.onpointermove=e=>{if(!go)return;const c=$m("mtov").querySelector(".corps").getBoundingClientRect(),port=matchMedia("(orientation:portrait)").matches,
+    w=Math.round(Math.min(75,Math.max(25,port?(e.clientY-c.top)/c.height*100:(e.clientX-c.left)/c.width*100)));c&&$m("mtov").querySelector(".corps").style.setProperty("--dvw",w+"%");try{localStorage.setItem("mgds-dvw",w)}catch(_){}};
+  h.onpointerup=h.onpointercancel=()=>{if(go){go=false;dvRender()}}}
+let dvRT=0;addEventListener("resize",()=>{if(!DV.on||!S)return;clearTimeout(dvRT);dvRT=setTimeout(dvRender,300)});
 // ---------- fenêtre ----------
 const css=`#mtov[hidden]{display:none!important}#mtov{position:fixed;inset:0;z-index:60;background:var(--bg,#f5f5f7);color:var(--ink,#1d1d1f);display:grid;grid-template-rows:auto 1fr;font-size:16px}
 #mtov .mbar{background:#10407e;color:#fff;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
@@ -581,6 +649,26 @@ const css=`#mtov[hidden]{display:none!important}#mtov{position:fixed;inset:0;z-i
 .ecarts table{border:2px solid #c96a2c}.ecarts th{color:#c96a2c}.ecarts tr.e-ajout td,.ecarts tr.e-retire td{background:#fbe3d3}#mtov .it.ecart{background:#fbe3d3!important;border-color:#c96a2c}#mtov .ecn{color:#c96a2c}
 .mtlire .prev{border-left:4px solid #c96a2c;background:#fbe3d3;padding:6px 10px;border-radius:0 8px 8px 0;margin:4px 0;font-weight:600}
 .mtlire .habt{border:2px solid #1f5fbf;border-radius:8px}.mtlire .habt th:first-child{color:#1f5fbf}.mtlire .cw{margin-top:8px;overflow-x:auto}.mtlire .cw .coupes{min-width:640px}
+#mtov .corps .dv,#mtov .corps .dvpoig{display:none}
+#mtov .corps.split{grid-template-columns:var(--dvw,46%) 14px 180px minmax(0,1fr)}
+#mtov .corps.split .dv{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0;background:#525659}
+#mtov .corps.split .dvpoig{display:block;background:#10407e;cursor:col-resize;touch-action:none;position:relative}
+#mtov .dvpoig::after{content:"";position:absolute;left:4px;right:4px;top:50%;height:44px;margin-top:-22px;border-radius:3px;background:#fff;opacity:.75}
+#mtov .dvbar{display:flex;gap:6px;align-items:center;padding:6px 8px;background:#e8eff8;flex-wrap:wrap}#mtov .dvbar .sp{margin-left:auto}
+#mtov .dvbar select{font:600 14px inherit;max-width:230px;padding:7px;border-radius:8px;border:1px solid #c9d1dc}
+#mtov .dvbar button{font:600 15px inherit;min-width:42px;height:42px;padding:0 10px;border-radius:10px;border:1.5px solid #c9d1dc;background:#fff;color:#10407e;cursor:pointer}
+#mtov .dvbar button[aria-pressed="true"]{box-shadow:0 0 0 2px #10407e inset;border-color:#10407e}
+#mtov .dvbar .pt{width:36px;min-width:36px;height:36px;padding:0;border-radius:50%}#mtov .dvbar .pt.r{background:#c0392b}#mtov .dvbar .pt.b{background:#1f5fbf}#mtov .dvbar .pt.j{background:#ffd400}
+#mtov .dvpages{overflow:auto;-webkit-overflow-scrolling:touch;padding:8px;display:grid;gap:10px;justify-content:center;align-content:start;min-height:0}
+#mtov .dvpages.on{outline:3px dashed #c96a2c;outline-offset:-3px}
+#mtov .dvpg{position:relative;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}#mtov .dvpg canvas{display:block;width:100%;height:100%}
+#mtov .dvpg .dvann{position:absolute;inset:0;pointer-events:none}#mtov .dvpages.on .dvann{pointer-events:auto;touch-action:none}
+#mtov .dvhl{position:absolute;inset:0;pointer-events:none}#mtov .dvhl i{position:absolute;background:rgba(255,212,0,.33);border:2px solid #e0a800;border-radius:4px}
+#mtov .dvvide{color:#fff;padding:20px;text-align:center}#mtov .mbar #mtdvb[aria-pressed="true"]{background:#ffd400;color:#10407e}
+#mtov .corps.split .fiche{padding:10px 12px 40px}#mtov .corps.split .champs{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}#mtov .corps.split .liste .it{padding:8px 9px}
+@media (orientation:portrait){#mtov .corps.split{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--dvw,46%) 14px auto minmax(0,1fr)}#mtov .corps.split .dvpoig{cursor:row-resize}
+ #mtov .corps.split .dvpoig::after{left:50%;right:auto;width:44px;margin-left:-22px;top:4px;bottom:4px;height:auto;margin-top:0}
+ #mtov .corps.split .liste{grid-auto-flow:column;grid-auto-columns:190px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line,#e3e3e8)}}
 #mtprint{display:none}
 @media print{body.mtprinting>*:not(#mtprint){display:none!important}body.mtprinting #mtprint{display:block;color:#1d2633;font:11px/1.35 Helvetica,Arial,sans-serif}
  #mtprint header{display:flex;justify-content:space-between;gap:10px;border-bottom:2px solid #10407e;padding-bottom:6px;margin-bottom:8px}#mtprint header b{font-size:18px;color:#10407e}
@@ -589,10 +677,10 @@ const css=`#mtov[hidden]{display:none!important}#mtov{position:fixed;inset:0;z-i
  #mtprint .cw{margin-top:6px;width:80%}#mtprint header b{white-space:nowrap}@page{size:A4;margin:12mm}}`;
 const st=document.createElement("style");st.textContent=css;document.head.appendChild(st);
 const ov=document.createElement("div");ov.id="mtov";ov.hidden=true;ov.setAttribute("role","dialog");ov.setAttribute("aria-label","Métré sur tablette");
-ov.innerHTML=`<div class="mbar"><b id="mttitre">Métré</b><span class="s" id="mtsous"></span><span class="s" id="mtglob"></span><span class="sp"></span><label>Jeu de pose<input id="mtjc" inputmode="numeric" aria-label="Jeu de pose par côté en mm"> mm / côté</label><label><input id="mtjt" inputmode="numeric" aria-label="Jeu de pose en tête en mm"> mm en tête</label><span id="mtetat"></span><button type="button" id="mtsv">💾 Enregistrer</button><button type="button" id="mtpr">🖨️ Imprimer / PDF</button><button type="button" id="mtx">Fermer</button></div>
- <div class="corps"><nav class="liste" id="mtliste" aria-label="Produits"></nav><div class="fiche" id="mtfiche"></div></div>`;
+ov.innerHTML=`<div class="mbar"><b id="mttitre">Métré</b><span class="s" id="mtsous"></span><span class="s" id="mtglob"></span><span class="sp"></span><label>Jeu de pose<input id="mtjc" inputmode="numeric" aria-label="Jeu de pose par côté en mm"> mm / côté</label><label><input id="mtjt" inputmode="numeric" aria-label="Jeu de pose en tête en mm"> mm en tête</label><span id="mtetat"></span><button type="button" id="mtdvb" aria-pressed="false" hidden>📄 Devis</button><button type="button" id="mtsv">💾 Enregistrer</button><button type="button" id="mtpr">🖨️ Imprimer / PDF</button><button type="button" id="mtx">Fermer</button></div>
+ <div class="corps"><div class="dv" id="mtdv"><div class="dvbar" id="mtdvbar"></div><div class="dvpages" id="mtdvp"></div></div><div class="dvpoig" id="mtdvh" role="separator" aria-label="Largeur du devis"></div><nav class="liste" id="mtliste" aria-label="Produits"></nav><div class="fiche" id="mtfiche"></div></div>`;
 document.body.appendChild(ov);const pr=document.createElement("div");pr.id="mtprint";document.body.appendChild(pr);
-$m("mtx").onclick=()=>mtClose();$m("mtsv").onclick=()=>mtSaveNow();$m("mtpr").onclick=()=>{save();imprimer()};
+$m("mtx").onclick=()=>mtClose();$m("mtdvb").onclick=()=>dvBascule();dvPoignee();$m("mtsv").onclick=()=>mtSaveNow();$m("mtpr").onclick=()=>{save();imprimer()};
 [["mtjc","c"],["mtjt","t"]].forEach(([id,k])=>{$m(id).oninput=e=>{if(ro())return;S.mt.jeu[k]=+e.target.value.replace(/\D/g,"")||0;sched()};$m(id).onchange=()=>redraw()});
 addEventListener("beforeunload",e=>{if(S&&S.dirty){save();e.preventDefault();e.returnValue=""}});
 })();

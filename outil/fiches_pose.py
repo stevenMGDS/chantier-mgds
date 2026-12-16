@@ -11,6 +11,9 @@ Règles :
   écraser), pour garder la trace des levées de réserves.
 Le dossier du chantier vient de serveur/_liens.json, déposé par l'iMac à chaque synchronisation.
 Ce qui a déjà été envoyé est noté dans documents/claude/fiches-envoyees.json (empreinte du PDF).
+Devis annoté (Steven, 16/12/2026) : les traits que Yannick dessine sur le devis depuis le métré tablette (mt.dva) sont
+reportés sur une copie du devis, déposée dans POSE sous « Devis annote - <nom du devis>.pdf ». Le devis signé n'est jamais
+modifié ; le devis n'est téléchargé que si les annotations ont changé depuis le dernier envoi.
 """
 import datetime, hashlib, json, re, sys, unicodedata, urllib.parse, urllib.request
 
@@ -48,6 +51,33 @@ def nom_fiche(doc):
     return re.sub(r"\s+", " ", sans_accents(n)).strip()
 
 
+# couleur, épaisseur (pour une page de 700 de large, comme à l'écran) et opacité : les mêmes que DVC dans metre.js
+STYLO = {"r": ((0.753, 0.224, 0.169), 2.5, 1), "b": ((0.122, 0.373, 0.749), 2.5, 1), "j": ((1, 0.831, 0), 16, 0.4)}
+
+
+def devis_annote(pdf, ann):
+    """copie du devis avec les traits du métré tablette ; ann = {index de page: [{c, p: "x,y x,y ..."}]} en 0..1"""
+    import pymupdf
+    D = pymupdf.open(stream=pdf, filetype="pdf")
+    for k, traits in ann.items():
+        if not str(k).isdigit() or int(k) >= len(D): continue
+        P = D[int(k)]
+        R, M = P.rect, P.derotation_matrix
+        for t in traits or []:
+            pts = []
+            for xy in str(t.get("p", "")).split():
+                try: x, y = (float(v) for v in xy.split(","))
+                except ValueError: continue
+                pts.append(pymupdf.Point(x * R.width, y * R.height) * M)
+            if len(pts) < 2: continue
+            col, w, op = STYLO.get(t.get("c"), STYLO["r"])
+            sh = P.new_shape()
+            sh.draw_polyline(pts)
+            sh.finish(color=col, width=w * R.width / 700, closePath=False, lineCap=1, lineJoin=1, stroke_opacity=op)
+            sh.commit()
+    return D.tobytes(garbage=3, deflate=True)
+
+
 TAILLES = {}
 
 
@@ -78,7 +108,25 @@ def main(essai):
         if not L or L.get("termine"): continue
         chemin = sans_accents(L.get("chemin") or L.get("dossier") or "")
         if not chemin: continue
-        for doc in r["data"].get("docs") or []:
+        docs = r["data"].get("docs") or []
+        for doc in docs:
+            dva = (doc.get("mt") or {}).get("dva") or {}
+            for did, ann in dva.items():
+                if not any(ann.values()): continue
+                dv = next((d for d in docs if d.get("id") == did), None)
+                if not dv: continue
+                cle = "dva:" + doc["id"] + ":" + did
+                sha = hashlib.sha256(json.dumps(ann, sort_keys=True).encode()).hexdigest()
+                E = etat.get(cle) or {}
+                if E.get("sha") == sha and f"/{chemin}/POSE/" in E.get("cible", ""): continue
+                cible = f"vers-serveur-remplacer/{chemin}/POSE/Devis annote - {nom_fiche(dv)}.pdf"
+                print(("ESSAI " if essai else "") + f"{r['id']} : devis annoté -> {cible}")
+                if not essai:
+                    pdf = devis_annote(req("GET", "/storage/v1/object/documents/" + q(did), raw=True), ann)
+                    deposer(cible, pdf, "application/pdf", ecraser=True)
+                    etat[cle] = {"sha": sha, "cible": cible, "le": maintenant.isoformat(timespec="minutes"), "chantier": r["id"]}
+                n += 1
+        for doc in docs:
             if doc.get("type") not in FICHES or not doc.get("rempli") or not str(doc.get("id", "")).startswith("app/"): continue
             E = etat.get(doc["id"]) or {}
             # 14/12/2026 (Supabase au-delà de la partie gratuite) : on ne retélécharge plus chaque fiche à chaque passage pour
