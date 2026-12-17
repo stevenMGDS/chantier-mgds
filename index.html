@@ -869,7 +869,11 @@ function ayTaches(){const T=[],t=today();
         T.push({id,j,quoi:!cmd?"Commande à passer":"ARC à faire valider",urg:n!=null&&n<0?2:n!=null&&n<=2?1:0,
           detail:(m&&m.fait?"métré fait le "+fr(m.fait):j.plans?"plans validés le "+fr(pret):"acompte reçu le "+fr(R.dep))+(cmd?" · commande saisie le "+fr(cmd):""),
           lim:a.due?(n<0?`ARC validé attendu le ${fr(a.due)} : ${-n} j de retard`:n===0?"ARC validé attendu aujourd'hui":`ARC validé attendu avant le ${fr(a.due)} (dans ${n} j)`):"",
-          action:!cmd?"Passer la commande au fournisseur, puis cocher « Commande saisie ».":"Relancer le fournisseur pour l'ARC, le contrôler, le ranger dans ARC VALIDÉ et cocher « Validé » sur sa ligne (ou « Pas d'ARC » si le fournisseur n'en envoie pas, comme Keller)."})}}}
+          action:!cmd?"Passer la commande au fournisseur, puis cocher « Commande saisie ».":"Relancer le fournisseur pour l'ARC, le contrôler, le ranger dans ARC VALIDÉ et cocher « Validé » sur sa ligne (ou « Pas d'ARC » si le fournisseur n'en envoie pas, comme Keller)."})}}
+    // location / levage / transport : même alerte que chez Marine, pour qu'il n'y ait pas de loupé (Steven, 17/12/2026)
+    logiDue(j).forEach(x=>{const av=logiAvant(j,x),n=-days(av),L=LOGI[x.type]||[x.type,14];T.push({id,j,quoi:"À réserver : "+L[0],urg:n<0?2:n<=7?1:0,
+      detail:[x.t,"chantier le "+fr(logiPour(j,x))].filter(Boolean).join(" · "),lim:n<0?"limite dépassée de "+(-n)+" j":n===0?"à réserver aujourd'hui":"à réserver avant le "+fr(av)+" (dans "+n+" j)",
+      action:"Marine réserve ; vérifier avec elle si la ligne est toujours là. Elle disparaît quand « Commandé » est coché dans la fiche."})})}
   return T.sort((a,b)=>b.urg-a.urg||String(a.j.client).localeCompare(String(b.j.client)))}
 let ayOuvert=null;
 function ayRender(){const el=$("afaireY");if(!el)return;const P=window.mgdsProfil||{};if(!(P.role==="terrain"||(canWrite&&P.role==="editeur"))){el.innerHTML="";return}
