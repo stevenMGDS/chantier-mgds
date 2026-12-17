@@ -116,6 +116,8 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- **17/12/2026 (pas encore publié → v116)** — Photos du contrôle support de ROBLEDO (D260401766) impossibles à ouvrir : les photos sont bien au serveur ; l'appli gardait le lien signé (valable 1 h) sans limite, ouvrir la photo plus tard donnait l'erreur du serveur (lien expiré). rs.js et metre.js : `phLien` (lien gardé 50 min au plus, sinon redemandé) et `phOuvre` (fenêtre ouverte tout de suite, nouveau lien si besoin, message clair si la photo manque).
+
 - **17/12/2026 (pas encore publié → v116)** — Levage et transport : alerte pour Marine (Steven : « elle réserve ses outils au moins 2 semaines avant la date du chantier »).
   - Page Général (métré ou contrôle support) : Échafaudage, Nacelle, Monte-matériaux, et nouveau choix « Transport (camion grue, plateau) » → ligne ajoutée toute seule dans « Location / voirie / transport » de la fiche (`logiAuto`, champ `auto`), texte « Location à réserver » sur la ligne qu'il cite. Ventouses et escabeaux : pas d'alerte (matériel MGDS).
   - Délai 14 j pour échafaudage, nacelle, levage, transport (transport passé de 7 à 14 j) ; voirie 21 j. L'alerte apparaît 7 j avant la limite (`LOGI_AV`), dans « À faire – Marine » et aussi dans « À faire – Yannick » (Steven : « pour être sûr qu'il n'y ait pas de loupé ») : « À réserver : … · à réserver avant le … ». Sa case coche « Commandé » dans la fiche. Sans date de pose : pas d'alerte.

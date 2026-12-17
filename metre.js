@@ -117,6 +117,11 @@ const nEcarts=mt=>ecarts(mt).reduce((n,x)=>n+x.items.length,0);
 window.mtEcarts=mt=>mt?nEcarts(mt):0;
 const ecartsHtml=(E,titre)=>E.length?`<section class="pp ecarts"><h2>${titre}</h2><table><thead><tr><th>Produit</th><th>Ce qui change</th><th>Devis</th><th>Métré / commande</th></tr></thead><tbody>${E.map(x=>x.items.map((i,n)=>`<tr class="e-${i.k}"><td>${n?"":`<b>${esc2(x.r||"")}</b> ${esc2(x.d||"")}`}</td><td>${esc2(i.l)}</td><td>${esc2(i.av)}</td><td><b>${esc2(i.ap)}</b></td></tr>`).join("")).join("")}</tbody></table></section>`:"";
 let S=null,annot=false,crayon="Rouge";const urls=new Map();window.mtEtat=()=>S;
+// lien d'une photo : le lien signé vaut 1 h ; gardé 50 min au plus, sinon redemandé (Robledo, 17/12/2026 : photo du contrôle
+// support ouverte avec un lien expiré = message d'erreur du serveur au lieu de la photo)
+const phLien=async id=>{const c=urls.get(id);if(c&&Date.now()-c.t<50*60e3)return c.u;const{data}=await sbClient.storage.from("documents").createSignedUrl(id,3600);if(!data)throw 0;urls.set(id,{u:data.signedUrl,t:Date.now()});return data.signedUrl};
+const phOuvre=id=>{const c=urls.get(id);if(c&&Date.now()-c.t<50*60e3){window.open(c.u,"_blank");return}const w=window.open("","_blank");
+  phLien(id).then(u=>{if(w)w.location.href=u;else window.open(u,"_blank")}).catch(()=>{if(w)w.close();toast("Photo introuvable sur le serveur : réessayez, ou prévenez Steven.")})};
 const ro=()=>!(canWrite||canFill);
 const grps=p=>FAM[p.f].g.filter(g=>!g[2]||g[2](p.v)).map(g=>[g[0],g[1].filter(c=>!c.w||c.w(p.v))]);
 const fields=p=>grps(p).flatMap(g=>g[1]);
@@ -333,7 +338,7 @@ function photoBloc(p){const g=document.createElement("section");g.className="grp
     l.addEventListener("click",e=>{if(e.target===i||!window.appCam)return;e.preventDefault();appCam(envoi,{titre:"Photos · "+(p.r||p.d||"produit"),repli:()=>i.click()})});
     const g=document.createElement("label");g.className="sub";g.innerHTML="ou <u>choisir dans la galerie</u>";const gi=document.createElement("input");gi.type="file";gi.accept="image/*";gi.multiple=true;gi.hidden=true;gi.onchange=()=>{const fs=[...gi.files];gi.value="";envoi(fs)};g.appendChild(gi);ph.append(l,g)}
   p.ph.forEach(id=>{const a=document.createElement("a");a.href="#";a.className="th";const im=new Image();im.alt="Photo "+(p.r||"");a.appendChild(im);
-    const show=u=>{im.src=u;a.onclick=e=>{e.preventDefault();window.open(u,"_blank")}};if(urls.has(id))show(urls.get(id));else window.sbClient.storage.from("documents").createSignedUrl(id,3600).then(({data})=>{if(data){urls.set(id,data.signedUrl);show(data.signedUrl)}});ph.appendChild(a)});
+    a.onclick=e=>{e.preventDefault();phOuvre(id)};if(window.sbClient)phLien(id).then(u=>{im.src=u}).catch(()=>{im.alt="Photo introuvable"});ph.appendChild(a)});
   const rq=document.createElement("textarea");rq.placeholder="Remarque pour la commande ou pour les poseurs";rq.value=p.v.rem||"";rq.oninput=()=>{p.v.rem=rq.value;sched()};g.append(ph,rq);return g}
 
 // ---------- coupes de principe : les habillages se dessinent à leur place ----------

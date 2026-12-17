@@ -9,6 +9,11 @@ const $r=id=>document.getElementById(id);
 const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ro=()=>!(canWrite||canFill);
 let S=null;const urls=new Map();
+// lien d'une photo : le lien signé vaut 1 h ; gardé 50 min au plus, sinon redemandé (Robledo, 17/12/2026 : photo du contrôle
+// support ouverte avec un lien expiré = message d'erreur du serveur au lieu de la photo)
+const phLien=async id=>{const c=urls.get(id);if(c&&Date.now()-c.t<50*60e3)return c.u;const{data}=await sbClient.storage.from("documents").createSignedUrl(id,3600);if(!data)throw 0;urls.set(id,{u:data.signedUrl,t:Date.now()});return data.signedUrl};
+const phOuvre=id=>{const c=urls.get(id);if(c&&Date.now()-c.t<50*60e3){window.open(c.u,"_blank");return}const w=window.open("","_blank");
+  phLien(id).then(u=>{if(w)w.location.href=u;else window.open(u,"_blank")}).catch(()=>{if(w)w.close();toast("Photo introuvable sur le serveur : réessayez, ou prévenez Steven.")})};
 const FA={g:"Montant gauche",d:"Montant droit",h:"Traverse haute",b:"Appui / traverse basse"};
 const CODES={g:["A1","A2","A3","A4"],d:["A1","A2","A3","A4"],h:["N1","N2","N3","N4"],b:["N1","N2","N3","N4"]};
 const LEG={A0:"D'aplomb",A1:"Haut vers la baie",A2:"Haut vers le mur",A3:"Haut vers l'intérieur",A4:"Haut vers l'extérieur",
@@ -175,7 +180,7 @@ function photos(m){const w=document.createElement("div");w.className="photo";
     i.onchange=()=>{const fs=[...i.files];i.value="";envoi(fs)};l.appendChild(i);
     l.addEventListener("click",e=>{if(e.target===i||!window.appCam)return;e.preventDefault();appCam(envoi,{titre:"Photos · "+(m.r||"menuiserie"),repli:()=>i.click()})});w.appendChild(l)}
   m.ph.forEach(id=>{const a=document.createElement("a");a.href="#";a.className="th";const im=new Image();im.alt="Photo";a.appendChild(im);
-    const show=u=>{im.src=u;a.onclick=e=>{e.preventDefault();window.open(u,"_blank")}};if(urls.has(id))show(urls.get(id));else if(window.sbClient)sbClient.storage.from("documents").createSignedUrl(id,3600).then(({data})=>{if(data){urls.set(id,data.signedUrl);show(data.signedUrl)}});w.appendChild(a)});
+    a.onclick=e=>{e.preventDefault();phOuvre(id)};if(window.sbClient)phLien(id).then(u=>{im.src=u}).catch(()=>{im.alt="Photo introuvable"});w.appendChild(a)});
   return w}
 function sigBloc(k,lab){const s=S.rs.sig,w=document.createElement("div");w.className="sig";const v=s[k];
   w.innerHTML=`<span>${E(lab)}</span>${v&&v.img?`<img src="${v.img}" alt="Signature"><small>signé le ${E(fr(v.le))}</small>${ro()?"":`<button type="button" class="b2">Effacer</button>`}`:ro()?`<small>non signé</small>`:`<canvas width="520" height="170"></canvas><div class="acts"><button type="button" class="b2" data-ok>Valider la signature</button><button type="button" class="b2" data-raz>Recommencer</button></div>`}`;
