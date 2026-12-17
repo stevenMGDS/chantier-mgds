@@ -116,12 +116,13 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
-- **17/12/2026 (en cours, pas encore publié → v115)** — Métré, Contrôle support, Feuille de chargement (Steven : « la plus concise possible »).
+- **17/12/2026 (v115 publiée, Netlify ready ; bundle outil/depot/chantier-mgds-v115-2026-12-17.bundle.part0/.part1)** — Métré, Contrôle support, Feuille de chargement (Steven : « la plus concise possible »).
   - **Noms** : Métré / **Contrôle support** (ex-réception de support) / **Feuille de chargement** (ex-préparation de chantier) / **PV de réception** (ex-réception de chantier). Dans l'app et les nouvelles fiches ; le type interne reste `Support` / `Préparation` / `Réception` (TYPE_LAB dans index.html), les fichiers déjà au serveur gardent leur nom.
   - **Page « Général du chantier »** en tête du métré tablette (`mt.gen`) et du contrôle support (`rs.gen`) : accès et protections (contact, horaires, accès, logement, protections bâche / porte provisoire / panneaux…, matériel, location, accessoires), étanchéité, habillages, fixations. Chaque produit est « comme le général » (`etG/habG/fixG` ≠ false) ; seules les particularités se notent (« ⚠ particularité »). Ancien métré sans général : pré-rempli avec les valeurs les plus fréquentes (BERRANG : 3x7x15 / 5010, particularités N°19-20-21 et N°11).
   - **Contrôle support** : consommables par menuiserie (étanchéité particulière, fixation particulière) + fixations au général (type, longueur, espacement, vis par point).
   - **Feuille de chargement mise à jour toute seule** à chaque enregistrement (fermeture) du métré ou du contrôle support : `chargeMaj` (métré, hash `tabH`) / `supMaj` (neuf, hash `supH`) — refaite seulement si le contenu a changé. Remplit le PDF : accès (cases et textes, écrit sur la page si le modèle n'a pas de case), consommables avec quantités (silicone en cartouches, compribande en rouleaux, habillages par profil + coloris en ml, vis, bâche, cartons, porte provisoire, accessoires), « Ce qu'on pose » une ligne par produit avec une ligne « TOUT LE CHANTIER ». Titre redessiné « FEUILLE DE CHARGEMENT ». Besoins stock repris (`besoins`).
   - Longueurs : tableau, sinon hors tout, sinon cote de commande, sinon cote devis ; sinon « à compter ».
+  - Tâche automatique (trig_01G4HL7FzfB8ZwDYjnYPCVmc) : noms des nouvelles fiches « 01 - Feuille de chargement (remplissable).pdf », « Controle support <n°> <NOM>.pdf », « 03 - PV de reception (remplissable).pdf ».
 
 - 16/12 (métré tablette, demande de Yannick ; choix final de Steven : « oublie la modification du PDF, je veux simplement
   qu'il soit visible ») : bouton « 📄 Devis » dans la fiche Métré tablette (metre.js) = écran partagé, devis PDF à gauche
