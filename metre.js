@@ -2,7 +2,7 @@
 // Fiche « Métré » en HTML, pensée pour la tablette de Yannick : un produit par fiche, adaptée à sa famille
 // (fenêtres, porte d'entrée, porte de garage, occultation, portail, véranda), habillages en lignes (plats, cornières,
 // coloris), étanchéité et consommables repris du système existant, coupes de principe où les habillages se dessinent,
-// croquis quadrillé, le tout annotable au doigt ou au stylet. Le coulissant minimaliste garde la réception de support.
+// croquis quadrillé, le tout annotable au doigt ou au stylet. Le coulissant minimaliste gardu contrôle support.
 // Les données sont rangées dans la fiche du chantier, dans un document « Métré » (docs[].mt) : le profil terrain
 // (Yannick, Stéphanie) peut l'écrire sans nouvelle règle dans la base. Le métré PDF existant reste disponible.
 (()=>{
@@ -124,7 +124,41 @@ const fait=(p,c)=>{const v=p.v[c.l];return Array.isArray(v)?v.length>0:v!==undef
 const prog=p=>{const cs=fields(p).filter(c=>!c.opt);let a=cs.filter(c=>fait(p,c)).length,b=cs.length;
   if(ETF.includes(p.f)){b+=3;a+=(p.et.comp?1:0)+(p.et.silE?1:0)+(p.et.silI?1:0);p.hab.forEach(h=>{b++;if(h.pos&&h.p&&(h.c||h.p==="Fourni menuiserie"))a++})}
   return[a,b]};
-const dims=p=>[+p.v["Tableau L"]||+p.v["Largeur entre tableaux"]||0,+p.v["Tableau H"]||+p.v["Hauteur de tableau"]||0];
+// en rénovation Yannick relève souvent le hors tout et laisse le tableau à 0 : le hors tout sert alors aux longueurs (17/12/2026)
+const dims=p=>[+p.v["Tableau L"]||+p.v["Largeur entre tableaux"]||+p.v["Hors tout L"]||0,+p.v["Tableau H"]||+p.v["Hauteur de tableau"]||+p.v["Hors tout H"]||0];
+const dimsC=p=>{const[L,H]=dims(p);if(L&&H)return[L,H];const n=nb2(p.v["Cote de commande"]);if(n.length>=2)return n;const c=nb2(p.cote);return c.length>=2?c:[0,0]};
+
+// ---------- général du chantier (Steven, 17/12/2026) ----------
+// Sur un chantier, l'étanchéité, les habillages et les fixations sont presque toujours les mêmes : on les choisit une fois
+// dans « Général du chantier » (mt.gen) et chaque produit est « comme le général » ; seules les particularités se remplissent
+// (p.etG / p.habG / p.fixG = false). Les valeurs du général sont recopiées dans chaque produit qui en hérite (p.et, p.hab,
+// p.fix), si bien que les calculs, la feuille de chargement et les autres outils lisent toujours le produit. Accès au chantier
+// et protections (bâche, porte provisoire, panneaux, accessoires…) dans gen.acc : repris sur la feuille de chargement.
+const ACC_PROT=["Sols","Meubles","Poussière (dépose)","Bâche / film","Porte provisoire","Panneaux (OSB / contreplaqué)"];
+const ACC_MAT=["Échafaudage","Escabeaux","Ventouses","Monte-matériaux","Big bag / évacuation","Nacelle"];
+const ACC_LOG=["Habité","Vide","Chantier en cours"];
+const ET_K=["comp","silE","silI","mou","mem"],clone=o=>JSON.parse(JSON.stringify(o));
+const genOf=mt=>{const g=mt.gen=mt.gen||{};g.acc=g.acc||{};g.acc.prot=g.acc.prot||[];g.acc.mat=g.acc.mat||[];g.et=g.et||{};g.hab=g.hab||[];g.fix=g.fix||[];return g};
+const partic=p=>ETF.includes(p.f)&&(p.etG===false||p.habG===false||p.fixG===false);
+function genApply(mt=S.mt){const g=genOf(mt);(mt.prod||[]).forEach(p=>{if(!ETF.includes(p.f))return;p.et=p.et||{};
+  if(p.etG!==false)ET_K.forEach(k=>p.et[k]=g.et[k]||"");if(p.habG!==false)p.hab=clone(g.hab);if(p.fixG!==false)p.fix=clone(g.fix)})}
+// ancien métré sans général : le général prend ce qui revient le plus souvent ; les produits différents deviennent des particularités
+function genInit(mt,j){const P=(mt.prod||[]).filter(p=>ETF.includes(p.f)),plus=a=>{const m=new Map();a.forEach(x=>m.set(x,(m.get(x)||0)+1));let b=null,n=0;m.forEach((c,k)=>{if(c>n){n=c;b=k}});return b};
+  const etJ=e=>JSON.stringify(ET_K.map(k=>(e||{})[k]||"")),vide=p=>ET_K.every(k=>!(p.et||{})[k]);
+  const hJ=H=>JSON.stringify((H||[]).filter(h=>h.pos||h.p).map(h=>({pos:h.pos||"",p:h.p||"",c:h.c||"",r:h.r||"",pa:h.pa||""})));
+  const fJ=F=>JSON.stringify((F||[]).filter(v=>v.t).map(v=>({t:v.t,l:v.l||"",q:v.q||"",...(v.ta?{ta:v.ta}:{})})));
+  const g={acc:{contact:[j&&(j.clientNom||""),j&&(j.tel||"")].filter(Boolean).join(" · "),prot:[],mat:[]},et:{},hab:[],fix:[]};
+  const fe=plus(P.filter(p=>!vide(p)).map(p=>etJ(p.et)));if(fe)JSON.parse(fe).forEach((v,i)=>{if(v)g.et[ET_K[i]]=v});
+  const fh=plus(P.map(p=>hJ(p.hab)));if(fh)g.hab=JSON.parse(fh);const ff=plus(P.map(p=>fJ(p.fix)));if(ff)g.fix=JSON.parse(ff);
+  P.forEach(p=>{if(vide(p)||etJ(p.et)===etJ(g.et))delete p.etG;else p.etG=false;
+    if(!(p.hab||[]).length||hJ(p.hab)===hJ(g.hab))delete p.habG;else p.habG=false;
+    if(!(p.fix||[]).length||fJ(p.fix)===fJ(g.fix))delete p.fixG;else p.fixG=false});
+  mt.gen=g;genApply(mt);return g}
+const etRes=e=>[e.comp&&(e.comp==="Aucune"?"sans compribande":"compribande "+e.comp),e.silE&&"silicone ext. "+e.silE,e.silI&&(e.silI==="Aucun"?"sans silicone int.":"silicone int. "+(e.silI==="Idem ext."?(e.silE||"idem ext."):e.silI)),
+  e.mou&&e.mou!=="Aucune"&&"mousse PU "+e.mou.toLowerCase(),e.mem&&e.mem!=="Aucune"&&"membrane "+e.mem].filter(Boolean).join(" · ");
+const habRes=H=>(H||[]).filter(h=>h.p).map(h=>(h.pos||"?")+" : "+(h.p==="Fourni menuiserie"?"fourni avec la menuiserie":habProf(h)+" "+habCol(h))).join(" · ");
+const fixLab=v=>(v.t==="Autre"?(v.ta||"autre fixation"):v.t)+(v.l&&v.l!=="—"?" "+v.l+" mm":"");
+const fixRes=F=>(F||[]).filter(v=>v.t).map(v=>fixLab(v)+(v.q?" × "+v.q:"")).join(" · ");
 
 // ---------- enregistrement ----------
 function docOf(){const j=jobs.get(S.jid);return j&&(j.docs||[]).find(d=>d.id===S.did)}
@@ -133,7 +167,7 @@ function sched(){if(ro())return;S.dirty=true;$m("mtetat").textContent="Modificat
 // en cours n'était jamais envoyée (l'enregistrement suivant s'arrêtait) ; elle est maintenant renvoyée juste après. Chaque
 // enregistrement porte l'heure (maj) : la base garde toujours le métré le plus récent, même si une autre écriture de la fiche
 // part d'une copie ancienne (tablette sortie de veille). Bouton « Enregistrer » et enregistrement immédiat en quittant l'écran.
-async function save(){if(!S||!S.dirty)return;if(S.saving){S.again=true;return}S.saving=true;S.dirty=false;S.again=false;clearTimeout(S.t);const S0=S;
+async function save(){if(!S||!S.dirty)return;if(S.saving){S.again=true;return}if(S.mt.gen)genApply();S.saving=true;S.dirty=false;S.again=false;clearTimeout(S.t);const S0=S;
   const tot=S.mt.prod.reduce((s,p)=>{const[a,b]=prog(p);return[s[0]+a,s[1]+b]},[0,0]),maj=Date.now();
   const j=jobs.get(S.jid),docs=(j.docs||[]).map(d=>d.id===S.did?{...d,mt:JSON.parse(JSON.stringify(S.mt)),maj,at:today(),rempli:{le:today(),reste:S.mt.prod.length?tot[1]-tot[0]:1,total:Math.max(1,tot[1])},traite:true}:d);
   $m("mtetat").textContent="Enregistrement…";
@@ -181,7 +215,7 @@ async function completePdf(){if(!S||ro())return;const j=jobs.get(S.jid);if(!j)re
     p.src=p.src||{};for(const[k2,v]of Object.entries(q.v)){if(p.v[k2]===undefined||p.v[k2]===""){p.v[k2]=v;p.src[k2]=v;n++}}
     p.devis={...q.devis,v:{...(p.devis&&p.devis.v||{}),...(q.devis&&q.devis.v||{})}}});
   sched();draw();if(n)toast(n+" informations reprises du métré PDF (coloris, vitrage, allège…) : à vérifier")}
-// lignes d'un métré PDF (aussi pour la réception de support d'un chantier passé en neuf, rs.js)
+// lignes d'un métré PDF (aussi pour le contrôle support d'un chantier passé en neuf, rs.js)
 window.mtLignes=(j,d)=>lignesPdf(j,d);
 window.mtNew=async jid=>{const j=jobs.get(jid);if(!j)return;
   const{prod,jeu}=await lignesPdf(j);prod.forEach(p=>p.pdf=1);
@@ -197,19 +231,25 @@ window.mtOpen=(jid,did)=>{const j=jobs.get(jid),d=j&&(j.docs||[]).find(d=>d.id==
     if(f!==p.f&&Object.keys(p.v).every(k=>/^(Tableau|Hors tout|Cote de commande|Type|Vantaux)/.test(k))){p.f=f;p.r=c.r;p.d=c.d;rep++}preRemplir(p);p.fg=1});
   S.mt.prod.forEach(p=>{if(!p.devis&&!p.ajout){p.devis=devisDe(p,{...(p.src||{})});S.conv=1}});
   S.mt.prod.forEach(p=>{if(p.f!=="porte")return;const o=p.v["Sens (vue int.)"];if(o&&!p.v["Sens d'ouverture (vue int.)"]){const n={TD:"Tirant droit",TG:"Tirant gauche"}[o]||o;p.v["Sens d'ouverture (vue int.)"]=n;if(p.src&&p.src["Sens (vue int.)"]){p.src["Sens d'ouverture (vue int.)"]=n}delete p.v["Sens (vue int.)"];S.conv=1}});if(S.conv&&!ro()){delete S.conv;setTimeout(sched,0)}
-  if(!S.mt.prod.length)S.cur=-2;
+  if(!S.mt.gen){genInit(S.mt,j);if(!ro())setTimeout(sched,0);S.cur=-4}else genApply();
+  if(!S.mt.prod.length&&S.cur!==-4)S.cur=-2;
   $m("mttitre").textContent="Métré · "+(j.client||"");$m("mtsous").textContent=[j.adresse,j.ville].filter(Boolean).join(", ");
   $m("mtov").hidden=false;$m("mtov").classList.toggle("ro",ro());document.body.style.overflow="hidden";draw();mtDvOuvert();if(rep){sched();toast(rep+" produit"+(rep>1?"s reclassés":" reclassé")+" d'après le devis (volets, stores…)")}completePdf()};
-window.mtClose=async()=>{if(!S)return;if(S.dirty||S.saving){for(let n=0;n<40&&S.saving;n++)await new Promise(r=>setTimeout(r,150));if(S.dirty)await save()}S=null;DV.tok++;DV.pages=[];DV.pdf=null;$m("mtdvp").innerHTML="";$m("mtov").hidden=true;document.body.style.overflow=""};
+window.mtClose=async()=>{if(!S)return;if(S.dirty||S.saving){for(let n=0;n<40&&S.saving;n++)await new Promise(r=>setTimeout(r,150));if(S.dirty)await save()}const jid=S.jid;S=null;
+  if(!ro()&&window.chargeMaj)setTimeout(()=>chargeMaj(jid),400);DV.tok++;DV.pages=[];DV.pdf=null;$m("mtdvp").innerHTML="";$m("mtov").hidden=true;document.body.style.overflow=""};
 
 // ---------- affichage ----------
 function liste(){const L=$m("mtliste");const P=S.mt.prod;
-  L.innerHTML=(ro()?"":`<button type="button" class="ajout haut" data-k="-2">＋ Ajouter un élément oublié</button>`)+P.map((p,k)=>{const[a,b]=prog(p);return`<button type="button" class="it" data-k="${k}" aria-current="${k===S.cur}"><b>${esc2(p.r||"Repère à saisir")}</b><small>${esc2(FAM[p.f].n)}${p.ajout?" · ajouté":""}${(()=>{const e=ecarts({prod:[p]});return e.length&&!p.ajout?` · <b class="ecn">${e[0].items.length} écart${e[0].items.length>1?"s":""}</b>`:""})()}</small><small>${esc2(p.d)}</small><span class="jauge"><i style="width:${Math.round(100*a/Math.max(1,b))}%"></i></span><small>${a}/${b} points</small></button>`}).join("")
+  const G=genOf(S.mt),gA=G.acc,gOk=ET_K.slice(0,3).every(k=>G.et[k]);
+  L.innerHTML=(ro()?"":`<button type="button" class="ajout haut" data-k="-2">＋ Ajouter un élément oublié</button>`)
+   +`<button type="button" class="it recap gen ${gOk?"":"ecart"}" data-k="-4" aria-current="${S.cur===-4}"><b>Général du chantier</b><small>${esc2([gA.acces?"accès":"",(gA.prot||[]).length?"protections":"",gOk?"étanchéité":"étanchéité à choisir",G.hab.length?"habillages":""].filter(Boolean).join(" · "))}</small></button>`
+   +P.map((p,k)=>{const[a,b]=prog(p);return`<button type="button" class="it" data-k="${k}" aria-current="${k===S.cur}"><b>${esc2(p.r||"Repère à saisir")}</b><small>${esc2(FAM[p.f].n)}${p.ajout?" · ajouté":""}${partic(p)?" · ⚠ particularité":""}${(()=>{const e=ecarts({prod:[p]});return e.length&&!p.ajout?` · <b class="ecn">${e[0].items.length} écart${e[0].items.length>1?"s":""}</b>`:""})()}</small><small>${esc2(p.d)}</small><span class="jauge"><i style="width:${Math.round(100*a/Math.max(1,b))}%"></i></span><small>${a}/${b} points</small></button>`}).join("")
    +(()=>{const n=nEcarts(S.mt);return`<button type="button" class="it recap ${n?"ecart":""}" data-k="-3" aria-current="${S.cur===-3}"><b>${n?"⚠ ":""}Écarts avec le devis${n?" ("+n+")":""}</b><small>${n?"à reporter sur la commande":"aucun pour l'instant"}</small></button>`})()+`<button type="button" class="it recap" data-k="-1" aria-current="${S.cur===-1}"><b>Consommables du chantier</b><small>Totaux calculés</small></button>`+(ro()?"":`<button type="button" class="ajout" data-k="-2">+ Ajouter un produit</button>`);
   L.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{S.cur=+b.dataset.k;draw();dvSuivre();$m("mtfiche").scrollTop=0});
   const t=P.reduce((s,p)=>{const[a,b]=prog(p);return[s[0]+a,s[1]+b]},[0,0]);$m("mtglob").textContent=`${t[0]}/${t[1]} points relevés`}
-function draw(){liste();const f=$m("mtfiche");f.innerHTML="";$m("mtjc").value=S.mt.jeu.c;$m("mtjt").value=S.mt.jeu.t;
+function draw(){if(S.mt.gen)genApply();liste();const f=$m("mtfiche");f.innerHTML="";$m("mtjc").value=S.mt.jeu.c;$m("mtjt").value=S.mt.jeu.t;
   if(S.cur===-3){const E=ecarts(S.mt);f.innerHTML=`<div class="ftete"><h2>Écarts avec le devis</h2></div><p class="sub">Tout ce que le métré change par rapport au devis : à reporter sur la commande avant de valider l'ARC. Toute différence de dimension entre la cote du devis et la cote de commande est signalée, même d'un millimètre.</p>${E.length?`<div class="mtlire">${ecartsHtml(E,"")}</div>`:`<p class="sub">Aucun écart pour l'instant.</p>`}`;return}
+  if(S.cur===-4){general(f);return}
   if(S.cur===-1){recap(f);return}if(S.cur===-2||!S.mt.prod[S.cur]){ajout(f);return}
   const p=S.mt.prod[S.cur];
   const t=document.createElement("div");t.className="ftete";
@@ -252,7 +292,17 @@ function sel(opts,val,lab,on){const e=document.createElement("select");e.classNa
 function segIn(lab,opts,get,setv,multi,getA,setA,oblig){const w=document.createElement("div");w.className="ch"+(oblig&&!get()?" vide":"");w.innerHTML=`<span>${esc2(lab)}</span>`;const d=document.createElement("div");d.className="seg";
   opts.forEach(o=>{const b=document.createElement("button");b.type="button";b.textContent=o;const v=get()||(multi?[]:"");b.setAttribute("aria-pressed",multi?v.includes(o):v===o);b.onclick=()=>{if(multi){const a=new Set(get()||[]);a.has(o)?a.delete(o):a.add(o);setv([...a])}else setv(get()===o?"":o);sched();draw()};d.appendChild(b)});w.appendChild(d);
   if(!multi)autre(w,d,opts,()=>get()||"",v=>{setv(v);sched()});else if(getA)autreM(w,getA,v=>{setA(v);sched()});return w}
-function habBloc(p){const g=document.createElement("section");g.className="grp";g.innerHTML=`<h3>Habillages</h3><p class="sub">Autant de lignes que nécessaire : plats et cornières de dimensions et de coloris différents. La longueur est calculée sur le tableau.</p>`;
+function herite(p,key,res){const w=document.createElement("div");w.className="herite"+(p[key]===false?" part":"");
+  if(p[key]!==false){w.innerHTML=`<p>✓ <b>Comme le général du chantier</b> : ${esc2(res||"rien de choisi pour l'instant dans « Général du chantier »")}</p>`+(ro()?"":`<button type="button" class="b2">Particularité pour ce produit</button>`);
+    const b=w.querySelector("button");if(b)b.onclick=()=>{p[key]=false;sched();draw()}}
+  else{w.innerHTML=`<p>⚠ <b>Particularité de ce produit</b> : différent du général du chantier</p>`+(ro()?"":`<button type="button" class="b2">Revenir au général</button>`);
+    const b=w.querySelector("button");if(b)b.onclick=()=>{delete p[key];genApply();sched();draw()}}
+  return w}
+const herit=p=>!!p.k&&ETF.includes(p.f)&&!!S.mt.gen;
+function habBloc(p){const g=document.createElement("section");g.className="grp";
+  if(!p.k){g.innerHTML=`<h3>Habillages habituels du chantier</h3><p class="sub">Les positions et profils posés sur la plupart des menuiseries. Chaque produit les reprend ; une menuiserie différente se règle dans sa fiche (« Particularité »).</p>`}
+  else{g.innerHTML=`<h3>Habillages</h3>`;if(herit(p)){g.appendChild(herite(p,"habG",habRes(genOf(S.mt).hab)||"aucun habillage"));if(p.habG!==false)return g}
+    g.insertAdjacentHTML("beforeend",`<p class="sub">Autant de lignes que nécessaire : plats et cornières de dimensions et de coloris différents. La longueur est calculée sur le tableau.</p>`)}
   const[L,H]=dims(p);
   p.hab.forEach((h,k)=>{const r=document.createElement("div");r.className="hl";const ml=L&&H&&HAB_POS[h.pos]?HAB_POS[h.pos](L,H):0;
     r.append(sel(Object.keys(HAB_POS),h.pos,"Position",v=>{h.pos=v;sched();draw()}),sel([...HAB_PROF,"Autre profil"],h.p,"Profil",v=>{h.p=v;sched();draw()}),sel(HAB_COLS,h.c,"Coloris",v=>{h.c=v;sched();draw()}));
@@ -260,14 +310,17 @@ function habBloc(p){const g=document.createElement("section");g.className="grp";
     if(h.p==="Autre profil"){const i=document.createElement("input");i.type="text";i.className="autre";i.placeholder="Profil : ex. cornière 25×45, plat 120, tôle pliée en Z…";i.value=h.pa||"";i.oninput=()=>{h.pa=i.value;sched()};g.appendChild(i)}
     if(h.c==="Autre RAL"){const i=document.createElement("input");i.type="text";i.className="autre";i.placeholder="RAL ou référence du coloris (ex. RAL 7022 sablé, HM819)";i.value=h.r||"";i.oninput=()=>{h.r=i.value;sched()};g.appendChild(i)}});
   const a=document.createElement("button");a.type="button";a.className="plus";a.textContent="+ Ajouter un habillage";a.onclick=()=>{p.hab.push({pos:"",p:"",c:"",r:""});sched();draw()};g.appendChild(a);return g}
-function etBloc(p){const e=p.et,g=document.createElement("section");g.className="grp";g.innerHTML=`<h3>Étanchéité et options de pose</h3>`;const d=document.createElement("div");d.className="champs";
-  d.append(segIn("Compribande",[...Object.keys(COMP),"Aucune"],()=>e.comp,v=>e.comp=v,false,null,null,true),segIn("Silicone extérieur : teinte",SIL,()=>e.silE,v=>e.silE=v,false,null,null,true),segIn("Silicone intérieur",["Blanc","Idem ext.","Aucun"],()=>e.silI,v=>e.silI=v,false,null,null,true),
-    segIn("Mousse PU",["Normale","Coupe-feu","Aucune"],()=>e.mou,v=>e.mou=v),segIn("Membrane",["Aucune","ME111","ME220","Techpro intérieure"],()=>e.mem,v=>e.mem=v),
-    segIn("Options",["Création de rejingot","Délignage des cochonnets","Modification du sol intérieur"],()=>e.opt,v=>e.opt=v,true,()=>e.optA||"",v=>e.optA=v));
+function etBloc(p){const e=p.et,g=document.createElement("section");g.className="grp";g.innerHTML=p.k?`<h3>Étanchéité et options de pose</h3>`:`<h3>Étanchéité du chantier</h3><p class="sub">Pour toutes les menuiseries, sauf particularité notée dans la fiche du produit.</p>`;const d=document.createElement("div");d.className="champs";
+  const h=herit(p);if(h)g.appendChild(herite(p,"etG",etRes(genOf(S.mt).et)));
+  if(!h||p.etG===false)d.append(segIn("Compribande",[...Object.keys(COMP),"Aucune"],()=>e.comp,v=>e.comp=v,false,null,null,true),segIn("Silicone extérieur : teinte",SIL,()=>e.silE,v=>e.silE=v,false,null,null,true),segIn("Silicone intérieur",["Blanc","Idem ext.","Aucun"],()=>e.silI,v=>e.silI=v,false,null,null,true),
+    segIn("Mousse PU",["Normale","Coupe-feu","Aucune"],()=>e.mou,v=>e.mou=v),segIn("Membrane",["Aucune","ME111","ME220","Techpro intérieure"],()=>e.mem,v=>e.mem=v));
+  if(!p.k){g.appendChild(d);return g}
+  d.append(segIn("Options",["Création de rejingot","Délignage des cochonnets","Modification du sol intérieur"],()=>e.opt,v=>e.opt=v,true,()=>e.optA||"",v=>e.optA=v));
   g.appendChild(d);
   if((e.opt||[]).includes("Modification du sol intérieur")){const w=document.createElement("div");w.className="ch";w.innerHTML="<span>Hauteur de modification du sol</span>";const m=document.createElement("div");m.className="mm";const i=document.createElement("input");i.type="text";i.inputMode="numeric";i.value=e.sol||"";i.oninput=()=>{e.sol=i.value.replace(/\D/g,"");i.value=e.sol;sched()};m.append(i,Object.assign(document.createElement("em"),{textContent:"mm"}));w.appendChild(m);g.appendChild(w)}
   return g}
-function fixBloc(p){const g=document.createElement("section");g.className="grp";g.innerHTML=`<h3>Fixations</h3>`;
+function fixBloc(p){const g=document.createElement("section");g.className="grp";g.innerHTML=p.k?`<h3>Fixations</h3>`:`<h3>Fixations habituelles</h3><p class="sub">Quantité <b>par menuiserie</b> : elle est multipliée par le nombre de menuiseries pour la feuille de chargement.</p>`;
+  if(herit(p)){g.appendChild(herite(p,"fixG",fixRes(genOf(S.mt).fix)&&fixRes(genOf(S.mt).fix)+" (par menuiserie)"));if(p.fixG!==false)return g}
   p.fix.forEach((v,k)=>{const r=document.createElement("div");r.className="hl";if(v.t==="Autre")setTimeout(()=>{const i=document.createElement("input");i.type="text";i.className="autre";i.placeholder="Quelle fixation ? (référence, longueur)";i.value=v.ta||"";i.oninput=()=>{v.ta=i.value;sched()};r.after(i)});const q=document.createElement("input");q.type="text";q.inputMode="numeric";q.placeholder="Qté";q.value=v.q||"";q.setAttribute("aria-label","Quantité");q.oninput=()=>{v.q=q.value.replace(/\D/g,"");q.value=v.q;sched()};
     const x=document.createElement("button");x.type="button";x.className="x";x.textContent="×";x.setAttribute("aria-label","Retirer");x.onclick=()=>{p.fix.splice(k,1);sched();draw()};
     r.append(sel(Object.keys(VIS),v.t,"Type",t=>{v.t=t;v.l=String((VIS[t]||[""])[0]);sched();draw()}),sel((VIS[v.t]||[]).map(n=>n==="—"?"—":n+" mm"),v.l==="—"?"—":v.l+" mm","Longueur",l=>{v.l=l.replace(" mm","");sched()}),q,document.createElement("span"),x);g.appendChild(r)});
@@ -448,8 +501,32 @@ function habPop(z,p,g,e){z.querySelectorAll(".hpop").forEach(x=>x.remove());cons
   d.querySelector("[data-k=p]").focus();
   d.onclick=ev=>{ev.stopPropagation();const a=ev.target.closest("[data-a]");if(!a)return;
     if(a.dataset.a==="x"){d.remove();return}
+    if(p.k&&ETF.includes(p.f))p.habG=false;
     if(a.dataset.a==="del"){p.hab.splice(hk,1)}else{if(hk>=0)p.hab[hk]=h;else p.hab.push(h)}
     d.remove();sched();draw()}}
+// ---------- page « Général du chantier » ----------
+// bloc accès / protections, aussi utilisé par le contrôle support (rs.js) : acc = {contact, acces, horaires, logement, prot[],
+// protA, mat[], loc, accs} ; onch() après chaque changement (enregistrement), redraw() quand l'affichage doit changer
+function accBloc(acc,onch,redraw,lect){const g=document.createElement("section");g.className="grp";
+  g.innerHTML=`<h3>Accès au chantier et protections</h3><p class="sub">Repris sur la feuille de chargement : ce que l'équipe doit savoir et emporter avant de partir.</p>`;
+  const d=document.createElement("div");d.className="champs";
+  const tx=(lab,k,o={})=>{const w=document.createElement("label");w.className="ch"+(o.large?" large":"");w.innerHTML=`<span>${esc2(lab)}</span>`;const i=document.createElement(o.area?"textarea":"input");if(!o.area)i.type="text";
+    if(o.ph)i.placeholder=o.ph;i.value=acc[k]||"";i.disabled=lect;i.oninput=()=>{acc[k]=i.value;onch()};w.appendChild(i);return w};
+  const sg=(lab,opts,k,multi)=>{const w=document.createElement("div");w.className="ch large";w.innerHTML=`<span>${esc2(lab)}</span>`;const s2=document.createElement("div");s2.className="seg";
+    opts.forEach(o=>{const b=document.createElement("button");b.type="button";b.textContent=o;b.disabled=lect;const on=multi?(acc[k]||[]).includes(o):acc[k]===o;b.setAttribute("aria-pressed",on);
+      b.onclick=()=>{if(multi){const a=new Set(acc[k]||[]);a.has(o)?a.delete(o):a.add(o);acc[k]=[...a]}else acc[k]=acc[k]===o?"":o;onch();redraw()};s2.appendChild(b)});w.appendChild(s2);return w};
+  d.append(tx("Contact sur place (nom, téléphone)","contact"),tx("Horaires, clés, code portail","horaires"),tx("Accès, stationnement, étage","acces",{large:1,ph:"ex. camion devant, 2e étage sans ascenseur, portail 2,50 m"}),
+    sg("Logement",ACC_LOG,"logement"),sg("Protections à prévoir",ACC_PROT,"prot",1),tx("Détail des protections","protA",{large:1,ph:"ex. 2 panneaux OSB 2500 × 1250, porte provisoire pour la porte d'entrée, bâche 4 × 5"}),
+    sg("Matériel spécifique",ACC_MAT,"mat",1),tx("Location à réserver","loc",{ph:"ex. nacelle 12 m, échafaudage"}),tx("Accessoires à prévoir","accs",{large:1,area:1,ph:"ex. rallonges, tréteaux, cales, aspirateur…"}));
+  g.appendChild(d);return g}
+window.mtAccBloc=accBloc;
+function general(f){const G=genOf(S.mt),GP={et:G.et,hab:G.hab,fix:G.fix,v:{},f:"fen"};
+  const P=S.mt.prod.filter(p=>ETF.includes(p.f)),pa=P.map((p,k)=>[p,S.mt.prod.indexOf(p)]).filter(([p])=>partic(p));
+  f.innerHTML=`<div class="ftete"><h2>Général du chantier</h2></div><p class="sub">Ce qui vaut pour tout le chantier, rempli une seule fois. Chaque menuiserie est « comme le général » ; seules les particularités se notent dans sa fiche.</p>`;
+  f.appendChild(accBloc(G.acc,sched,draw,ro()));f.appendChild(etBloc(GP));f.appendChild(habBloc(GP));f.appendChild(fixBloc(GP));
+  const r=document.createElement("section");r.className="grp";
+  r.innerHTML=`<h3>Particularités</h3>${P.length?`<p class="sub">${P.length-pa.length} menuiserie${P.length-pa.length>1?"s":""} sur ${P.length} comme le général.</p>`:""}${pa.length?`<ul class="parts">${pa.map(([p,k])=>`<li><button type="button" class="b2 mini" data-k="${k}">${esc2(p.r||p.d||"produit")}</button> ${esc2([p.etG===false&&"étanchéité : "+(etRes(p.et)||"à choisir"),p.habG===false&&"habillages : "+(habRes(p.hab)||"aucun"),p.fixG===false&&"fixations : "+(fixRes(p.fix)||"aucune")].filter(Boolean).join(" · "))}</li>`).join("")}</ul>`:`<p class="sub">Aucune particularité.</p>`}`;
+  r.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{S.cur=+b.dataset.k;draw();dvSuivre();$m("mtfiche").scrollTop=0});f.appendChild(r)}
 // ---------- ajout d'un produit ----------
 function ajout(f){f.innerHTML=`<div class="ftete"><h2>Ajouter un produit</h2></div>${ro()?`<p class="sub">Lecture seule.</p>`:`<section class="grp"><div class="champs">
   <div class="ch large"><span>Quoi ?</span><div class="seg" id="mtaq">${[["Fenêtre","fen"],["Porte-fenêtre","fen"],["Coulissant","fen"],["Fixe","fen"],["Porte d'entrée","porte"],["Porte de garage","garage"],["Volet roulant","occ"],["Volet battant","occ"],["Store","occ"],["Portail","portail"],["Autre","fen"]].map(([l,f])=>`<button type="button" data-q="${esc2(l)}" data-f="${f}">${esc2(l)}</button>`).join("")}</div></div>
@@ -495,19 +572,63 @@ window.mtFicheHtml=(mt,j)=>ficheDoc(JSON.parse(JSON.stringify(mt||{prod:[]})),j|
 // feuille de pose (Steven, 23/11/2026) : les poseurs ont tout sur la feuille de préparation : consommables, habillages par position
 // et coloris, seuils et sol, options à prévoir, remarques, croquis annotés ; pas les dimensions (elles restent sur le métré)
 const DIM=/^(Tableau|Hors tout|Cote de commande|Largeur|Hauteur de tableau|Hauteur au faîtage|Façade : longueur|Pignon|Entre piliers|Retombée|Écoinçon|Profondeur|Avancée|Hauteur$|Hauteur disponible|Hauteur du muret|Hauteur des soubassements|Hauteur sous plafond|Longueur)/;
-function poseDoc(mt,j){const P=(mt.prod||[]).map(p=>({et:{},hab:[],fix:[],ann:[],ph:[],v:{},...p})),{rows}=totaux(P),val=v=>Array.isArray(v)?v.join(", "):v;
-  const fiche=(p,k)=>{const L=fields(p).filter(c=>fait(p,c)&&!DIM.test(c.l)&&c.t!=="tri"&&c.t!=="cmd").map(c=>[c.l,val(p.v[c.l])+(c.t==="mm"?" mm":"")+(p.v[c.l+" (autre)"]?" · "+p.v[c.l+" (autre)"]:"")]);
-    const e=p.et,pr=[...(e.opt||[]),e.optA].filter(Boolean),et=[e.comp&&"compribande "+e.comp,e.silE&&"silicone ext. "+e.silE,e.silI&&e.silI!=="Aucun"&&"silicone int. "+(e.silI==="Idem ext."?e.silE||"":e.silI),e.mou&&e.mou!=="Aucune"&&"mousse PU "+e.mou.toLowerCase(),e.mem&&e.mem!=="Aucune"&&"membrane "+e.mem].filter(Boolean);
-    const[Lx,Hx]=dims(p),hab=p.hab.filter(h=>h.p).map(h=>`<tr><th>${esc2(h.pos||"?")}</th><td><b>${esc2(habProf(h))}</b> · ${esc2(habCol(h))}${Lx&&Hx&&HAB_POS[h.pos]?" · "+mlf(HAB_POS[h.pos](Lx,Hx)):""}</td></tr>`).join("");
-    const fx=p.fix.filter(v=>v.t).map(v=>`${esc2(v.t==="Autre"?(v.ta||"autre fixation"):v.t)}${v.l&&v.l!=="—"?" "+v.l+" mm":""}${v.q?" : "+v.q:""}`).join(" · ");
-    return`<section class="pp"><h2>${k+1}. ${esc2(p.r||"")} <small>${esc2(p.d)} · ${esc2(FAM[p.f].n)}${p.ajout?" · ajouté au métré":""}</small></h2>
-     ${p.v.rem?`<div class="prev">⚠ ${esc2(p.v.rem)}</div>`:""}${pr.length?`<div class="prev">À prévoir : ${esc2(pr.join(", "))}${e.sol?" (sol modifié de "+esc2(e.sol)+" mm)":""}</div>`:""}
-     <div class="pg2"><table>${L.map(([l,v])=>`<tr><th>${esc2(l)}</th><td>${esc2(v)}</td></tr>`).join("")}${et.length?`<tr><th>Étanchéité</th><td>${esc2(et.join(" · "))}</td></tr>`:""}${fx?`<tr><th>Fixations</th><td>${fx}</td></tr>`:""}</table>
-      <div>${hab?`<table class="habt"><tr><th colspan="2">Habillages</th></tr>${hab}</table>`:p.hab.length?`<div class="prev">Habillage à préciser : profil ou coloris pas encore choisi</div>`:`<p class="sub">Pas d'habillage prévu.</p>`}</div></div>
-     <div class="cw">${coupesHtml(p,false,"q"+k).replace(/<\/div>$/,annSvg(p)+"</div>")}</div></section>`};
-  return`<header><b>Pose · habillages, seuils et croquis</b><span>${esc2(j.client||"")}<br>${esc2([j.adresse,j.ville].filter(Boolean).join(", "))}</span><span>D'après le métré tablette${mt.cree?" du "+new Date(mt.cree).toLocaleDateString("fr-FR"):""}<br>Les dimensions sont sur le métré.</span></header>
-   ${rows.length?`<section class="pp"><h2>Consommables du métré</h2><table>${rows.map(r=>`<tr><th>${esc2(r[0])}</th><td>${esc2(r[1])}</td><td>${esc2(r[2])}</td></tr>`).join("")}</table></section>`:""}
-   ${P.map(fiche).join("")}`}
+function poseDoc(mt,j){const P=(mt.prod||[]).map(p=>({et:{},hab:[],fix:[],ann:[],ph:[],v:{},...p})),{rows}=totaux(P),c=charge(clone(mt),j),A=c.acc,L=(l,v)=>v?`<tr><th>${esc2(l)}</th><td>${esc2(v)}</td></tr>`:"";
+  // concise (Steven, 17/12/2026) : accès, général, consommables, une ligne par produit ; croquis seulement s'ils disent quelque chose
+  const acc=A?[L("Contact sur place",A.contact),L("Accès, stationnement",A.acces),L("Horaires, clés, code",A.horaires),L("Logement",A.logement),L("Protections",[...A.prot,A.protA].filter(Boolean).join(" · ")),
+    L("Matériel",[...A.mat,A.loc&&"location : "+A.loc].filter(Boolean).join(" · ")),L("Accessoires",A.accs)].join(""):"";
+  const lig=c.pose.rows.map((r,k)=>{const p=P[k],pts=[...r.pts,...r.opts,r.sol&&(r.sol==="oui"?"modification du sol intérieur":"sol rehaussé de "+r.sol+" mm"),r.rem&&"Remarque : "+r.rem].filter(Boolean);
+    return`<tr><th>${esc2(r.rep||"–")}</th><td>${esc2(r.des)}${r.col?`<br><small>${esc2(r.col)}</small>`:""}</td><td>${esc2(r.pose.join(" + "))}${r.sens.length?`<br><small>${esc2(r.sens.join(" "))}</small>`:""}</td><td>${pts.length?pts.map(t=>`<div${/particuli|sol/i.test(t)?' class="prev"':""}>${esc2(t)}</div>`).join(""):`<small>comme le général</small>`}</td></tr>`}).join("");
+  const croq=P.map((p,k)=>[p,k]).filter(([p])=>p.ann.length||(ETF.includes(p.f)&&p.habG===false)).map(([p,k])=>`<section class="pp"><h2>${k+1}. ${esc2(p.r||"")} <small>${esc2(p.d)}</small></h2><div class="cw">${coupesHtml(p,false,"q"+k).replace(/<\/div>$/,annSvg(p)+"</div>")}</div></section>`).join("");
+  return`<header><b>Feuille de chargement · résumé du métré</b><span>${esc2(j.client||"")}<br>${esc2([j.adresse,j.ville].filter(Boolean).join(", "))}</span><span>D'après le métré tablette${mt.cree?" du "+new Date(mt.cree).toLocaleDateString("fr-FR"):""}<br>Les dimensions sont sur le métré.</span></header>
+   ${acc?`<section class="pp"><h2>Accès et protections</h2><table>${acc}</table></section>`:""}
+   ${c.pose.gen.length?`<section class="pp"><h2>Pour tout le chantier</h2><table>${c.pose.gen.map(t=>{const i=t.indexOf(" : ");return L(t.slice(0,i),t.slice(i+3))}).join("")}</table></section>`:""}
+   ${rows.length?`<section class="pp"><h2>Consommables</h2><table>${rows.map(r=>`<tr><th>${esc2(r[0])}</th><td>${esc2(r[1])}</td><td>${esc2(r[2])}</td></tr>`).join("")}</table></section>`:""}
+   <section class="pp"><h2>Ce qu'on pose (${P.length})</h2><table class="lig"><thead><tr><th>Repère</th><th>Produit</th><th>Pose</th><th>Particularités</th></tr></thead><tbody>${lig}</tbody></table></section>
+   ${croq?`<h2 class="cq">Croquis annotés</h2>${croq}`:""}`}
+// ---------- feuille de chargement (Steven, 17/12/2026 : « la plus concise possible ») ----------
+// Ce que le métré tablette envoie à la feuille de chargement (préparation PDF, index.html doJoin) : consommables au format du
+// métré PDF (sum), tableau « Ce qu'on pose » (une ligne par produit, seulement les particularités), accès et protections (acc).
+const hCode=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return(h>>>0).toString(36)};
+function charge(mt,j){const P=(mt.prod||[]).map(p=>({et:{},hab:[],fix:[],ann:[],ph:[],v:{},...p})),G=mt.gen?genOf(clone(mt)):null;
+  const sil={},comp={},hab={},fix={};let mou=0,mem={},nET=0;const ml1=m=>(m/1000).toFixed(1).replace(".",",");
+  const sans=[];P.forEach(p=>{if(!ETF.includes(p.f))return;nET++;const[L,H]=dimsC(p),per=L&&H?2*(L+H):0,e=p.et;if(!per)sans.push(p.r||p.d);
+    if(e.silE)sil["ext. "+e.silE]=(sil["ext. "+e.silE]||0)+per;
+    if(e.silI&&e.silI!=="Aucun"){const c="int. "+(e.silI==="Idem ext."?(e.silE||"?"):e.silI);sil[c]=(sil[c]||0)+per}
+    if(COMP[e.comp])comp[e.comp]=(comp[e.comp]||0)+per;if(e.mou&&e.mou!=="Aucune")mou++;if(e.mem&&e.mem!=="Aucune")mem[e.mem]=(mem[e.mem]||0)+per;
+    p.hab.forEach(h=>{if(!h.p||!HAB_POS[h.pos]||h.p==="Fourni menuiserie")return;
+      const code=(h.p==="Autre profil"?(h.pa||"profil"):/^(Cornière|Plat) /.test(h.p)?h.p.split(" ").pop():h.p.split(" ").slice(0,2).join("-")).replace(/\s+/g,"-");
+      const k=code+"\u0000"+habCol(h);hab[k]=(hab[k]||0)+(L&&H?HAB_POS[h.pos](L,H):0)})});
+  P.forEach(p=>p.fix.forEach(v=>{if(!v.t)return;const k=fixLab(v);fix[k]=(fix[k]||0)+(+v.q||0)}));
+  // une seule ligne par rubrique (silicone, compribande, vis…) : doJoin les range dans la liste de la préparation
+  const sum=[],pl=(n,u,us)=>n+" "+(n>1?us:u),E=Object.entries,vis=E(fix).filter(([k])=>!/^Pattes/i.test(k)),pat=E(fix).filter(([k])=>/^Pattes/i.test(k));
+  // silicone : cartouches regroupées par teinte (ext. + int.), métrage en remarque — la case de la feuille est petite
+  if(E(sil).length){const T={},M={};E(sil).forEach(([k,m])=>{const c=k.replace(/^\w+\.\s*/,"");T[c]=(T[c]||0)+(m?Math.ceil(m/1000/12):0);M[c]=(M[c]||0)+m});
+    sum.push({a:"Silicone",q:(()=>{const t=E(T).reduce((a,[c,n])=>a+n,0);return t?t+" cartouches":"à compter"})(),c:"",d:E(T).map(([c,n])=>c+" : "+(n||"?")+(M[c]?" ("+Math.round(M[c]/1000)+" ml)":"")).concat(sans.length?["cotes manquantes : "+sans.join(", ")]:[]).join(" · ")})}
+  if(E(comp).length)sum.push({a:"Compribande",q:E(comp).map(([k,m])=>(m?pl(Math.ceil(m/1000/COMP[k]),"rouleau","rouleaux"):"à compter")+" "+k).join(" + "),d:E(comp).filter(([k,m])=>m).map(([k,m])=>ml1(m)+" ml "+k).join(" · ")});
+  if(mou)sum.push({a:"Mousse PU",q:"pour "+pl(mou,"menuiserie","menuiseries")});
+  if(E(mem).length)sum.push({a:"Membrane",q:E(mem).map(([k,m])=>(m?ml1(m)+" ml ":"à compter ")+k).join(" + ")});
+  if(E(hab).length)sum.push({a:"Habillages",d:E(hab).map(([k,m])=>{const[c,col]=k.split("\u0000");return c+" "+(m?ml1(m)+" ml ":"(longueur à mesurer) ")+col}).join(" · ")});
+  const fq=L=>L.map(([k,n])=>(n?n+" ":"")+k.toLowerCase()+(n?"":" (à compter)")).join(" + ");
+  if(vis.length)sum.push({a:"Vis / chevilles",q:fq(vis)});if(pat.length)sum.push({a:"Pattes de fixation",q:fq(pat)});
+  const A=(G&&G.acc)||{},prot=A.prot||[],mat=A.mat||[];
+  if(prot.includes("Bâche / film"))sum.push({a:"Bâches / film de protection",q:"à prévoir",d:A.protA||""});
+  if(prot.includes("Sols"))sum.push({a:"Cartons / protections de sol",q:"à prévoir"});
+  if(mat.includes("Big bag / évacuation"))sum.push({a:"Big bag / sacs gravats",q:"à prévoir"});
+  if(prot.includes("Porte provisoire"))sum.push({a:"Porte provisoire",q:"1"});
+  if(prot.includes("Panneaux (OSB / contreplaqué)"))sum.push({a:"Panneaux OSB / contreplaqué",q:"à prévoir",d:A.protA||""});
+  if(A.accs)sum.push({a:"Accessoires",q:"voir remarque",d:A.accs});
+  const rows=P.map(p=>{const[L,H]=dimsC(p),v=p.v,e=p.et,et=ETF.includes(p.f);
+    const pose=[v["Type de pose"]||v["Dormant"]||v["Type de volet roulant"]||v["Pose"]||""].filter(Boolean),sens=[v["Sens (vue int.)"]||v["Sens d'ouverture (vue int.)"]||v["Côté de manœuvre (vue int.)"]||""].filter(Boolean);
+    const pts=[et&&p.etG===false&&"Étanchéité particulière : "+(etRes(e)||"à préciser"),et&&p.habG===false&&"Habillages particuliers : "+(habRes(p.hab)||"aucun"),
+      et&&p.fixG===false&&"Fixations particulières : "+(fixRes(p.fix)||"aucune"),!et&&p.fix.some(x=>x.t)&&"Fixations : "+fixRes(p.fix),
+      !et&&v["Manœuvre"]&&"Manœuvre : "+v["Manœuvre"]+(v["Alimentation électrique"]?" · "+v["Alimentation électrique"]:"")].filter(Boolean);
+    return{rep:p.r||"",des:p.d||"",cde:v["Cote de commande"]||"",tab:L&&H?L+" × "+H:"",pose,sens,col:v["Coloris int. / ext."]||v["Coloris int. / ext. (RAL)"]||"",
+      iso:v["Épaisseur d'isolation (doublage)"]||"",v:{},ml:{},pts,opts:[...(e.opt||[]).filter(o=>o!=="Modification du sol intérieur"),e.optA].filter(Boolean),
+      sol:(e.opt||[]).includes("Modification du sol intérieur")?(e.sol||"oui"):"",rem:v.rem||""}});
+  const gen=G?[etRes(G.et)&&"Étanchéité : "+etRes(G.et),"Habillages : "+(habRes(G.hab)||"aucun"),fixRes(G.fix)&&"Fixations : "+fixRes(G.fix)+" par menuiserie"].filter(Boolean):[];
+  const acc=G?{contact:A.contact||"",acces:A.acces||"",horaires:A.horaires||"",logement:A.logement||"",prot,protA:A.protA||"",mat,loc:A.loc||"",accs:A.accs||""}:null;
+  const out={sum,pose:{rows,gen,nET},acc};out.h=hCode(JSON.stringify(out));return out}
+window.mtCharge=(mt,j)=>charge(JSON.parse(JSON.stringify(mt||{prod:[]})),j||{});
 window.mtTotaux=mt=>{try{return totaux(JSON.parse(JSON.stringify(mt.prod||[])).map(p=>({et:{},hab:[],fix:[],ann:[],ph:[],v:{},...p}))).rows}catch(_){return[]}};
 window.mtPoseHtml=(mt,j)=>poseDoc(JSON.parse(JSON.stringify(mt||{prod:[]})),j||{});
 function imprimer(){const j=jobs.get(S.jid)||{};$m("mtprint").innerHTML=ficheDoc(S.mt,j);
@@ -631,6 +752,7 @@ const css=`#mtov[hidden]{display:none!important}#mtov{position:fixed;inset:0;z-i
 .mtlire .pp{margin-bottom:22px}.mtlire h2{font-size:17px;color:#10407e;margin:8px 0}.mtlire h2 small{font-weight:400;color:#566070;font-size:13px}
 .mtlire .pg2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.mtlire table{border-collapse:collapse;width:100%}.mtlire th,.mtlire td{text-align:left;border-bottom:1px solid #e3e8ef;padding:4px 6px;vertical-align:top}.mtlire th{color:#566070;font-weight:600;width:42%}
 .ecarts table{border:2px solid #c96a2c}.ecarts th{color:#c96a2c}.ecarts tr.e-ajout td,.ecarts tr.e-retire td{background:#fbe3d3}#mtov .it.ecart{background:#fbe3d3!important;border-color:#c96a2c}#mtov .ecn{color:#c96a2c}
+.mtlire .lig td div{margin:2px 0}.mtlire .lig td div.prev{margin:2px 0;padding:3px 8px;font-weight:600}.mtlire .lig small{color:#566070}.mtlire h2.cq{margin-top:18px}
 .mtlire .prev{border-left:4px solid #c96a2c;background:#fbe3d3;padding:6px 10px;border-radius:0 8px 8px 0;margin:4px 0;font-weight:600}
 .mtlire .habt{border:2px solid #1f5fbf;border-radius:8px}.mtlire .habt th:first-child{color:#1f5fbf}.mtlire .cw{margin-top:8px;overflow-x:auto}.mtlire .cw .coupes{min-width:640px}
 #mtov .corps .dv,#mtov .corps .dvpoig{display:none}
@@ -643,6 +765,8 @@ const css=`#mtov[hidden]{display:none!important}#mtov{position:fixed;inset:0;z-i
 #mtov .dvbar button{font:600 15px inherit;min-width:42px;height:42px;padding:0 10px;border-radius:10px;border:1.5px solid #c9d1dc;background:#fff;color:#10407e;cursor:pointer}
 #mtov .dvpages{overflow:auto;-webkit-overflow-scrolling:touch;padding:8px;display:grid;gap:10px;justify-content:center;align-content:start;min-height:0}
 #mtov .dvpg{position:relative;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}#mtov .dvpg canvas{display:block;width:100%;height:100%}
+#mtov .herite{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#eaf6ec;border:1px solid #9fd3a8;border-radius:10px;padding:8px 12px;margin:4px 0 10px}#mtov .herite.part{background:#fff4e5;border-color:#f0b46a}#mtov .herite p{margin:0;flex:1 1 260px}
+#mtov .parts{margin:0;padding:0;list-style:none;display:grid;gap:6px}#mtov .it.gen{border-left:4px solid #10407e}
 #mtov .dvhl{position:absolute;inset:0;pointer-events:none}#mtov .dvhl i{position:absolute;background:rgba(255,212,0,.33);border:2px solid #e0a800;border-radius:4px}
 #mtov .dvvide{color:#fff;padding:20px;text-align:center}#mtov .mbar #mtdvb[aria-pressed="true"]{background:#ffd400;color:#10407e}
 #mtov .corps.split .fiche{padding:10px 12px 40px}#mtov .corps.split .champs{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}#mtov .corps.split .liste .it{padding:8px 9px}

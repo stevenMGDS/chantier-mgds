@@ -56,11 +56,11 @@ async function prepTel(d,j){const id=openId;
   h+=`<section class="ftc" id="ftstock"><h3>🧰 À prendre au stock</h3><p class="sub">Chargement du stock…</p></section>`;
   if(R&&R.size){for(const[r,L]of R){if(/^consommables/i.test(r))continue;const notes=L.filter(o=>o.note),vals=L.filter(o=>!o.note&&!o.c&&o.l),coch=L.filter(o=>o.c);if(!notes.length&&!vals.length&&!coch.length)continue;
       h+=`<section class="ftc"><h3>${esc(r===r.toUpperCase()?r.charAt(0)+r.slice(1).toLowerCase():r)}</h3>${vals.map(o=>`<p><b>${esc(o.l)}</b> : ${esc(o.v)}</p>`).join("")}${coch.length?`<p class="ftchk">${coch.map(o=>`<span>☑ ${esc(o.l)}</span>`).join("")}</p>`:""}${notes.map(o=>`<p class="ftnote">⚠ ${esc(o.note)}</p>`).join("")}</section>`}}
-  else h+=`<section class="ftc"><p class="sub">${err||"La fiche de préparation n'a pas encore été remplie par le bureau."}</p></section>`;
+  else h+=`<section class="ftc"><p class="sub">${err||"La feuille de chargement n'a pas encore été remplie par le bureau."}</p></section>`;
   if(mt&&window.mtPoseHtml)h+=`<section class="ftc ftmt"><div class="mtlire">${mtPoseHtml(mt.mt,j)}</div></section>`;
   else h+=`<section class="ftc"><p class="sub">Pas de métré tablette sur ce chantier : les habillages et croquis sont sur la fiche de métré.</p></section>`;
   corps.innerHTML=h;aPrendre(corps.querySelector("#ftstock"),d,j,id,mt)}
-// consommables à charger : liste de la fiche de préparation (cochés « chargé » par l'équipe) et du métré tablette, avec
+// consommables à charger : liste de la feuille de chargement (cochés « chargé » par l'équipe) et du métré tablette, avec
 // l'article du stock correspondant, la quantité disponible et son emplacement s'il est noté (Steven, 23/11/2026)
 const nrmS=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const FAMS=[[/vis|cheville|ancrage/,/vis|cheville/],[/silicone|mastic/,/silicone|mastic/],[/compri|mousse impr|membrane|etanch/,/etanch|compri|membrane/],[/mousse pu/,/mousse/],[/cale/,/cale/],[/adhesif|scotch|ruban/,/adhes/],[/bache|protection|film|carton/,/protection/],[/nettoy|chiffon|alcool/,/nettoy|entretien/]];
@@ -195,7 +195,7 @@ async function recepTel(d,j){const id=openId;let R;
       const garderR={...R,le:new Date().toISOString(),par:me};let ok=false;
       for(let n=0;n<6&&!ok;n++){const{data:row,error:e1}=await sb.from("chantiers").select("data,version").eq("id",id).single();if(e1)throw e1;
         const data=row.data||{},docs=(data.docs||[]).map(x=>({...x})),i=docs.findIndex(x=>x.id===d.id);if(i<0)throw new Error("fiche introuvable");
-        docs[i]={...docs[i],id:path,name:docs[i].name&&/\.pdf$/i.test(docs[i].name)?docs[i].name:"Réception de chantier.pdf",size:bytes.length,at:today(),by:me,traite:false,rempli:{reste:0,total:1,le:today()},recep:garderR};
+        docs[i]={...docs[i],id:path,name:docs[i].name&&/\.pdf$/i.test(docs[i].name)?docs[i].name:"PV de réception.pdf",size:bytes.length,at:today(),by:me,traite:false,rempli:{reste:0,total:1,le:today()},recep:garderR};
         const steps={...(data.steps||{})};if(!(steps.recep&&steps.recep.d))steps.recep={d:today(),by:me};
         const{data:upd,error:e2}=await sb.from("chantiers").update({data:{...data,docs,steps}}).eq("id",id).eq("version",row.version).select("id");if(e2)throw e2;
         ok=!!(upd&&upd.length);if(ok){chantiers.set(id,{...data,docs,steps});d.id=path}}
@@ -212,7 +212,7 @@ async function recepPdf(R,j,id){const{PDFDocument,StandardFonts,rgb}=PDFLib,doc=
   const lignes=(t,f,s,w)=>{const mots=pdfTxt(t).split(/\s+/),L=[];let c="";for(const m of mots){const e=c?c+" "+m:m;if(f.widthOfTextAtSize(e,s)>w&&c){L.push(c);c=m}else c=e}if(c)L.push(c);return L};
   const txt=(t,{f=F,s=10,c=rgb(.11,.15,.2),x=M,w=W-2*M,g=3}={})=>{for(const l of lignes(t,f,s,w)){place(s+g);pg.drawText(l,{x,y:y-s,size:s,font:f,color:c});y-=s+g}};
   const titre=t=>{y-=6;place(24);pg.drawText(pdfTxt(t).toUpperCase(),{x:M,y:y-11,size:11,font:B,color:bleu});y-=17;pg.drawLine({start:{x:M,y},end:{x:W-M,y},thickness:.6,color:bleu});y-=6};
-  pg.drawText("Réception de chantier",{x:M,y:y-20,size:20,font:B,color:bleu});pg.drawText(pdfTxt("MGDS Menuiserie · "+new Date().toLocaleDateString("fr-FR")),{x:W-M-170,y:y-14,size:10,font:F,color:gris});y-=34;
+  pg.drawText("PV de réception",{x:M,y:y-20,size:20,font:B,color:bleu});pg.drawText(pdfTxt("MGDS Menuiserie · "+new Date().toLocaleDateString("fr-FR")),{x:W-M-170,y:y-14,size:10,font:F,color:gris});y-=34;
   txt((j.clientNom||j.client||id)+" · "+(j.client||"").replace(/^.*?(D\d{9}[a-z]?).*$/i,"devis $1"),{f:B,s:11});txt(addrOf(j)||"",{c:gris});txt("Chef d'équipe : "+(R.chef||"")+" · fin de chantier le "+new Date().toLocaleDateString("fr-FR"),{c:gris});
   titre("Pour tout le chantier");COMMUNS.forEach((p,k)=>{const v=R.pt[k];txt((v==="ok"?"OK":v==="nc"?"À REPRENDRE":v==="so"?"Sans objet":"Non contrôlé")+" — "+p+(v==="nc"&&R.ptNote[k]?" : "+R.ptNote[k]:""),{c:v==="nc"?orange:v==="ok"?vert:gris})});
   titre("Contrôle produit par produit");R.prod.forEach(p=>{const L=REC[p.f]||REC.fen,n=L.filter(x=>p.c[x]).length,manq=L.filter(x=>!p.c[x]);

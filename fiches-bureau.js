@@ -1,5 +1,5 @@
 // ---------- Fiches au format HTML aussi dans l'appli du bureau (Steven, 25/11/2026) ----------
-// « On doit tous avoir le même niveau d'information » : la préparation et la réception de chantier (fiches-tel.js, écrites
+// « On doit tous avoir le même niveau d'information » : la préparation et le PV de réception (fiches-tel.js, écrites
 // pour l'appli des poseurs) s'ouvrent aussi ici, avec les mêmes écrans. Ce fichier fournit à fiches-tel.js ce que
 // poseurs.html lui donne (sb, chantiers, loadPlanning, nameOf, parse) et adapte les fenêtres et le retour arrière.
 (()=>{

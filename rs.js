@@ -1,4 +1,4 @@
-// ---------- Réception de support (chantier neuf) au format HTML (Steven, 25/11/2026) ----------
+// ---------- Contrôle support (chantier neuf) au format HTML (Steven, 25/11/2026) ----------
 // Fiche faite AVANT la pose, par Yannick ou Steven (le métré des chantiers neufs) — à ne pas confondre avec la réception de
 // chantier, après la pose. Même principe que le métré tablette : les données sont rangées dans la fiche Support du chantier
 // (docs[].rs), reprises de la fiche PDF pré-remplie d'après le devis (repère, libellé, cote devis, infos), et la fiche se
@@ -24,13 +24,38 @@ async function depuisPdf(j,d){const rs={ch:{},sp:{},men:[],syn:{},sig:{},cree:to
     rs.ch={client:g("client_nom"),adresse:g("adresse_chantier"),devis:g("devis"),commercial:g("commercial"),ctrl:g("controleur"),date:F.date_visite||"",lot:F.rem_lot||"",macon:F.macon||"",moe:F.rem_moe||""};
     for(let n=1;n<=40;n++){const rep=F["repere_"+n],des=F["designation_"+n];if(rep===undefined&&des===undefined)continue;if(!(rep||des||F["dimdevis_"+n]))continue;
       rs.men.push(nouv(rep,des,F["dimdevis_"+n]||"",F["rem_info_"+n]||""))}}catch(_){}
-  // fiche PDF sans menuiseries de réception de support (ex. ancien métré passé en Support quand le chantier est devenu neuf) :
+  // fiche PDF sans menuiseries de contrôle support (ex. ancien métré passé en Support quand le chantier est devenu neuf) :
   // les lignes sont reprises comme le métré tablette (repère, libellé, cote)
   if(!rs.men.length&&window.mtLignes){try{const{prod}=await mtLignes(j,d);prod.forEach(p=>rs.men.push(nouv(p.r,p.d,p.cote,"")))}catch(_){}}
   if(!rs.ch.client){rs.ch.client=j.clientNom||j.client||"";rs.ch.adresse=[j.adresse,j.ville].filter(Boolean).join(", ");rs.ch.commercial=j.commercial||""}
   if(!rs.ch.devis){const m=/D\d{9}\w?/.exec(j.client||"");rs.ch.devis=m?m[0]:""}
   return rs}
 const nouv=(r,d,cote,info)=>({k:Math.random().toString(36).slice(2,9),r:r||"",d:d||"",cote:cote||"",info:info||"",v:{},fa:{},fac:{},ph:[]});
+// ---------- général du chantier et consommables (Steven, 17/12/2026) ----------
+// rs.gen = {acc (accès, protections : même bloc que le métré), et (étanchéité), fix (visserie)} ; chaque menuiserie est « comme
+// le général » sauf particularité (m.etG = false, m.et ; m.fixP = fixation particulière en clair). Repris par la feuille de
+// chargement (index.html doJoinSupport, via rsSupData).
+const COMPS=["3x7x15","3x7x20","4x11","5x14","9x20 ISO-BLOCO","Aucune"],SILS=["Blanc","Gris clair","Gris alu","Gris 7016","Ton pierre","Bronze","Noir","Transparent"];
+const FIXT=["Vis béton","Vis SFS","Chevilles + vis","Pattes de fixation","Fournies avec les menuiseries"];
+const genOf=rs=>{const g=rs.gen=rs.gen||{};g.acc=g.acc||{};g.acc.prot=g.acc.prot||[];g.acc.mat=g.acc.mat||[];g.et=g.et||{};g.fix=g.fix||{};return g};
+const etTxt=e=>[e.comp&&e.comp!=="Aucune"&&"compribande "+e.comp,e.silE&&"silicone ext. "+e.silE,e.silI&&e.silI!=="Aucun"&&"silicone int. "+(e.silI==="Idem ext."?(e.silE||""):e.silI),
+  e.mou&&e.mou!=="Aucune"&&"mousse PU",e.mem&&e.mem!=="Aucune"&&"membrane "+e.mem].filter(Boolean).join(" + ");
+const fixTxt=f=>f.t==="Fournies avec les menuiseries"?"fournies avec les menuiseries":f.t?[f.t+(f.l?" "+f.l+" mm":""),(f.n||1)+" vis tous les "+(f.esp||400)+" mm",f.txt].filter(Boolean).join(" · "):(f.txt||"");
+const hC=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return(h>>>0).toString(36)};
+const capi=x=>x?x[0].toUpperCase()+x.slice(1):"";
+// données pour la feuille de chargement, au format de la lecture de la fiche PDF (index.html supRead)
+window.rsSupData=rs0=>{const rs=JSON.parse(JSON.stringify(rs0||{})),g=genOf(rs),sp=rs.sp||{},f=g.fix,L=(a,b)=>a||b?(a||"?")+" × "+(b||"?"):"";
+  const fixF=f.t?f.t==="Fournies avec les menuiseries":sp.fix==="Fournies avec les menuiseries",fixM=f.t?!fixF:sp.fix==="À prévoir par MGDS";
+  const base=etTxt(g.et)||(rs.syn||{}).etanch||"";
+  const rows=(rs.men||[]).map((m,i)=>{const v=m.v||{},sp2=m.etG===false,et=sp2?etTxt(m.et||{}):base;
+    const def=Object.entries(FA).map(([k,l])=>+(m.fa||{})[k]>0||(m.fac||{})[k]?l.toLowerCase()+" "+((m.fac||{})[k]||"")+((m.fa||{})[k]?" ("+m.fa[k]+" mm)":""):"").filter(Boolean);
+    const rej={"Aligné nu intérieur":"rejingot aligné nu int.","Débord intérieur":"rejingot en débord int.","Non conforme":"rejingot non conforme"}[v.rej]||"";
+    return{rep:m.r||"Menuiserie n° "+(i+1),des:[m.d,m.cote&&"devis "+m.cote].filter(Boolean).join(" · "),cde:L(v.cl,v.chh),brut:L(v.bl,v.bh),dims:[L(v.cl,v.chh),L(v.bl,v.bh),m.cote],
+      pose:sp.pose?[capi(sp.pose.toLowerCase())]:[],all:v.all||"",etanch:et,etSp:sp2,
+      pts:[et&&"Étanchéité : "+et+(sp2&&base?" (au lieu de la base)":""),v.vr==="Conforme"?"VR conforme":v.vr==="Non conforme"?"VR non conforme":"",rej?rej+(v.rejc?" (cote "+v.rejc+" mm)":""):"",
+        def.length?"Défauts : "+def.join(" · "):"",v.obs&&"Réserve : "+v.obs,m.fixP&&"Fixation particulière : "+m.fixP,m.info].filter(Boolean)}});
+  const S={mat:sp.mat?[sp.mat.toLowerCase()]:[],pose:sp.pose?[sp.pose.toLowerCase()]:[],macon:(rs.ch||{}).macon||"",fixF,fixM,fixType:f.t?fixTxt(f):(sp.fixType||""),etBase:base,rows,acc:g.acc};
+  S.h=hC(JSON.stringify(S));return S};
 
 // ---------- enregistrement ----------
 function docOf(){const j=jobs.get(S.jid);return j&&(j.docs||[]).find(d=>d.id===S.did)}
@@ -53,11 +78,14 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&S&&S.dirty
 window.rsOpen=async(jid,did)=>{const j=jobs.get(jid),d=j&&(j.docs||[]).find(x=>x.id===did);if(!d)return;
   let rs=d.rs?JSON.parse(JSON.stringify(d.rs)):null,neuf=false;if(!rs){rs=await depuisPdf(j,d);neuf=true}
   rs.men.forEach(m=>{m.v=m.v||{};m.fa=m.fa||{};m.fac=m.fac||{};m.ph=m.ph||[]});rs.sp=rs.sp||{};rs.syn=rs.syn||{};rs.sig=rs.sig||{};
+  if(!rs.gen){const g=genOf(rs);if(rs.sp.fix==="Fournies avec les menuiseries")g.fix.t=rs.sp.fix;if(rs.sp.fixType)g.fix.txt=rs.sp.fixType;
+    g.acc.contact=[j.clientNom||"",j.tel||""].filter(Boolean).join(" · ");neuf=neuf||!ro()}
   if(!rs.ch.date&&!ro())rs.ch.date=today();if(!rs.ch.ctrl&&!ro()&&window.mgdsProfil)rs.ch.ctrl=mgdsProfil.nom||"";
-  S={jid,did,rs,cur:"ch",dirty:false};$r("rstitre").textContent="Réception de support · "+(j.client||"");$r("rssous").textContent=rs.ch.adresse||"";
+  S={jid,did,rs,cur:"ch",dirty:false};$r("rstitre").textContent="Contrôle support · "+(j.client||"");$r("rssous").textContent=rs.ch.adresse||"";
   $r("rsov").hidden=false;$r("rsov").classList.toggle("ro",ro());document.body.style.overflow="hidden";draw();
-  if(neuf&&!ro()){S.dirty=true;save();toast(rs.men.length?rs.men.length+" menuiserie"+(rs.men.length>1?"s reprises":" reprise")+" de la fiche PDF":"Fiche créée : ajoutez les menuiseries")}};
-window.rsClose=async()=>{if(!S)return;if(S.dirty||S.saving){for(let n=0;n<40&&S.saving;n++)await new Promise(r=>setTimeout(r,150));if(S.dirty)await save()}S=null;$r("rsov").hidden=true;document.body.style.overflow="";if(typeof renderSheet==="function")renderSheet()};
+  if(neuf&&!ro()&&!d.rs){S.dirty=true;save();toast(rs.men.length?rs.men.length+" menuiserie"+(rs.men.length>1?"s reprises":" reprise")+" de la fiche PDF":"Fiche créée : ajoutez les menuiseries")}};
+window.rsClose=async()=>{if(!S)return;if(S.dirty||S.saving){for(let n=0;n<40&&S.saving;n++)await new Promise(r=>setTimeout(r,150));if(S.dirty)await save()}const jid=S.jid;S=null;
+  if(!ro()&&window.supMaj)setTimeout(()=>supMaj(jid),400);$r("rsov").hidden=true;document.body.style.overflow="";if(typeof renderSheet==="function")renderSheet()};
 
 // ---------- champs ----------
 function seg(lab,opts,get,set,oblig){const w=document.createElement("div");w.className="ch"+(oblig&&!get()?" vide":"");w.innerHTML=`<span>${E(lab)}</span>`;const d=document.createElement("div");d.className="seg";
@@ -75,8 +103,9 @@ const defauts=m=>Object.keys(FA).filter(k=>+m.fa[k]>0||m.fac[k]).length+(m.v.vr=
 function liste(){const L=$r("rsliste"),rs=S.rs,ok=m=>m.v.bl&&m.v.bh&&m.v.vr&&m.v.rej;
   const it=(k,t,s,cl="")=>`<button type="button" class="it ${cl}" data-k="${k}" aria-current="${S.cur===k}"><b>${t}</b><small>${s}</small></button>`;
   L.innerHTML=it("ch","Chantier",E([rs.ch.ctrl,rs.ch.date?fr(rs.ch.date):""].filter(Boolean).join(" · ")||"contrôleur, date, intervenants"))
+   +it("gen","Général du chantier",E([genOf(rs).acc.acces?"accès":"",genOf(rs).acc.prot.length?"protections":"",etTxt(genOf(rs).et)?"étanchéité":"étanchéité à choisir",genOf(rs).fix.t?"fixations":"fixations à choisir"].filter(Boolean).join(" · ")),etTxt(genOf(rs).et)&&genOf(rs).fix.t?"":"afaire")
    +it("sp","Support et pose",E([rs.sp.marque,rs.sp.mat,rs.sp.pose].filter(Boolean).join(" · ")||"marque, support, pose, fixations"),!(rs.sp.marque&&rs.sp.mat&&rs.sp.pose)?"afaire":"")
-   +rs.men.map((m,i)=>{const n=defauts(m),e=ecart(m).length;return it(String(i),E(m.r||"Menuiserie "+(i+1)),E(m.cote||m.d||"")+(e?" · ⚠ écart de cote":"")+(n?` · ${n} réserve${n>1?"s":""}`:ok(m)?" · ✓":""),ok(m)?(n||e?"res":"okk"):"afaire")}).join("")
+   +rs.men.map((m,i)=>{const n=defauts(m),e=ecart(m).length;return it(String(i),E(m.r||"Menuiserie "+(i+1)),E(m.cote||m.d||"")+(e?" · ⚠ écart de cote":"")+(m.etG===false||m.fixP?" · ⚠ particularité":"")+(n?` · ${n} réserve${n>1?"s":""}`:ok(m)?" · ✓":""),ok(m)?(n||e?"res":"okk"):"afaire")}).join("")
    +(ro()?"":`<button type="button" class="ajout" data-k="add">＋ Ajouter une menuiserie</button>`)
    +it("syn","Synthèse et signature",rs.syn.conf?E(rs.syn.conf)+(rs.sig.ctrl&&rs.sig.ctrl.img?" · signée":" · à signer"):"à faire",rs.syn.conf&&rs.sig.ctrl&&rs.sig.ctrl.img?"okk":"afaire");
   L.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{if(b.dataset.k==="add"){S.rs.men.push(nouv("","","",""));S.cur=String(S.rs.men.length-1);sched()}else S.cur=b.dataset.k;draw();$r("rsfiche").scrollTop=0});
@@ -90,9 +119,17 @@ function draw(){liste();const f=$r("rsfiche");f.innerHTML="";const rs=S.rs;
     if(rs.sp.marque==="Autre")c.appendChild(txt("Marque (autre)",()=>rs.sp.marqueA,v=>rs.sp.marqueA=v));
     c.appendChild(seg("Matériau du support",["Parpaing creux","Béton","Brique creuse","Brique pleine","Bois","Acier"],()=>rs.sp.mat,v=>rs.sp.mat=v,1));
     c.appendChild(seg("Pose",["Applique intérieure","Applique extérieure","Tunnel au nu intérieur","Tunnel au nu extérieur"],()=>rs.sp.pose,v=>rs.sp.pose=v,1));
-    c.appendChild(seg("Fixations",["Fournies avec les menuiseries","À prévoir par MGDS"],()=>rs.sp.fix,v=>rs.sp.fix=v));
-    c.appendChild(txt("Type de fixation",()=>rs.sp.fixType,v=>rs.sp.fixType=v));g.appendChild(c);
+    g.appendChild(c);g.insertAdjacentHTML("beforeend",`<p class="sub">Fixations, étanchéité, accès et protections : dans <b>Général du chantier</b>.</p>`);
     g.insertAdjacentHTML("beforeend",`<p class="sub"><b>Commande</b> = cotes TABLEAU en applique · cotes HORS TOUT en tunnel.</p>`);f.appendChild(g);f.appendChild(legende());return}
+  if(S.cur==="gen"){const G=genOf(rs);
+    f.insertAdjacentHTML("beforeend",`<div class="ftete"><h2>Général du chantier</h2></div><p class="sub">Rempli une seule fois pour tout le chantier : repris sur la feuille de chargement. Une menuiserie différente se note dans sa fiche (« Particularité »).</p>`);
+    if(window.mtAccBloc)f.appendChild(mtAccBloc(G.acc,sched,draw,ro()));
+    const g=grp("Étanchéité","<p class=\"sub\">Pour toutes les menuiseries, sauf particularité.</p>"),c=champs();etSegs(c,G.et);g.appendChild(c);f.appendChild(g);
+    const g2=grp("Fixations (visserie)"),c2=champs();c2.appendChild(seg("Type",FIXT,()=>G.fix.t,v=>G.fix.t=v,1));
+    if(G.fix.t&&G.fix.t!=="Fournies avec les menuiseries"){c2.appendChild(txt("Longueur (mm)",()=>G.fix.l,v=>G.fix.l=v,{mm:1}));c2.appendChild(txt("Espacement entre fixations (mm)",()=>G.fix.esp,v=>G.fix.esp=v,{mm:1}));
+      c2.appendChild(txt("Vis par point de fixation",()=>G.fix.n,v=>G.fix.n=v,{mm:1}))}
+    c2.appendChild(txt("Précision",()=>G.fix.txt,v=>G.fix.txt=v,{large:1}));g2.appendChild(c2);
+    g2.insertAdjacentHTML("beforeend",`<p class="sub">Quantité calculée sur les montants et la traverse haute de chaque menuiserie (espacement par défaut 400 mm).</p>`);f.appendChild(g2);return}
   if(S.cur==="syn"){const g=grp("Synthèse de la réception"),c=champs(),n=rs.men.reduce((s,m)=>s+defauts(m),0),e=rs.men.reduce((s,m)=>s+ecart(m).length,0);
     g.insertAdjacentHTML("beforeend",`<p class="sub">${rs.men.length} menuiserie${rs.men.length>1?"s":""} · ${n} réserve${n>1?"s":""} relevée${n>1?"s":""}${e?` · <b class="rouge">${e} écart${e>1?"s":""} de cote avec le devis</b>`:""}</p>`);
     c.appendChild(seg("Support",["Conforme","Conforme avec réserves","Non conforme : pose impossible en l'état"],()=>rs.syn.conf,v=>rs.syn.conf=v,1));
@@ -115,9 +152,19 @@ function draw(){liste();const f=$r("rsfiche");f.innerHTML="";const rs=S.rs;
       b.onclick=()=>{const a=new Set((m.fac[k]||"").split("+").filter(Boolean));a.has(c)?a.delete(c):a.add(c);m.fac[k]=[...a].sort().join("+");sched();draw()};d.appendChild(b)});
     const i2=document.createElement("input");i2.inputMode="numeric";i2.placeholder="mm";i2.className="mm";i2.value=m.fa[k]||"";i2.disabled=ro();i2.oninput=()=>{m.fa[k]=i2.value.replace(/[^\d]/g,"");sched();liste()};d.appendChild(i2);w.appendChild(d);c3.appendChild(w)});
   g3.appendChild(c3);f.appendChild(g3);
+  f.appendChild(consoBloc(m));
   const g4=grp("Observations et photos"),c4=champs();c4.appendChild(txt("Observations / réserves (vide = support conforme)",()=>m.v.obs,v=>{m.v.obs=v;liste()},{large:1,area:1}));g4.appendChild(c4);g4.appendChild(photos(m));f.appendChild(g4);
   if(!ro()){const z=document.createElement("div");z.className="acts";z.innerHTML=`<button type="button" class="b2 rouge">Retirer cette menuiserie</button>`;
     z.firstChild.onclick=()=>{if(!confirm("Retirer « "+(m.r||"menuiserie "+(i+1))+" » de la fiche ?"))return;rs.men.splice(i,1);S.cur=rs.men.length?String(Math.min(i,rs.men.length-1)):"syn";sched();draw()};f.appendChild(z)}}
+function etSegs(c,e){c.appendChild(seg("Compribande",COMPS,()=>e.comp,v=>e.comp=v,1));c.appendChild(seg("Silicone extérieur",SILS,()=>e.silE,v=>e.silE=v,1));
+  c.appendChild(seg("Silicone intérieur",["Blanc","Idem ext.","Aucun"],()=>e.silI,v=>e.silI=v,1));c.appendChild(seg("Mousse PU",["Normale","Coupe-feu","Aucune"],()=>e.mou,v=>e.mou=v));
+  c.appendChild(seg("Membrane",["Aucune","ME111","ME220","Techpro intérieure"],()=>e.mem,v=>e.mem=v))}
+function consoBloc(m){const G=genOf(S.rs),g=grp("Consommables"),part=m.etG===false||!!m.fixP,w=document.createElement("div");w.className="herite"+(part?" part":"");
+  if(!part){w.innerHTML=`<p>✓ <b>Comme le général du chantier</b> : ${E([etTxt(G.et),fixTxt(G.fix)&&"fixations "+fixTxt(G.fix)].filter(Boolean).join(" · ")||"rien de choisi pour l'instant dans « Général du chantier »")}</p>`+(ro()?"":`<button type="button" class="b2">Particularité pour cette menuiserie</button>`);
+    const b=w.querySelector("button");if(b)b.onclick=()=>{m.etG=false;m.et=JSON.parse(JSON.stringify(G.et));sched();draw()};g.appendChild(w);return g}
+  w.innerHTML=`<p>⚠ <b>Particularité de cette menuiserie</b></p>`+(ro()?"":`<button type="button" class="b2">Revenir au général</button>`);
+  const b=w.querySelector("button");if(b)b.onclick=()=>{delete m.etG;delete m.et;delete m.fixP;sched();draw()};g.appendChild(w);
+  const c=champs();m.et=m.et||{};etSegs(c,m.et);c.appendChild(txt("Fixation particulière",()=>m.fixP,v=>m.fixP=v,{large:1}));g.appendChild(c);return g}
 // croquis de la fiche PDF d'origine (croquis/A0.png … N4.png), Steven, 04/12/2026 : « sans les croquis, la légende est compliquée »
 const croq=(c,cls="")=>`<img class="croq ${cls}" src="croquis/${c}.png" alt="${E(c+" : "+(LEG[c]||""))}" loading="lazy">`;
 function legende(){const g=grp("Références des croquis");const s=(c,lab)=>`<div class="leg">${croq(c)}<div><b>${c}</b> <span>${E(lab)}</span></div></div>`;
@@ -145,11 +192,12 @@ function ficheDoc(rs,j){const L=(l,v)=>v?`<tr><th>${E(l)}</th><td>${E(v)}</td></
   const men=rs.men.map((m,i)=>{const fa=Object.entries(FA).map(([k,l])=>+m.fa[k]>0||m.fac[k]?`${l} : ${m.fac[k]||""} ${m.fa[k]?m.fa[k]+" mm":""}`:"").filter(Boolean).join(" · ");
     const ec=ecart(m);return`<section class="pp"><h2>Menuiserie n° ${i+1} · ${E(m.r)} <small>${E(m.d)}</small></h2><table>${L("Cote devis",m.cote)}${L("Infos devis",m.info)}
       ${L("Brutes (contrôle)",m.v.bl||m.v.bh?(m.v.bl||"?")+" × "+(m.v.bh||"?")+" mm":"")}${L("Commande",m.v.cl||m.v.chh?(m.v.cl||"?")+" × "+(m.v.chh||"?")+" mm":"")}${L("Allège",m.v.all?m.v.all+" mm":"")}
-      ${L("Réservation VR",m.v.vr)}${L("Rejingot",[m.v.rej,m.v.rejc?m.v.rejc+" mm":"",m.v.rejr].filter(Boolean).join(" · "))}${L("FA / FN",fa||"OK")}${L("Écart avec le devis",ec.join(" · "))}${L("Observations",m.v.obs||"Support conforme")}${m.ph.length?L("Photos",m.ph.length+" dans la fiche de l'appli"):""}</table></section>`}).join("");
+      ${L("Réservation VR",m.v.vr)}${L("Rejingot",[m.v.rej,m.v.rejc?m.v.rejc+" mm":"",m.v.rejr].filter(Boolean).join(" · "))}${L("FA / FN",fa||"OK")}${L("Écart avec le devis",ec.join(" · "))}${m.etG===false?L("Étanchéité particulière",etTxt(m.et||{})):""}${L("Fixation particulière",m.fixP)}${L("Observations",m.v.obs||"Support conforme")}${m.ph.length?L("Photos",m.ph.length+" dans la fiche de l'appli"):""}</table></section>`}).join("");
   const sg=(k,l)=>{const v=rs.sig[k];return v&&v.img?`<div class="sg"><b>${E(l)}</b><img src="${v.img}" alt=""><small>le ${E(fr(v.le))}</small></div>`:""};
-  return`<header><b>Réception de support – chantier neuf</b><span>MGDS · ${E(rs.ch.devis||"")} · ${E(new Date().toLocaleDateString("fr-FR"))}</span></header>
+  return`<header><b>Contrôle support – chantier neuf</b><span>MGDS · ${E(rs.ch.devis||"")} · ${E(new Date().toLocaleDateString("fr-FR"))}</span></header>
+   ${(()=>{const A=genOf(rs).acc;return`<section class="pp"><h2>Accès et protections</h2><table>${L("Contact sur place",A.contact)}${L("Accès, stationnement",A.acces)}${L("Horaires, clés, code",A.horaires)}${L("Protections",[...A.prot,A.protA].filter(Boolean).join(" · "))}${L("Matériel",[...A.mat,A.loc].filter(Boolean).join(" · "))}${L("Accessoires",A.accs)}</table></section>`})()}
    <section class="pp"><h2>Chantier</h2><table>${L("Client",rs.ch.client)}${L("Adresse",rs.ch.adresse)}${L("N° devis",rs.ch.devis)}${L("Commercial",rs.ch.commercial)}${L("Contrôlé par",rs.ch.ctrl)}${L("Date de visite",rs.ch.date?fr(rs.ch.date):"")}${L("Lot",rs.ch.lot)}${L("Gros œuvre",rs.ch.macon)}${L("Maître d'œuvre",rs.ch.moe)}</table></section>
-   <section class="pp"><h2>Support et pose</h2><table>${L("Marque",rs.sp.marque==="Autre"?rs.sp.marqueA||"Autre":rs.sp.marque)}${L("Support",rs.sp.mat)}${L("Pose",rs.sp.pose)}${L("Fixations",[rs.sp.fix,rs.sp.fixType].filter(Boolean).join(" · "))}</table>
+   <section class="pp"><h2>Support et pose</h2><table>${L("Marque",rs.sp.marque==="Autre"?rs.sp.marqueA||"Autre":rs.sp.marque)}${L("Support",rs.sp.mat)}${L("Pose",rs.sp.pose)}${L("Étanchéité",etTxt(genOf(rs).et))}${L("Fixations",genOf(rs).fix.t?fixTxt(genOf(rs).fix):[rs.sp.fix,rs.sp.fixType].filter(Boolean).join(" · "))}</table>
    <p class="lg">${Object.entries(LEG).map(([c,l])=>`<b>${c}</b> ${E(l)}`).join(" · ")}</p></section>${men}
    <section class="pp"><h2>Synthèse</h2><table>${L("Support",rs.syn.conf)}${L("Étanchéité",rs.syn.etanch)}${L("Remarques",rs.syn.rem)}</table><div class="sgs">${sg("ctrl","Contrôlé par "+(rs.ch.ctrl||""))}${sg("macon","Gros œuvre")}</div></section>`}
 function imprimer(){const j=jobs.get(S.jid)||{};$r("rsprint").innerHTML=ficheDoc(S.rs,j);
@@ -173,6 +221,7 @@ const css=`#rsov[hidden]{display:none!important}#rsov{position:fixed;inset:0;z-i
 #rsov .champs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 14px}
 #rsov .ch{display:grid;gap:4px;font-size:13.5px;color:var(--muted,#6e6e73)}#rsov .ch.large{grid-column:1/-1}#rsov .ch.vide>span::after{content:" •";color:#c0392b}
 #rsov .ch input,#rsov .ch textarea{font:16px inherit;padding:9px 10px;border-radius:10px;border:1px solid var(--line,#d2d2d7);background:var(--bg,#fff);color:var(--ink,#1d1d1f)}#rsov .ch textarea{min-height:70px}
+#rsov .herite{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#eaf6ec;border:1px solid #9fd3a8;border-radius:10px;padding:8px 12px;margin:4px 0 10px}#rsov .herite.part{background:#fff4e5;border-color:#f0b46a}#rsov .herite p{margin:0;flex:1 1 260px}
 #rsov .seg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#rsov .seg button{font:600 14px inherit;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line,#d2d2d7);background:var(--surface,#fff);color:var(--ink,#1d1d1f);cursor:pointer}
 #rsov .seg button[aria-pressed="true"]{background:#10407e;border-color:#10407e;color:#fff}#rsov .seg input.mm{width:80px;font:16px inherit;padding:8px;border-radius:10px;border:1px solid var(--line,#d2d2d7)}
 #rsov .ch.fa.def>span{color:#c96a2c;font-weight:700}#rsov .alerte{background:#fdecea;color:#8a1c12;border-radius:10px;padding:8px 10px;font-size:14px}#rsov .rouge{color:#c0392b}
@@ -192,8 +241,8 @@ const css=`#rsov[hidden]{display:none!important}#rsov{position:fixed;inset:0;z-i
  #rsprint table{border-collapse:collapse;width:100%}#rsprint th,#rsprint td{text-align:left;border-bottom:1px solid #e3e8ef;padding:3px 6px;vertical-align:top}#rsprint th{width:32%;color:#566070;font-weight:600}
  #rsprint .lg{font-size:9.5px;color:#566070}#rsprint .sgs{display:flex;gap:30px;margin-top:10px}#rsprint .sg img{display:block;max-width:220px}@page{size:A4;margin:12mm}}`;
 const st=document.createElement("style");st.textContent=css;document.head.appendChild(st);
-const ov=document.createElement("div");ov.id="rsov";ov.hidden=true;ov.setAttribute("role","dialog");ov.setAttribute("aria-label","Réception de support");
-ov.innerHTML=`<div class="mbar"><b id="rstitre">Réception de support</b><span class="s" id="rssous"></span><span class="s" id="rsglob"></span><span class="sp"></span><span id="rsetat"></span><button type="button" id="rssv">💾 Enregistrer</button><button type="button" id="rspr">🖨️ Imprimer / PDF</button><button type="button" id="rsx">Fermer</button></div>
+const ov=document.createElement("div");ov.id="rsov";ov.hidden=true;ov.setAttribute("role","dialog");ov.setAttribute("aria-label","Contrôle support");
+ov.innerHTML=`<div class="mbar"><b id="rstitre">Contrôle support</b><span class="s" id="rssous"></span><span class="s" id="rsglob"></span><span class="sp"></span><span id="rsetat"></span><button type="button" id="rssv">💾 Enregistrer</button><button type="button" id="rspr">🖨️ Imprimer / PDF</button><button type="button" id="rsx">Fermer</button></div>
  <div class="corps"><nav class="liste" id="rsliste" aria-label="Parties de la fiche"></nav><div class="fiche" id="rsfiche"></div></div>`;
 document.body.appendChild(ov);const pr=document.createElement("div");pr.id="rsprint";document.body.appendChild(pr);
 $r("rsx").onclick=()=>rsClose();$r("rssv").onclick=()=>{if(S&&!ro()){S.dirty=true;save()}};$r("rspr").onclick=()=>{save();imprimer()};

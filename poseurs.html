@@ -336,7 +336,7 @@ async function vStock(v){
   $("stk-libre").addEventListener("input",e=>{stkLibre=e.target.value});
 }
 const FICHES=["Préparation","Métré","Plans d'exé","Réception"]; // réception de fin de chantier en dernier
-const FICHE_L={"Préparation":"Fiche de préparation","Métré":"Fiche de métré","Réception":"Fiche de réception","Plans d'exé":"Plans d'exé"};
+const FICHE_L={"Préparation":"Feuille de chargement","Métré":"Fiche de métré","Réception":"Fiche de réception","Plans d'exé":"Plans d'exé"};
 async function openSheet(id){
   openId=id;const s=$("sheet");s.hidden=false;document.body.style.overflow="hidden";
   s.innerHTML=`<div class="bar"><button class="btn ghost" data-close aria-label="Retour">◀ Retour</button><b>${esc(jobName(id))}</b></div><div class="wrap" id="sheetbody"><p class="sub">Chargement…</p></div>`;
