@@ -764,10 +764,20 @@ const LATE=[
  [j=>facsOf(j).some(f=>f.fac&&f.fac.d&&!(f.paye&&f.paye.d)&&days(f.fac.d)>30),"paye",j=>{const f=facsOf(j).find(f=>f.fac&&f.fac.d&&!(f.paye&&f.paye.d)&&days(f.fac.d)>30);return"Facture « "+(f.t||"partielle")+" » impayée depuis "+days(f.fac.d)+" j"}],
  [j=>!hasFacs(j)&&sd(j,"facture")&&!sd(j,"paye")&&days(sd(j,"facture"))>30,"paye",j=>"Facture impayée depuis "+days(sd(j,"facture"))+" j"]];
 // Logistique à commander à l'avance (Marine) : alerte quand la date de besoin approche et que ce n'est pas commandé
-const LOGI={machine:["Location machine / nacelle",14],echaf:["Échafaudage",14],voirie:["Demande de voirie (mairie)",21],transport:["Transport dépôt → chantier",7]};
-const logiOf=j=>j.logi||[];
+// Steven, 17/12/2026 : matériel de levage ou transport noté par Yannick (page « Général du chantier » du métré ou du contrôle
+// support) = ligne ajoutée toute seule ici et alerte dans « À faire – Marine », qui réserve au moins 2 semaines avant le chantier.
+// L'alerte apparaît 1 semaine avant cette limite. Une ligne automatique retirée à la main est gardée « off » (elle ne revient pas).
+const LOGI={machine:["Location machine / nacelle",14],echaf:["Échafaudage",14],levage:["Monte-matériaux / levage",14],voirie:["Demande de voirie (mairie)",21],transport:["Transport (camion grue, plateau)",14]};
+const LOGI_AV=7,LOGI_MAT={"Échafaudage":"echaf","Nacelle":"machine","Monte-matériaux":"levage","Transport (camion grue, plateau)":"transport"};
+function logiAuto(j){const docs=j.docs||[],M=[...docs].reverse().find(x=>x.mt&&x.mt.gen),R=[...docs].reverse().find(x=>x.rs&&x.rs.gen),o={};
+  [[M&&M.mt.gen.acc,"métré"],[R&&R.rs.gen.acc,"contrôle support"]].forEach(([A,src])=>{if(!A)return;(A.mat||[]).forEach(m=>{const k=LOGI_MAT[m];if(k&&!o[k])o[k]={type:k,t:"",pour:"",cmd:null,auto:src}});
+    // texte « Location à réserver » : sur la ligne qu'il cite (échafaudage, nacelle…), sinon sur la première
+    if(A.loc){const re={echaf:/[ée]chaf/i,machine:/nacelle|machine|chariot|manitou/i,levage:/monte|levage|lève/i,transport:/transport|camion|grue|plateau/i},v=Object.values(o);
+      const c=v.filter(x=>re[x.type]&&re[x.type].test(A.loc));if(!v.length)o.machine={type:"machine",t:A.loc,pour:"",cmd:null,auto:src};else(c.length?c:[v[0]]).forEach(x=>{if(!x.t)x.t=A.loc})}});return Object.values(o)}
+const logiOf=j=>{const L=j.logi||[];return[...L.filter(x=>!x.off),...logiAuto(j).filter(a=>!L.some(x=>x.type===a.type))]};
 const logiPour=(j,x)=>x.pour||poseRef(j)||"";
-function logiDue(j){return logiOf(j).filter(x=>!(x.cmd&&x.cmd.d)&&logiPour(j,x)&&-days(logiPour(j,x))<=(LOGI[x.type]||["",14])[1])}
+const logiAvant=(j,x)=>{const p=logiPour(j,x);if(!p)return"";const d=new Date(p+"T12:00:00");d.setDate(d.getDate()-(LOGI[x.type]||["",14])[1]);return d.toISOString().slice(0,10)};
+function logiDue(j){return logiOf(j).filter(x=>!(x.cmd&&x.cmd.d)&&logiPour(j,x)&&-days(logiPour(j,x))<=(LOGI[x.type]||["",14])[1]+LOGI_AV)}
 // Planning prévu (Steven, 10/11/2026) : ce que l'équipe sait déjà d'un chantier, saisi à la main, une ligne par étape :
 // semaine (s = lundi de la semaine), quoi, qui (équipe 1, équipe 2, atelier, sous-traitant), durée en jours (facultative).
 // Les lignes « sous-traitant » et « atelier » n'occupent pas les poseurs. L'Excel de Marine reste la référence du planning.
@@ -776,7 +786,7 @@ const prevuOf=j=>j.prevu||[];
 const pvMon=(y,w)=>w>=1&&w<=53&&y>=2000?addDays(weekFri(y,w),-4):"";
 const pvPose=j=>prevuOf(j).filter(x=>x.s&&x.qui!=="st"&&x.qui!=="atelier").map(x=>x.s).sort();
 function setPrevu(arr){arr=[...arr].sort((a,b)=>(a.s||"9999").localeCompare(b.s||"9999"));const j=jobs.get(openId);jobs.set(openId,{...j,prevu:arr});renderSheet();render();save(openId,{prevu:arr})}
-function setLogi(arr){const j=jobs.get(openId);jobs.set(openId,{...j,logi:arr});renderSheet();render();save(openId,{logi:arr})}
+function setLogi(arr){const j=jobs.get(openId);arr=[...arr,...(j.logi||[]).filter(x=>x.off&&!arr.some(y=>y.type===x.type))];jobs.set(openId,{...j,logi:arr});renderSheet();render();save(openId,{logi:arr})}
 function lateIdx(j){const r=LATE.find(x=>x[0](j));return r?r[1]:null}
 function late(j){const r=LATE.find(x=>x[0](j));return r?r[2](j):""}
 // partiel : une partie posée, ou des factures partielles émises / payées sans le solde
@@ -839,8 +849,13 @@ function afTaches(){const R=window.REG||{},S=R.synchro||{},F=R.taches_marine||{}
   const DI=R.devis_illisibles||{};(DI.items||[]).forEach(x=>T.push({k:"illisible:"+x.chantier,id:jobs.has(x.chantier)?x.chantier:"",pass:DI.le||"",quoi:"Devis signé scanné : illisible",
     nom:String(x.client||x.chantier).replace(/\s*-\s*D\d{9}[a-z]?\s*$/i,""),ref:x.chantier,depuis:"",detail:[...new Set(x.fichiers||[])].join(", ")+(x.partiel?" (un autre devis du chantier est lu)":""),
     action:"Déposer dans les documents du chantier (type Devis) le PDF du devis exporté par le logiciel de devis, pas un scan. La tâche se ferme quand Claude arrive à le lire (12 h 27 ou 18 h 27)."}));
-  T.forEach(t=>{const f=F[t.k],ps=t.pass!=null?t.pass:pass;t.fait=!!(f&&f.le&&(!ps||f.le>ps));t.faitLe=f&&f.le;t.rouvert=!!(f&&f.le&&ps&&f.le<=ps)});
-  return T.sort((a,b)=>a.fait-b.fait||String(a.depuis).localeCompare(String(b.depuis)))}
+  // location / levage / transport à réserver (Steven, 17/12/2026) : la case « fait » coche « Commandé » dans la fiche du chantier
+  for(const[id,j]of jobs){if(done(j))continue;logiDue(j).forEach(x=>{const av=logiAvant(j,x),n=-days(av),L=LOGI[x.type]||[x.type,14];
+    T.push({k:"logi:"+id+":"+x.type,logi:1,id,pass:"",quoi:"À réserver : "+L[0],nom:String(j.client||id).replace(/\s*-\s*D\d{9}[a-z]?\s*$/i,""),ref:"",depuis:"",av,
+      detail:[x.t,"chantier le "+fr(logiPour(j,x)),n<0?"limite dépassée de "+(-n)+" j":n===0?"à réserver aujourd'hui":"à réserver avant le "+fr(av)+" (dans "+n+" j)",x.auto?"noté au "+x.auto:""].filter(Boolean).join(" · "),
+      action:"Réserver, puis cocher la case (elle coche « Commandé » dans la fiche du chantier)."})})}
+  T.forEach(t=>{if(t.logi){t.fait=false;return}const f=F[t.k],ps=t.pass!=null?t.pass:pass;t.fait=!!(f&&f.le&&(!ps||f.le>ps));t.faitLe=f&&f.le;t.rouvert=!!(f&&f.le&&ps&&f.le<=ps)});
+  return T.sort((a,b)=>a.fait-b.fait||String(a.depuis||a.av).localeCompare(String(b.depuis||b.av)))}
 // ---------- « À faire – Yannick » (Steven, 23/11/2026) ----------
 // Commandes à passer et ARC en retard, d'après le rétro-planning : entre le métré (ou l'acompte en neuf, ou la validation des
 // plans) et l'ARC validé, 5 jours ouvrés (réglage « délais »). Plus les locations / voirie / transports à commander.
@@ -854,9 +869,7 @@ function ayTaches(){const T=[],t=today();
         T.push({id,j,quoi:!cmd?"Commande à passer":"ARC à faire valider",urg:n!=null&&n<0?2:n!=null&&n<=2?1:0,
           detail:(m&&m.fait?"métré fait le "+fr(m.fait):j.plans?"plans validés le "+fr(pret):"acompte reçu le "+fr(R.dep))+(cmd?" · commande saisie le "+fr(cmd):""),
           lim:a.due?(n<0?`ARC validé attendu le ${fr(a.due)} : ${-n} j de retard`:n===0?"ARC validé attendu aujourd'hui":`ARC validé attendu avant le ${fr(a.due)} (dans ${n} j)`):"",
-          action:!cmd?"Passer la commande au fournisseur, puis cocher « Commande saisie ».":"Relancer le fournisseur pour l'ARC, le contrôler, le ranger dans ARC VALIDÉ et cocher « Validé » sur sa ligne (ou « Pas d'ARC » si le fournisseur n'en envoie pas, comme Keller)."})}}
-    logiDue(j).forEach(x=>{const n=-days(logiPour(j,x));T.push({id,j,quoi:"À commander : "+(LOGI[x.type]?LOGI[x.type][0]:x.type),urg:n<0?2:n<=7?1:0,
-      detail:x.t||"",lim:n<0?"date dépassée":n===0?"à commander aujourd'hui":"besoin dans "+n+" j",action:"Commander, puis cocher « Commandé » dans la fiche du chantier."})})}
+          action:!cmd?"Passer la commande au fournisseur, puis cocher « Commande saisie ».":"Relancer le fournisseur pour l'ARC, le contrôler, le ranger dans ARC VALIDÉ et cocher « Validé » sur sa ligne (ou « Pas d'ARC » si le fournisseur n'en envoie pas, comme Keller)."})}}}
   return T.sort((a,b)=>b.urg-a.urg||String(a.j.client).localeCompare(String(b.j.client)))}
 let ayOuvert=null;
 function ayRender(){const el=$("afaireY");if(!el)return;const P=window.mgdsProfil||{};if(!(P.role==="terrain"||(canWrite&&P.role==="editeur"))){el.innerHTML="";return}
@@ -914,6 +927,8 @@ function afRender(){ayRender();const el=$("afaire");if(!el)return;if(!canWrite||
 let afOuvert=null;
 document.addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList.contains("afaire"))afOuvert=e.target.open},true);
 document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||t.dataset.afk===undefined)return;const k=t.dataset.afk;
+  if(k.startsWith("logi:")){const[,id,type]=k.split(":"),j=jobs.get(id);if(!j||!t.checked)return;const arr=logiOf(j).map(x=>x.type===type?{...x,cmd:{d:today(),by:me||""}}:x);
+    const all=[...arr,...(j.logi||[]).filter(x=>x.off&&!arr.some(y=>y.type===x.type))];jobs.set(id,{...j,logi:all});save(id,{logi:all});render();toast("Noté comme réservé dans la fiche du chantier.");return}
   regSave("taches_marine",{[k]:t.checked?{le:new Date().toISOString(),by:me||""}:null}).then(()=>{afRender();toast(t.checked?"Noté comme fait. Si le problème est toujours là au prochain passage de la synchro, la tâche se rouvrira.":"Tâche rouverte.")})});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&window.sbClient&&typeof regLoad==="function")regLoad()});
 function render(){
@@ -1088,8 +1103,8 @@ async function renderSheet0(){
     return `<li class="arc ${pa?"ok":""}"><div class="arch"><b>${esc(f.t||"Facture "+(i+1))}</b><span class="sub">${f.solde?"solde":"partielle"}</span>${canWrite?`<button class="x" data-delfac="${i}" aria-label="Retirer cette facture">×</button>`:""}</div>
      <div class="arcf"><span class="arck"><button class="box" role="checkbox" aria-checked="${!!fa}" data-fac="${i}" data-fack="fac" aria-label="${esc(f.t)} facturée" ${ro}>${fa?tick:""}</button>Facturée<span class="mono">${fr(fa)}</span></span>
       <span class="arck"><button class="box" role="checkbox" aria-checked="${!!pa}" data-fac="${i}" data-fack="paye" aria-label="${esc(f.t)} payée" ${ro}>${pa?tick:""}</button>Payée<span class="mono">${fr(pa)}</span></span></div></li>`}).join("");
-  const logi=logiOf(j).map((x,i)=>{const ok=x.cmd&&x.cmd.d,po=logiPour(j,x),L=LOGI[x.type]||[x.type,14],due=!ok&&po&&-days(po)<=L[1];
-    return `<li class="arc ${ok?"ok":due?"part":""}"><div class="arch"><b>${esc(L[0])}</b><span class="sub">à commander ${L[1]} j avant</span>${canWrite?`<button class="x" data-dellogi="${i}" aria-label="Retirer">×</button>`:""}</div>
+  const logi=logiOf(j).map((x,i)=>{const ok=x.cmd&&x.cmd.d,po=logiPour(j,x),L=LOGI[x.type]||[x.type,14],due=!ok&&po&&-days(po)<=L[1]+LOGI_AV,av=logiAvant(j,x);
+    return `<li class="arc ${ok?"ok":due?"part":""}"><div class="arch"><b>${esc(L[0])}</b><span class="sub">${ok?"réservé":av?"à réserver avant le "+fr(av):"à réserver "+L[1]+" j avant"}${x.auto?" · noté au "+esc(x.auto):""}</span>${canWrite?`<button class="x" data-dellogi="${i}" aria-label="Retirer">×</button>`:""}</div>
      <div class="arcf"><label>Détail<input type="text" data-logifield="t" data-i="${i}" value="${esc(x.t)}" placeholder="ex. nacelle 12 m, 2 jours" ${ro}></label>
       <label>Nécessaire le<input type="date" min="2000-01-01" max="2099-12-31" data-logifield="pour" data-i="${i}" value="${x.pour||""}" ${ro}>${!x.pour&&poseRef(j)?`<span class="sub">date de pose : ${fr(poseRef(j))}</span>`:""}</label>
       <span class="arck"><button class="box" role="checkbox" aria-checked="${!!ok}" data-logi="${i}" aria-label="${esc(L[0])} commandé" ${ro}>${ok?tick:""}</button>Commandé<span class="mono">${fr(ok)}</span></span></div></li>`}).join("");
@@ -1380,7 +1395,7 @@ document.addEventListener("click",async e=>{
     a[k]=a[k]&&a[k].d?null:{d:today(),by:me||""};setArcs(arr);return}
   if(t.dataset.ph!==undefined){const arr=phasesOf(jobs.get(openId)).map(x=>({...x})),x=arr[+t.dataset.ph];x.pose=x.pose&&x.pose.d?null:{d:today(),by:me||""};setPhases(arr);return}
   if(t.dataset.logi!==undefined){const arr=logiOf(jobs.get(openId)).map(x=>({...x})),x=arr[+t.dataset.logi];x.cmd=x.cmd&&x.cmd.d?null:{d:today(),by:me||""};setLogi(arr);return}
-  if(t.dataset.dellogi!==undefined){const arr=[...logiOf(jobs.get(openId))];arr.splice(+t.dataset.dellogi,1);setLogi(arr);return}
+  if(t.dataset.dellogi!==undefined){const arr=[...logiOf(jobs.get(openId))],x=arr.splice(+t.dataset.dellogi,1)[0];if(x&&x.auto)arr.push({...x,off:true});setLogi(arr);return}
   if(t.dataset.delpv!==undefined){const arr=[...prevuOf(jobs.get(openId))];arr.splice(+t.dataset.delpv,1);setPrevu(arr);return}
   if(t.dataset.delph!==undefined){const arr=[...phasesOf(jobs.get(openId))];arr.splice(+t.dataset.delph,1);setPhases(arr);return}
   if(t.dataset.fac!==undefined){const arr=facsOf(jobs.get(openId)).map(x=>({...x})),f=arr[+t.dataset.fac],k=t.dataset.fack;f[k]=f[k]&&f[k].d?null:{d:today(),by:me||""};setFacs(arr);return}

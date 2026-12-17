@@ -135,7 +135,8 @@ const dimsC=p=>{const[L,H]=dims(p);if(L&&H)return[L,H];const n=nb2(p.v["Cote de 
 // p.fix), si bien que les calculs, la feuille de chargement et les autres outils lisent toujours le produit. Accès au chantier
 // et protections (bâche, porte provisoire, panneaux, accessoires…) dans gen.acc : repris sur la feuille de chargement.
 const ACC_PROT=["Sols","Meubles","Poussière (dépose)","Bâche / film","Porte provisoire","Panneaux (OSB / contreplaqué)"];
-const ACC_MAT=["Échafaudage","Escabeaux","Ventouses","Monte-matériaux","Big bag / évacuation","Nacelle"];
+// levage et transport : alerte « À réserver » pour Marine au moins 2 semaines avant le chantier (index.html logiAuto, Steven 17/12/2026)
+const ACC_MAT=["Échafaudage","Escabeaux","Ventouses","Monte-matériaux","Big bag / évacuation","Nacelle","Transport (camion grue, plateau)"];
 const ACC_LOG=["Habité","Vide","Chantier en cours"];
 const ET_K=["comp","silE","silI","mou","mem"],clone=o=>JSON.parse(JSON.stringify(o));
 const genOf=mt=>{const g=mt.gen=mt.gen||{};g.acc=g.acc||{};g.acc.prot=g.acc.prot||[];g.acc.mat=g.acc.mat||[];g.et=g.et||{};g.hab=g.hab||[];g.fix=g.fix||[];return g};

@@ -116,6 +116,11 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- **17/12/2026 (pas encore publié → v116)** — Levage et transport : alerte pour Marine (Steven : « elle réserve ses outils au moins 2 semaines avant la date du chantier »).
+  - Page Général (métré ou contrôle support) : Échafaudage, Nacelle, Monte-matériaux, et nouveau choix « Transport (camion grue, plateau) » → ligne ajoutée toute seule dans « Location / voirie / transport » de la fiche (`logiAuto`, champ `auto`), texte « Location à réserver » sur la ligne qu'il cite. Ventouses et escabeaux : pas d'alerte (matériel MGDS).
+  - Délai 14 j pour échafaudage, nacelle, levage, transport (transport passé de 7 à 14 j) ; voirie 21 j. L'alerte apparaît 7 j avant la limite (`LOGI_AV`), dans « À faire – Marine » (plus dans « À faire – Yannick ») : « À réserver : … · à réserver avant le … ». Sa case coche « Commandé » dans la fiche. Sans date de pose : pas d'alerte.
+  - Une ligne automatique retirée à la main reste dans `j.logi` avec `off:true` et ne revient pas.
+
 - **17/12/2026 (v115 publiée, Netlify ready ; bundle outil/depot/chantier-mgds-v115-2026-12-17.bundle.part0/.part1)** — Métré, Contrôle support, Feuille de chargement (Steven : « la plus concise possible »).
   - **Noms** : Métré / **Contrôle support** (ex-réception de support) / **Feuille de chargement** (ex-préparation de chantier) / **PV de réception** (ex-réception de chantier). Dans l'app et les nouvelles fiches ; le type interne reste `Support` / `Préparation` / `Réception` (TYPE_LAB dans index.html), les fichiers déjà au serveur gardent leur nom.
   - **Page « Général du chantier »** en tête du métré tablette (`mt.gen`) et du contrôle support (`rs.gen`) : accès et protections (contact, horaires, accès, logement, protections bâche / porte provisoire / panneaux…, matériel, location, accessoires), étanchéité, habillages, fixations. Chaque produit est « comme le général » (`etG/habG/fixG` ≠ false) ; seules les particularités se notent (« ⚠ particularité »). Ancien métré sans général : pré-rempli avec les valeurs les plus fréquentes (BERRANG : 3x7x15 / 5010, particularités N°19-20-21 et N°11).
