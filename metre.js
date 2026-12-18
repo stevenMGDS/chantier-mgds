@@ -43,6 +43,8 @@ const FAM={
     C("Pose",["En tableau","En façade","Sous linteau","Au plafond"],{w:zip}),T("Gamme / fabricant",{opt:1})]],
   ["Dimensions",[TRI("Largeur entre tableaux",["en haut","au milieu","en bas"],{w:v=>!banne(v)&&!kit(v)}),TRI("Hauteur de tableau",["à gauche","au milieu","à droite"],{w:v=>!banne(v)&&!kit(v)}),
     M("Profondeur du tableau",{w:v=>(vr(v)&&!kit(v))||zip(v)||bat(v)}),M("Hauteur disponible au-dessus de l'ouverture",{opt:1,w:v=>(vr(v)&&!kit(v))||zip(v)||bso(v)}),M("Largeur entre tapées",{opt:1,w:v=>(vr(v)&&!kit(v))||bat(v)}),
+    // volet battant : allège et hauteur d'espagnolette utiles (Yannick, 18/12/2026) ; pas pour le volet roulant
+    M("Hauteur d'allège",{w:bat}),M("Hauteur d'espagnolette (depuis l'appui)",{opt:1,w:bat}),
     M("Largeur",{w:banne}),M("Avancée",{w:banne}),M("Hauteur de pose",{w:banne})],v=>!kit(v)],
   ["Volet existant à motoriser",[C("Axe existant",["Octogonal 40","Octogonal 60","Rond","Autre"]),M("Largeur du tablier"),M("Hauteur du tablier"),C("Accès au coffre",["Trappe intérieure","Coffre extérieur démontable","Tunnel (par l'intérieur)"]),C("Ancienne manœuvre",["Sangle","Treuil","Moteur"])],kit],
   ["Coffre et coulisses",[C("Forme du coffre",["Pan coupé 45°","Quart de rond","Carré"],{w:v=>/Rénovation/.test(tv(v))}),C("Taille du coffre",["125","137","150","165","180","205","250"]),
@@ -50,7 +52,9 @@ const FAM={
   ["Tablier",[C("Lames",["Alu 39","Alu 42","Alu 55","PVC","Alu sécurité"]),T("Coloris du tablier"),T("Coloris coffre et coulisses"),C("Lame finale",["Standard","Avec joint"],{opt:1})],v=>vr(v)&&!kit(v)],
   ["Volet battant",[C("Matière",["Alu","PVC","Bois"]),N("Vantaux"),C("Modèle",["Plein (barres et écharpe)","Plein sans écharpe","Persienné","Cadre + panneau","Persienne repliable"]),
     C("Gonds",["À sceller","À visser (scellement chimique)","Sur platine","Gonds existants conservés"]),C("Pentures",["Droites","Contre-coudées"]),C("Arrêts",["Marseillais","Tête de bergère","Automatiques","À visser en façade"]),
-    C("Fermeture",["Espagnolette","Crémone","Barre"]),C("Repliable en tableau",["Non","Oui"],{opt:1}),T("Coloris")],bat],
+    C("Fermeture",["Espagnolette","Crémone","Barre"]),C("Repliable en tableau",["Non","Oui"],{opt:1}),
+    // Yannick, 18/12/2026 (Vasquez) : pentures et espagnolette souvent d'un autre coloris que le volet
+    T("Coloris du volet (RAL)"),T("Coloris quincaillerie (pentures, espagnolette)")],bat],
   ["Toile et lames",[C("Toile",["Screen","Soltis","Opaque / occultante"],{w:zip}),T("Coloris de la toile",{w:v=>zip(v)||banne(v)}),C("Lames BSO",["C80","Z90","S90"],{w:bso}),C("Guidage",["Coulisses","Câbles"],{w:bso}),
     C("Coffre ou linteau",["Linteau caché sous enduit","Coffre apparent","Linteau existant"],{w:bso}),T("Coloris lames et coulisses",{w:bso})],v=>zip(v)||bso(v)||banne(v)],
   ["Store banne",[C("Type de store",["Coffre intégral","Semi-coffre","Monobloc"]),C("Support",["Mur","Plafond","Chevrons","Sous-face"]),T("Inclinaison (°)",{opt:1}),C("Lambrequin",["Non","Fixe","Enroulable"])],banne],
@@ -237,6 +241,8 @@ window.mtOpen=(jid,did)=>{const j=jobs.get(jid),d=j&&(j.docs||[]).find(d=>d.id==
     if(f!==p.f&&Object.keys(p.v).every(k=>/^(Tableau|Hors tout|Cote de commande|Type|Vantaux)/.test(k))){p.f=f;p.r=c.r;p.d=c.d;rep++}preRemplir(p);p.fg=1});
   S.mt.prod.forEach(p=>{if(!p.devis&&!p.ajout){p.devis=devisDe(p,{...(p.src||{})});S.conv=1}});
   S.mt.prod.forEach(p=>{if(p.f!=="porte")return;const o=p.v["Sens (vue int.)"];if(o&&!p.v["Sens d'ouverture (vue int.)"]){const n={TD:"Tirant droit",TG:"Tirant gauche"}[o]||o;p.v["Sens d'ouverture (vue int.)"]=n;if(p.src&&p.src["Sens (vue int.)"]){p.src["Sens d'ouverture (vue int.)"]=n}delete p.v["Sens (vue int.)"];S.conv=1}});if(S.conv&&!ro()){delete S.conv;setTimeout(sched,0)}
+  // ancien champ « Coloris » du volet battant → « Coloris du volet (RAL) » (18/12/2026)
+  S.mt.prod.forEach(p=>{const v=p.v||{};if(v["Coloris"]!=null){if(!v["Coloris du volet (RAL)"])v["Coloris du volet (RAL)"]=v["Coloris"];delete v["Coloris"]}});
   if(!S.mt.gen){genInit(S.mt,j);if(!ro())setTimeout(sched,0);S.cur=-4}else genApply();
   if(!S.mt.prod.length&&S.cur!==-4)S.cur=-2;
   $m("mttitre").textContent="Métré · "+(j.client||"");$m("mtsous").textContent=[j.adresse,j.ville].filter(Boolean).join(", ");
@@ -628,7 +634,7 @@ function charge(mt,j){const P=(mt.prod||[]).map(p=>({et:{},hab:[],fix:[],ann:[],
     const pts=[et&&p.etG===false&&"Étanchéité particulière : "+(etRes(e)||"à préciser"),et&&p.habG===false&&"Habillages particuliers : "+(habRes(p.hab)||"aucun"),
       et&&p.fixG===false&&"Fixations particulières : "+(fixRes(p.fix)||"aucune"),!et&&p.fix.some(x=>x.t)&&"Fixations : "+fixRes(p.fix),
       !et&&v["Manœuvre"]&&"Manœuvre : "+v["Manœuvre"]+(v["Alimentation électrique"]?" · "+v["Alimentation électrique"]:"")].filter(Boolean);
-    return{rep:p.r||"",des:p.d||"",cde:v["Cote de commande"]||"",tab:L&&H?L+" × "+H:"",pose,sens,col:v["Coloris int. / ext."]||v["Coloris int. / ext. (RAL)"]||"",
+    return{rep:p.r||"",des:p.d||"",cde:v["Cote de commande"]||"",tab:L&&H?L+" × "+H:"",pose,sens,col:bat(v)?[v["Coloris du volet (RAL)"]||v["Coloris int. / ext."],v["Coloris quincaillerie (pentures, espagnolette)"]&&"quincaillerie "+v["Coloris quincaillerie (pentures, espagnolette)"]].filter(Boolean).join(" · "):v["Coloris int. / ext."]||v["Coloris int. / ext. (RAL)"]||"",
       iso:v["Épaisseur d'isolation (doublage)"]||"",v:{},ml:{},pts,opts:[...(e.opt||[]).filter(o=>o!=="Modification du sol intérieur"),e.optA].filter(Boolean),
       sol:(e.opt||[]).includes("Modification du sol intérieur")?(e.sol||"oui"):"",rem:v.rem||""}});
   const gen=G?[etRes(G.et)&&"Étanchéité : "+etRes(G.et),"Habillages : "+(habRes(G.hab)||"aucun"),fixRes(G.fix)&&"Fixations : "+fixRes(G.fix)+" par menuiserie"].filter(Boolean):[];
