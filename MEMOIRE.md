@@ -116,7 +116,7 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
-- **18/12/2026 (pas encore publié → v117)** — Métré tablette, volet battant (retour de Yannick sur Vasquez D260601848) : deux coloris, « Coloris du volet (RAL) » et « Coloris quincaillerie (pentures, espagnolette) » (l'ancien champ « Coloris » est repris dans le premier à l'ouverture) ; dans Dimensions, « Hauteur d'allège » et « Hauteur d'espagnolette (depuis l'appui) » (facultative), seulement pour le volet battant / persienne, pas le volet roulant. Feuille de chargement : coloris « 7016 · quincaillerie 9005 ».
+- **18/12/2026 (v117 publiée, Netlify ready ; bundle outil/depot/chantier-mgds-v117-2026-12-18.bundle.part0/.part1)** — Métré tablette, volet battant (retour de Yannick sur Vasquez D260601848) : deux coloris, « Coloris du volet (RAL) » et « Coloris quincaillerie (pentures, espagnolette) » (l'ancien champ « Coloris » est repris dans le premier à l'ouverture) ; dans Dimensions, « Hauteur d'allège » et « Hauteur d'espagnolette (depuis l'appui) » (facultative), seulement pour le volet battant / persienne, pas le volet roulant. Feuille de chargement : coloris « 7016 · quincaillerie 9005 ».
 
 - **17/12/2026 (v116 publiée, Netlify ready ; bundle outil/depot/chantier-mgds-v116-2026-12-17.bundle.part0/.part1)** — Photos du contrôle support de ROBLEDO (D260401766) impossibles à ouvrir : les photos sont bien au serveur ; l'appli gardait le lien signé (valable 1 h) sans limite, ouvrir la photo plus tard donnait l'erreur du serveur (lien expiré). rs.js et metre.js : `phLien` (lien gardé 50 min au plus, sinon redemandé) et `phOuvre` (fenêtre ouverte tout de suite, nouveau lien si besoin, message clair si la photo manque).
 
