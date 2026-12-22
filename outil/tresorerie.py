@@ -238,6 +238,7 @@ def tout(old=None):
         if o and o.get("taille") == taille(f) and o.get("ok") and o.get("v") == V:
             e = {k: v for k, v in o.items() if k not in ("source", "lu_le")}
             if sens == "sortie" and not four and not o.get("manuel"): e.pop("tiers", None); e.pop("tiers_devine", None)   # recalculé plus bas
+            if sens == "sortie" and four and not e.get("tiers"): e["tiers"] = four   # facture déjà lue sans fournisseur : nom du dossier (22/12/2026)
             out.append({**e, "doc": f["chemin"], "_id": oid}); continue
         try: e = lire_vente(f["chemin"], n) if sens == "entree" else lire_achat(f["chemin"], n, four)
         except Exception as x: e = {"sens": sens, "ref": n, "tiers": four, "ok": False, "etat": "erreur " + type(x).__name__}
@@ -321,7 +322,7 @@ def fournisseur_devine(nom, o, connus, conn):
     return None
 
 
-GARDE = ("statut", "paye_le", "paye_par", "paye", "ligne", "note", "manuel", "chantier", "mode_paye")   # ce que Marine a noté dans l'appli
+GARDE = ("statut", "paye_le", "paye_par", "paye", "ligne", "note", "manuel", "chantier", "mode_paye", "tiers_m", "nature")   # + fournisseur corrigé et proforma / traite (Marine, 22/12/2026)   # ce que Marine a noté dans l'appli
 
 
 def existantes():

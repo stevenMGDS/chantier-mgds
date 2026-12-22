@@ -671,7 +671,9 @@ function arcSync(arcs){
 // Poses en plusieurs fois (phases prévues ou matériel manquant) : l'étape « Posé » se coche quand toutes sont posées
 // « En attente » (Steven, 24/11/2026, La Mare aux oiseaux : un châssis attend l'architecte) : pas une alerte, le chantier
 // avance (« Posé » se coche avec les autres poses) et la pose en attente reste affichée en bleu jusqu'à ce qu'elle soit faite.
-const MOTIFS={phase:"Phase prévue",manque:"Matériel manquant",attente:"En attente (client, architecte)",autre:"Autre"};
+// « Annulée par le client » (Marine, 22/12/2026, SCI BD STANDING : le client ne veut pas qu'on pose sa porte) : compte comme faite
+const MOTIFS={phase:"Phase prévue",manque:"Matériel manquant",attente:"En attente (client, architecte)",annule:"Annulée par le client (pas de pose)",autre:"Autre"};
+const phFait=x=>!!(x.pose&&x.pose.d)||x.motif==="annule";
 const phAtt=x=>x.motif==="attente"&&!(x.pose&&x.pose.d);
 const phasesOf=j=>j.phases||[];
 const hasPhases=j=>phasesOf(j).length>0;
@@ -679,10 +681,10 @@ const hasPhases=j=>phasesOf(j).length>0;
 const facsOf=j=>j.factures||[];
 const hasFacs=j=>facsOf(j).length>0;
 const maxD=xs=>xs.length?[...xs].sort().slice(-1)[0]:"";
-function phaseSync(ph){const P=ph.filter(x=>x.pose&&x.pose.d);return{phases:ph,steps:{pose:P.length&&ph.every(x=>(x.pose&&x.pose.d)||phAtt(x))?{d:maxD(P.map(x=>x.pose.d)),by:""}:null}}}
+function phaseSync(ph){const P=ph.filter(x=>x.pose&&x.pose.d);return{phases:ph,steps:{pose:P.length&&ph.every(x=>phFait(x)||phAtt(x))?{d:maxD(P.map(x=>x.pose.d)),by:""}:null}}}
 function facSync(fs){const so=fs.find(f=>f.solde&&f.fac&&f.fac.d);
   return{factures:fs,steps:{facture:so?{d:so.fac.d,by:""}:null,paye:so&&fs.every(f=>f.paye&&f.paye.d)?{d:maxD(fs.map(f=>f.paye.d)),by:""}:null}}}
-function nPosed(j){return phasesOf(j).filter(x=>x.pose&&x.pose.d).length}
+function nPosed(j){return phasesOf(j).filter(phFait).length}
 function partial(j){const n=nPosed(j);return n>0&&n<phasesOf(j).length}
 function arcCount(j,f){const a=arcsOf(j);return a.filter(f).length+"/"+a.length}
 const DOC_TYPES=["Devis","Chiffrage","Plans d'exé","Préparation","Métré","Support","Commande","ARC","Réception","Photo","Facture","Autre"];
@@ -723,7 +725,11 @@ const sd=(j,k)=>{const v=(j.steps||{})[k];if(v&&v.d)return v.d;
   if(k==="levees"){const S=j.steps||{};if(S.recep&&S.recep.d&&!(S.reserves&&S.reserves.d))return S.recep.d}
   return""};
 const sansReserve=j=>{const S=j.steps||{};return!!(S.recep&&S.recep.d&&!(S.reserves&&S.reserves.d)&&!(S.levees&&S.levees.d))};
-function stepsOf(j){return STEPS.filter(s=>!s.only||(s.only==="reno"&&j.type!=="neuf"&&!j.sansMetre)||(s.only==="neuf"&&j.type==="neuf")||(s.only==="plans"&&j.plans)||(s.only==="acompte"&&!j.sansAcompte))}
+// Fourniture seule (Marine, 22/12/2026 : FOUCAULT, OROUSSET) : ni métré, ni contrôle support, ni feuille de chargement,
+// ni date de pose, ni réception ; restent commande, ARC, livraison, facture et paiement
+const FOURN_OUT=new Set(["rdv","metre","support","conso","prepa","poseprop","posevalid","pose","recep","reserves","levees"]);
+const avecMetre=j=>j.type!=="neuf"&&!j.sansMetre&&!j.fourniture;
+function stepsOf(j){return STEPS.filter(s=>!(j.fourniture&&FOURN_OUT.has(s.k))).filter(s=>!s.only||(s.only==="reno"&&avecMetre(j))||(s.only==="neuf"&&j.type==="neuf")||(s.only==="plans"&&j.plans)||(s.only==="acompte"&&!j.sansAcompte))}
 function nDone(j){return stepsOf(j).filter(s=>sd(j,s.k)).length}
 function curStep(j){const ss=stepsOf(j);for(let n=0;n<ss.length;n++){const s=ss[n];if(s.opt)continue;if(s.k==="levees"&&!sd(j,"reserves"))continue;if(s.k==="facac"&&sd(j,"acompte"))continue;if((s.man||s.k==="prepa")&&ss.slice(n+1).some(x=>sd(j,x.k)))continue;if(!sd(j,s.k))return s.k}return null}
 function locked(j,k){return !!(j.plans&&NEED_PLANS.includes(k)&&!sd(j,"plansok"))}
@@ -735,30 +741,34 @@ function retro(j){
   const dep=sd(j,"acompte")||(j.sansAcompte?sd(j,"signe"):"");if(!dep)return null;
   const out=[],t=today(),add=(k,l,due,fait,why)=>{const r={k,l,due,fait,why,retard:!fait&&due&&due<t?days(due):0};out.push(r);return fait||due};
   let base=dep;
-  if(j.type!=="neuf"&&!j.sansMetre)base=add("metre","Métré",jo(dep,D.metreJ),sd(j,"metre"),D.metreJ+" j ouvrés après l'acompte");
-  base=add("arc","ARC validé",jo(base,D.arcJ),sd(j,"arc"),D.arcJ+" j ouvrés après "+(j.type!=="neuf"&&!j.sansMetre?"le métré":"l'acompte"));
+  if(avecMetre(j))base=add("metre","Métré",jo(dep,D.metreJ),sd(j,"metre"),D.metreJ+" j ouvrés après l'acompte");
+  base=add("arc","ARC validé",jo(base,D.arcJ),sd(j,"arc"),D.arcJ+" j ouvrés après "+(avecMetre(j)?"le métré":"l'acompte"));
   const A=arcsOf(j),prev=A.map(a=>a.prev).filter(Boolean).sort().slice(-1)[0]||(!A.length&&sd(j,"livprev"))||"";
   const w=A.length?Math.max(...A.map(a=>stkFourSem(a.four||"").w)):STK_FOUR_DEF,four=A.map(a=>a.four).filter(Boolean).join(", ");
   base=add("livre","Livraison",prev||addDays(base,7*w),sd(j,"livre"),prev?"semaine annoncée sur l'ARC":"ARC + délai fournisseur ("+(four?four+" : ":"")+w+" sem.)");
-  add("pose","Pose",addDays(base,D.poseJ),sd(j,"pose"),"livraison + "+D.poseJ+" jours");
+  if(!j.fourniture)add("pose","Pose",addDays(base,D.poseJ),sd(j,"pose"),"livraison + "+D.poseJ+" jours");
   // une étape suivante faite (ex. posé) vaut pour les précédentes restées non cochées
   for(let k=out.length-2;k>=0;k--)if(!out[k].fait&&out[k+1].fait){out[k].fait=out[k+1].fait;out[k].implicite=1;out[k].retard=0}
   out.dep=dep;return out}
 // alertes seulement pour les chantiers lancés depuis moins de 3 mois (les anciens n'ont pas toutes leurs étapes cochées)
 const retroLate=(j,k)=>{const R=retro(j);if(!R||days(R.dep)>90)return null;const r=R.find(x=>x.k===k);return r&&r.retard>0?r:null};
 const metreFiche=j=>(j.docs||[]).some(d=>d.type==="Métré"&&(d.mt&&(d.mt.prod||[]).length||d.rempli&&d.rempli.reste===0||d.traite&&!d.mt&&d.rempli));
-const metreAProg=j=>j.type!=="neuf"&&!j.sansMetre&&!!sd(j,"signe")&&days(sd(j,"signe"))<=90&&!sd(j,"metre")&&!sd(j,"rdv")&&!metreFiche(j);
+const metreAProg=j=>avecMetre(j)&&!!sd(j,"signe")&&days(sd(j,"signe"))<=90&&!sd(j,"metre")&&!sd(j,"rdv")&&!metreFiche(j);
+// livraison non reçue (Marine, 22/12/2026 : SMBL posé le 02/12, NOUVEL'R posé en partie, alertes encore là) : pas d'alerte quand
+// le chantier est posé, ou qu'une pose a eu lieu après la date de livraison prévue (le matériel est forcément arrivé)
+const poseApres=(j,d)=>!!sd(j,"pose")||phasesOf(j).some(x=>x.pose&&x.pose.d&&x.pose.d>=d);
+const arcRetard=(j,a)=>!!(a.prev&&a.prev<today()&&!(a.livre&&a.livre.d)&&!a.annule&&!poseApres(j,a.prev));
 const LATE=[
  [j=>!j.sansAcompte&&sd(j,"signe")&&!sd(j,"facac")&&!sd(j,"acompte")&&days(sd(j,"signe"))>(+((window.REG||{}).delais||{}).facac||3),"facac",j=>"Facture d'acompte à envoyer (devis signé depuis "+days(sd(j,"signe"))+" j)"],
  [j=>!j.sansAcompte&&sd(j,"signe")&&!sd(j,"acompte")&&days(sd(j,"facac")||sd(j,"signe"))>(+((window.REG||{}).delais||{}).acompte||14),"acompte",j=>"Acompte attendu depuis "+days(sd(j,"facac")||sd(j,"signe"))+" j"],
  [j=>!!retroLate(j,"metre"),"metre",j=>{const r=retroLate(j,"metre");return"Métré à faire avant le "+fr(r.due)+" ("+r.retard+" j de retard)"+(sd(j,"rdv")?"":" · RDV à fixer")}],
  [j=>!!retroLate(j,"arc"),"arc",j=>{const r=retroLate(j,"arc");return"ARC à valider avant le "+fr(r.due)+" ("+r.retard+" j de retard)"}],
- [j=>j.type!=="neuf"&&!j.sansMetre&&sd(j,"rdv")&&sd(j,"rdv")<today()&&!sd(j,"metre"),"metre",j=>"Métré du "+fr(sd(j,"rdv"))+" non validé"],
+ [j=>avecMetre(j)&&sd(j,"rdv")&&sd(j,"rdv")<today()&&!sd(j,"metre"),"metre",j=>"Métré du "+fr(sd(j,"rdv"))+" non validé"],
  // Steven, 30/11/2026 : un devis signé (rénovation) sans métré fait ni RDV de métré prévu doit toujours alerter, même sans acompte
  // et même si une étape suivante est cochée ; signé depuis moins de 3 mois (les anciens dossiers n'ont pas tout coché)
  [j=>metreAProg(j)&&!retroLate(j,"metre"),"metre",j=>"Métré à programmer : devis signé le "+fr(sd(j,"signe"))+", pas de RDV de métré"],
- [j=>arcsOf(j).some(a=>a.prev&&a.prev<today()&&!(a.livre&&a.livre.d)),"livre",j=>{const a=arcsOf(j).find(a=>a.prev&&a.prev<today()&&!(a.livre&&a.livre.d));return"Livraison "+(a.four||"")+" prévue "+sem(a.prev)+" non reçue"}],
- [j=>!hasArcs(j)&&sd(j,"livprev")&&sd(j,"livprev")<today()&&!sd(j,"livre"),"livre",j=>"Livraison prévue "+sem(sd(j,"livprev"))+" non reçue"],
+ [j=>arcsOf(j).some(a=>arcRetard(j,a)),"livre",j=>{const a=arcsOf(j).find(a=>arcRetard(j,a));return"Livraison "+(a.four||"")+" prévue "+sem(a.prev)+" non reçue"}],
+ [j=>!hasArcs(j)&&sd(j,"livprev")&&sd(j,"livprev")<today()&&!sd(j,"livre")&&!poseApres(j,sd(j,"livprev")),"livre",j=>"Livraison prévue "+sem(sd(j,"livprev"))+" non reçue"],
  [j=>poseRef(j)&&poseRef(j)<today()&&!sd(j,"pose")&&!partial(j),"pose",j=>poseOk(j)?"Pose du "+fr(poseOk(j))+" non faite":"Pose du "+fr(poseRef(j))+" sans réponse du client"],
  [j=>sd(j,"reserves")&&!sd(j,"levees")&&days(sd(j,"reserves"))>30,"levees",j=>"Réserves ouvertes depuis "+days(sd(j,"reserves"))+" j"],
  [j=>facsOf(j).some(f=>f.fac&&f.fac.d&&!(f.paye&&f.paye.d)&&days(f.fac.d)>30),"paye",j=>{const f=facsOf(j).find(f=>f.fac&&f.fac.d&&!(f.paye&&f.paye.d)&&days(f.fac.d)>30);return"Facture « "+(f.t||"partielle")+" » impayée depuis "+days(f.fac.d)+" j"}],
@@ -887,7 +897,7 @@ document.addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList
 // ---- Accueil (Steven, 01/12/2026, architecture B, étape 3) : ce que chacun a à faire, au même endroit : tâches de Marine,
 // de Yannick, et toutes les alertes des chantiers (retards, blocages), chantier par chantier ; un clic ouvre la fiche ----
 // alertes par personne (Steven, 02/12/2026) : chacun voit d'abord les siennes, « Tout voir » pour le reste
-const AC_QUI={Yannick:["metre","arc","livre","livprev","pose","levees","bloque"],Marine:["facac","acompte","paye","facture","livre","bloque"],Stéphanie:["metre","acompte","pose","bloque"]};
+const AC_QUI={Yannick:["metre","arc","livre","livprev","pose","levees","bloque"],Marine:["facac","acompte","paye","facture","bloque"],Stéphanie:["metre","acompte","pose","bloque"]};
 const AC={tout:null,edit:null};
 const acNom=()=>{const n=((window.mgdsProfil||{}).nom||"").trim();return Object.keys(AC_QUI).find(k=>n.toLowerCase().startsWith(k.toLowerCase().slice(0,5)))||""};
 // « C'est fait » : coche l'étape à la date donnée, sauf les étapes calculées (ARC, poses en plusieurs fois, factures partielles)
@@ -902,7 +912,12 @@ function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")re
   const SA=window.savAlertes&&(AC.tout||!nom||nom==="Yannick"||nom==="Marine")?savAlertes():[];
   const TA=window.tresoAlertes&&(AC.tout||!nom||nom==="Marine")?tresoAlertes():[];
   const n=L.reduce((t,x)=>t+x.A.length,0)+SA.length+TA.length,w=canWrite||canFill;
+  // livraison en retard (Marine, 22/12/2026 : « décalé en S2, qui le notifie ? ») : « Reçue le… » ou « Décalée au… », sans ouvrir la fiche
+  const livBtns=(x,a)=>{const k=x.id+"|liv",ed=String(AC.edit||"").startsWith(k+"|")?AC.edit.split("|")[2]:"";
+    return ed?`<form class="acdone" data-aclivr="${esc(x.id)}|${ed}"><label>${ed==="recu"?"Reçue le":"Nouvelle date prévue"}<input type="date" name="d" min="2000-01-01" max="2099-12-31" value="${ed==="recu"?today():""}" required></label><button class="btn small">Valider</button><button type="button" class="btn ghost small" data-acdone="">Annuler</button></form>`
+      :`<button type="button" class="btn ghost small" data-acdone="${esc(k)}|recu">Reçue</button><button type="button" class="btn ghost small" data-acdone="${esc(k)}|decale">Décalée</button>`};
   const item=(x,a)=>{const key=x.id+"|"+a.k,ed=AC.edit===key;
+    if(a.k==="livre"&&w)return`<div class="acrow"><span>${esc(a.t)}</span>${livBtns(x,a)}</div>`;
     return`<div class="acrow"><span>${esc(a.t)}</span>${w&&acCochable(x.j,a.k)?(ed?`<form class="acdone" data-acform="${esc(key)}"><label>Fait le<input type="date" name="d" min="2000-01-01" max="2099-12-31" value="${today()}" required></label><button class="btn small">Valider</button><button type="button" class="btn ghost small" data-acdone="">Annuler</button></form>`:`<button type="button" class="btn ghost small" data-acdone="${esc(key)}">C'est fait</button>`):""}</div>`};
   el.innerHTML=`<section class="acal"><div class="acalh"><h3>${AC.tout||!nom?"Alertes des chantiers":"Mes alertes"}${n?` <span class="afb">${n}</span>`:""}</h3>
      ${nom?`<div class="chips"><button class="chip" data-actout="0" aria-pressed="${!AC.tout}">Mes alertes</button><button class="chip" data-actout="1" aria-pressed="${!!AC.tout}">Tout voir</button></div>`:""}</div>
@@ -913,6 +928,12 @@ function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")re
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-actout],[data-acdone]");if(!b)return;
   if(b.dataset.actout!=null){AC.tout=b.dataset.actout==="1";acRender();return}
   AC.edit=b.dataset.acdone||null;acRender()});
+document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset||!f.dataset.aclivr)return;e.preventDefault();
+  const[id,mode]=f.dataset.aclivr.split("|"),j=jobs.get(id);if(!j)return;const d=f.d.value;if(!d)return;
+  if(hasArcs(j)){const arcs=arcsOf(j).map(a=>({...a})),i=arcs.findIndex(a=>arcRetard(j,a));if(i<0)return;
+    if(mode==="recu")arcs[i].livre={d,by:me||""};else arcs[i].prev=d;const p=arcSync(arcs);jobs.set(id,{...j,...p,steps:{...(j.steps||{}),...p.steps}});save(id,p)}
+  else{const k=mode==="recu"?"livre":"livprev",v={d,by:me||""};jobs.set(id,{...j,steps:{...(j.steps||{}),[k]:v}});save(id,{steps:{[k]:v}})}
+  AC.edit=null;acRender();render();toast(mode==="recu"?"Livraison notée reçue le "+fr(d)+".":"Livraison décalée au "+fr(d)+" (semaine "+sem(d)+").")});
 document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset||!f.dataset.acform)return;e.preventDefault();
   const[id,k]=f.dataset.acform.split("|"),j=jobs.get(id);if(!j)return;const v={d:f.d.value||today(),by:me||""};
   jobs.set(id,{...j,steps:{...(j.steps||{}),[k]:v}});save(id,{steps:{[k]:v}});AC.edit=null;acRender();render();toast("Étape cochée au "+fr(v.d)+".")});
@@ -969,7 +990,7 @@ function nextOf(j,c){
   if(hasArcs(j)&&c==="arc")return"Contrôler les ARC (Yannick) : "+arcCount(j,a=>(a.ok&&a.ok.d)||(a.sansArc&&a.sansArc.d))+" validés";
   if(hasArcs(j)&&c==="livprev")return"Noter la semaine de livraison de chaque ARC : "+arcCount(j,a=>a.prev)+" notées";
   if(hasArcs(j)&&c==="livre")return"Réceptionner le matériel : "+arcCount(j,a=>a.livre&&a.livre.d)+" livraisons reçues";
-  if(hasPhases(j)&&c==="pose"){const r=phasesOf(j).find(x=>!(x.pose&&x.pose.d));return"Poser "+(r.t||"la suite")+" : "+nPosed(j)+"/"+phasesOf(j).length+" posées"+(r.motif==="manque"?" (matériel manquant)":"")}
+  if(hasPhases(j)&&c==="pose"){const r=phasesOf(j).find(x=>!phFait(x));return"Poser "+(r.t||"la suite")+" : "+nPosed(j)+"/"+phasesOf(j).length+" posées"+(r.motif==="manque"?" (matériel manquant)":"")}
   if(hasFacs(j)&&c==="facture")return"Facturer le solde : "+facsOf(j).filter(f=>f.fac&&f.fac.d).length+" facture(s) partielle(s) émise(s)";
   if(hasFacs(j)&&c==="paye")return"Encaisser : "+facsOf(j).filter(f=>f.paye&&f.paye.d).length+"/"+facsOf(j).length+" factures payées";
   if(c==="livre"&&LIEUX[j.livraison])return"Réceptionner le matériel "+LIEUX[j.livraison];
@@ -1016,12 +1037,12 @@ function poseOk(j){return sd(j,"posevalid")||""}
 // Cible : la date la plus sûre connue (planning, pose confirmée ou proposée, planning prévu, délai annoncé par Stéphanie,
 // sinon estimée d'après les ARC et commandes : posePrevue), à défaut la pose du rétro-planning. Montrée dans la liste,
 // en tête de fiche avec une barre en 5 étapes, et ajoutée aux mails client des premières étapes.
-function poseCible(id,j){if(!j||done(j))return null;const ps=sd(j,"pose");if(ps)return{d:ps,fait:true,why:"posé"};
+function poseCible(id,j){if(!j||done(j)||j.fourniture)return null;const ps=sd(j,"pose");if(ps)return{d:ps,fait:true,why:"posé"};
   let P=null;try{P=posePrevue(id,j)}catch(_){}if(P&&P.d)return{d:P.d,why:P.src==="délai prévu"?"délai annoncé":P.src==="estimée"?"estimée ("+P.why+")":P.why};
   const R=retro(j),r=R&&R.find(x=>x.k==="pose");return r&&r.due?{d:r.due,why:"rétro-planning (livraison + "+retroD().poseJ+" j)"}:null}
 const semDu=d=>{const l=lundi(d);return"semaine du "+frLong(l).replace(/^\S+\s/,"").replace(/^1 /,"1er ")};
-function avancement(j){const reno=j.type!=="neuf"&&!j.sansMetre,E=[["Commande confirmée",sd(j,"acompte")||sd(j,"signe")]];
-  if(reno)E.push(["Métré",sd(j,"metre")]);E.push(["Commande au fabricant",sd(j,"arc")||sd(j,"cmdok")],["Livraison",sd(j,"livre")],["Pose",sd(j,"pose")]);
+function avancement(j){const reno=avecMetre(j),E=[["Commande confirmée",sd(j,"acompte")||sd(j,"signe")]];
+  if(reno)E.push(["Métré",sd(j,"metre")]);E.push(["Commande au fabricant",sd(j,"arc")||sd(j,"cmdok")],["Livraison",sd(j,"livre")]);if(!j.fourniture)E.push(["Pose",sd(j,"pose")]);
   for(let k=E.length-2;k>=0;k--)if(!E[k][1]&&E[k+1][1])E[k][1]=E[k+1][1];return E}
 function avTexte(id,j){const E=avancement(j),C=poseCible(id,j),cur=E.findIndex(e=>!e[1]);
   return"Avancement de votre projet :\n"+E.map((e,i)=>(e[1]?"✓ ":i===cur?"▸ ":"○ ")+e[0]+(e[0]==="Pose"&&!e[1]&&C?" : prévue la "+semDu(C.d):"")).join("\n")}
@@ -1070,7 +1091,7 @@ async function renderSheet0(){
   const fiches=allDocs.filter(isFiche).sort(([a],[b])=>FICHE_ORD[a.type]-FICHE_ORD[b.type]).map(docLi).join("");
   const docs=allDocs.filter(x=>!isFiche(x)).map(docLi).join("");
   // métré sur tablette (essai, 20/11/2026) : fiche HTML rangée dans docs[].mt, voir metre.js
-  const mtBtn=(canWrite||canFill)&&window.mtNew&&j.type!=="neuf"&&!j.sansMetre&&!(j.docs||[]).some(d=>d.mt)?`<button class="btn ghost" data-mtnew="1" style="margin:6px 0 4px">📐 Métré sur tablette</button>`:"";
+  const mtBtn=(canWrite||canFill)&&window.mtNew&&avecMetre(j)&&!(j.docs||[]).some(d=>d.mt)?`<button class="btn ghost" data-mtnew="1" style="margin:6px 0 4px">📐 Métré sur tablette</button>`:"";
   const mails=moments(j).map(m=>{const dueStep=sd(j,m[0]);const sent=(j.mails||{})[m[0]];
     const st=sent?`<span class="pill vert">envoyé le ${fr(sent)}</span>`:dueStep?`<span class="pill orange">à envoyer</span>`:`<span class="pill">plus tard</span>`;
     const subj=fillMail(m[2],j),body0=fillMail(m[3],j),body=["acompte","rdv","cmdok"].includes(m[0])?body0.replace(/\n\n(Bien cordialement|Merci de votre confiance)/,"\n\n"+avTexte(j.id,j)+"\n\n$1"):body0;
@@ -1092,7 +1113,7 @@ async function renderSheet0(){
      ${a.adr?`<div class="sub">Adresse de livraison lue sur l'ARC : ${esc(a.adr)} ${a.adrok===false?'<span class="state blk">ne correspond pas</span>':a.adrok?'<span class="state ok">conforme</span>':""}</div>`:""}
      ${!a.lieu?`<div class="sub"><span class="state late">lieu de livraison à préciser</span></div>`:""}</li>`}).join("");
   const phases=phasesOf(j).map((x,i)=>{const ok=x.pose&&x.pose.d;
-    return `<li class="arc ${ok?"ok":x.motif==="manque"?"part":""}"><div class="arch"><b>${esc(x.t||"Pose "+(i+1))}</b>${phAtt(x)?`<span class="state">en attente, pas une alerte</span>`:""}<span class="sub">${MOTIFS[x.motif]||""}</span>${canWrite?`<button class="x" data-delph="${i}" aria-label="Retirer cette pose">×</button>`:""}</div>
+    return `<li class="arc ${ok||x.motif==="annule"?"ok":x.motif==="manque"?"part":""}"><div class="arch"><b>${esc(x.t||"Pose "+(i+1))}</b>${phAtt(x)?`<span class="state">en attente, pas une alerte</span>`:""}<span class="sub">${MOTIFS[x.motif]||""}</span>${canWrite?`<button class="x" data-delph="${i}" aria-label="Retirer cette pose">×</button>`:""}</div>
      <div class="arcf"><label>Motif<select data-phfield="motif" data-i="${i}" ${ro}>${Object.entries(MOTIFS).map(([v,t])=>`<option value="${v}" ${v===x.motif?"selected":""}>${t}</option>`).join("")}</select></label>
       <label>Date prévue<input type="date" min="2000-01-01" max="2099-12-31" data-phfield="prev" data-i="${i}" value="${x.prev||""}" ${ro}></label>
       <span class="arck"><button class="box" role="checkbox" aria-checked="${!!ok}" data-ph="${i}" aria-label="${esc(x.t)} posé" ${ro}>${ok?tick:""}</button>Posé<span class="mono">${fr(ok)}</span></span></div></li>`}).join("");
@@ -1147,6 +1168,7 @@ async function renderSheet0(){
     <label>Formule de politesse<input type="text" id="f-civ" data-field="civilite" value="${esc(j.civilite)}" placeholder="Madame, Monsieur ${esc(j.client)}" ${ro}></label>
     <label>Commercial<select id="f-com" data-field="commercial" ${ro}>${["","Stéphanie","Steven"].map(x=>`<option ${x===(j.commercial||"")?"selected":""}>${x}</option>`).join("")}</select></label>
     <label>Type de chantier<select id="f-type" data-field="type" ${roT}><option value="reno" ${j.type!=="neuf"?"selected":""}>Rénovation</option><option value="neuf" ${j.type==="neuf"?"selected":""}>Neuf</option></select></label>
+    <label style="display:flex;flex-direction:row;gap:8px;align-items:center;align-self:end"><input type="checkbox" style="width:22px;height:22px" data-fieldbool="fourniture" ${j.fourniture?"checked":""} ${ro}> Fourniture seule <span class="sub">(pas de pose : ni date de pose, ni réception)</span></label>
     ${j.type!=="neuf"?`<label style="display:flex;flex-direction:row;gap:8px;align-items:center;align-self:end"><input type="checkbox" style="width:22px;height:22px" data-fieldbool="sansMetre" ${j.sansMetre?"checked":""} ${roT}> Pas de métré à programmer <span class="sub">(déjà métré, suite d'un chantier)</span></label>`:""}
     <label>Lieu de livraison<select id="f-liv" data-field="livraison" ${ro||(hasArcs(j)?"disabled title='Déduit des ARC'":"")}>${[["","à préciser"],["depot","Dépôt MGDS"],["chantier","Chantier"],["mixte","Les deux (voir remarques)"]].map(([v,t])=>`<option value="${v}" ${v===(j.livraison||"")?"selected":""}>${t}</option>`).join("")}</select></label>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="f-plans" data-flag="plans" ${j.plans?"checked":""} ${ro} style="width:18px;height:18px">Plans d'exé à faire valider par le MOE</label>
@@ -2146,6 +2168,7 @@ function stkFourSem(four){
 const stkRare=a=>/pierre|bronze|beige|marron|ch[eê]ne|gold|ral ?(?!9016|9010|7016|9005|7035)\d{4}/i.test((a.nom||"")+" "+(a.coloris||""));
 const lundi=s=>{const d=new Date(s+"T12:00");d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
 function posePrevue(id,j){
+  if(j&&j.fourniture)return null;
   const t=today(),PL=window.PLN_OK&&PLN_OK()&&!stk.plan?new Set(PLN.rows.filter(r=>r.chantier===id&&r.jour>=t&&!plIsAtl(r)&&!plIsOff(r)).map(r=>r.jour)):null,
     pl=[...((PL||(stk.plan&&stk.plan.get(id)))||[])].sort();
   if(pl.length){const weeks=[...new Set(pl.map(lundi))];return{d:pl[0],src:"planning",weeks,why:weeks.length>1?"planning, "+weeks.length+" semaines":"planning"}}
@@ -5209,7 +5232,7 @@ button.plc{cursor:pointer}
 .stksubs{margin-top:10px}.stkph summary{cursor:pointer;margin-top:6px}.stkph .thumbs{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
 .maplnk{font-weight:600;font-size:13px;margin-left:6px;text-decoration:none;white-space:nowrap}
 .trtva{background:var(--sunk);border-radius:8px;padding:8px 12px;margin:6px 0;display:grid;gap:3px;font-size:14px}
-.trsub{margin:4px 0}.trpay{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;font-size:14px}.trsel{max-width:200px}
+.trsub{margin:4px 0}.trpay{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;font-size:14px}.trsel{max-width:200px}.trtiers{max-width:180px;font-weight:600}.trmod{border:0;background:none;color:var(--muted,#667);cursor:pointer;font-size:14px;padding:0 4px}.trnat{margin-top:3px;font-size:13px;max-width:120px}.trnat.trurg{background:#fde8e6;color:#a1261c;font-weight:600}.trnat.trtr{background:#fff4d6;color:#7a5300;font-weight:600}
 .trimp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.trimp small{flex-basis:100%}
 .trfx input[data-k=libelle]{min-width:190px}.trfx select{max-width:132px}.trfx select[data-k=mois]{width:64px;max-width:64px;min-width:0}.trfx td{white-space:nowrap}
 .trfx .trp{display:flex;gap:4px;align-items:center;font-size:12px;justify-content:flex-end;color:var(--muted,#667)}.trfx td.trlatec{background:#fdecea}
@@ -5315,7 +5338,7 @@ function plJoursDv(id,jp){try{const M=(typeof PLN!=="undefined"&&PLN.devis)||new
 function plJours(id){const j0=jobs.get(id);if(j0&&+j0.jp>0)return Math.max(+j0.jp,plJoursDv(id,+j0.jp));{const t=plJoursDv(id,0);if(t)return t}let h=0;for(const [aid,a] of atl.rows)if(a.chantier===id)h+=atlHeures(a);const j=jobs.get(id),four=j&&arcsOf(j).some(a=>!a.aid);return Math.max(four||!h?2:1,Math.ceil(h/10))}
 // chantiers à poser qui ne sont ni au planning de Marine ni saisis à la main : date validée, proposée ou estimée
 function plAPlacer(){const t=today(),out=[];let sans=0;
-  for(const [id,j] of jobs){if(sd(j,"pose"))continue;if(hasPhases(j)&&phasesOf(j).every(x=>x.pose&&x.pose.d))continue;
+  for(const [id,j] of jobs){if(sd(j,"pose")||j.fourniture)continue;if(hasPhases(j)&&phasesOf(j).every(x=>x.pose&&x.pose.d))continue;
     if(PLN.planIds.has(id)||pvPose(j).some(x=>x>=lundi(t))){const D=plDecompte(id,j);
       if(D.reste>0)out.push({id,lab:plNom(id),mon:maxS(lundi(addDays(D.last||t,7)),lundi(t)),j:D.reste,k:"e",tag:"reste après le planning ("+plNf(D.pl+D.pvj)+" j programmés sur "+plNf(D.jp)+")"});continue}
     let p;try{p=posePrevue(id,j)}catch(_){p={d:"",src:""}}

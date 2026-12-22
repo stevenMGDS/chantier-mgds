@@ -127,7 +127,7 @@ table.plan td.name{font-weight:700;white-space:nowrap;background:var(--sunk)}
 table.h{border-collapse:collapse;width:100%;font-size:14px;min-width:640px}
 table.h th,table.h td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
 table.h td.n,table.h th.n{text-align:right;font-family:var(--f-mono)}
-table.h tr.sum td{font-weight:700;background:var(--sunk)}
+table.h tr.sum td{font-weight:700;background:var(--sunk)}table.h tr.dsum td{font-weight:700;border-bottom:2px solid var(--line,#ccd);font-size:.95em}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{font:500 14px var(--f-body);border:1px solid var(--line);background:var(--surface);padding:6px 12px;border-radius:99px;cursor:pointer}
 .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
@@ -869,7 +869,10 @@ document.addEventListener("click",async e=>{
   const a=e.target.closest("[data-padd]");if(!a)return;
   const[who,day]=a.dataset.padd.split("|");
   const eq=who.startsWith("eq")?EQUIPES.find(x=>"eq"+x.k===who):null;
-  const ids=[...chantiers.keys()].filter(i=>!(chantiers.get(i).steps||{}).recep||i===openId).sort((x,y)=>jobName(x).localeCompare(jobName(y)));
+  // chantier réceptionné : encore proposé 30 jours après la réception (Marine, 22/12/2026 : MARTIN posé et réceptionné
+  // le 21/12, à reporter ensuite au planning, n'apparaissait plus dans la liste)
+  const recOf=i=>{const r=(chantiers.get(i).steps||{}).recep;return r&&typeof r==="object"?r.d:r},recOk=i=>{const r=recOf(i);if(!r)return true;const x=new Date(r+"T12:00:00");x.setDate(x.getDate()+30);return x.toISOString().slice(0,10)>=day};
+  const ids=[...chantiers.keys()].filter(i=>recOk(i)||i===openId).sort((x,y)=>jobName(x).localeCompare(jobName(y)));
   const m=modal(`<h2>${esc(eq?eq.l:nameOf(who))} · ${esc(dayLabel(day))}</h2>
    ${eq?`<div class="sub">${eq.m.map(idOf).filter(Boolean).map(shortName).join(", ")}</div>`:""}
    ${eq&&eq.chefs?`<label class="fld">Avec<select name="chef">${eq.chefs.map(idOf).filter(Boolean).map(id=>`<option value="${id}">${esc(shortName(id))}</option>`).join("")}</select></label>`:""}
@@ -962,13 +965,17 @@ async function vGHeures(v){
   v._vides=ps.flatMap(pid=>poseurs().some(p=>p.id===pid)?vides(pid):[]);
   v._heures=hs;v._range=[a,b];
   const nv=hs.filter(h=>!h.valide_le).length;
+  // total de la journée (Marine, 22/12/2026 : 3 ou 4 tâches par jour pour Manu, en quarts d'heure, à reporter dans son tableau
+  // des paies) : ligne après le dernier pointage du jour, quand il y en a au moins deux ; heures et minutes + décimal
+  const dTot=(L,i)=>{const d=L[i].jour;if(L[i+1]&&L[i+1].jour===d)return"";const J=L.filter(x=>x.jour===d&&!x.virt);if(J.length<2)return"";const t=J.reduce((s,h)=>s+(+h.heures||0),0);
+    return`<tr class="dsum"><td colspan="5">Total du ${esc(dayLabel(d))}</td><td class="n">${hfmt(t)}</td><td colspan="2" class="sub">soit ${String(Math.round(t*100)/100).replace(".",",")} h</td></tr>`};
   v.innerHTML=weekNav()+`<div class="chips"><button class="chip" data-gmode="semaine" aria-pressed="${gMode==="semaine"}">Cette semaine</button><button class="chip" data-gmode="mois" aria-pressed="${gMode==="mois"}">Tout le mois${titre?" ("+titre+")":""}</button></div>
    <div class="links"><button class="btn" data-export>Télécharger pour Excel</button>${nv?`<button class="btn ghost" data-valall>Valider les ${nv} ligne${nv>1?"s":""} affichée${nv>1?"s":""}</button>`:""}</div>
    ${ps.length?ps.map(pid=>{const L=[...hs.filter(h=>h.poseur===pid),...v._vides.filter(x=>x.poseur===pid)].sort((x,y)=>x.jour.localeCompare(y.jour)||(x.debut||"").localeCompare(y.debut||"")),tot=L.reduce((s,h)=>s+(+h.heures||0),0);
      return`<h3>${esc(nameOf(pid))} · ${hfmt(tot)}</h3>${L.length?`<div class="gridwrap"><table class="h"><thead><tr><th>Jour</th><th>Chantier</th><th>Arrivée</th><th>Départ</th><th class="n">Pause</th><th class="n">Heures</th><th>Remarque</th><th></th></tr></thead><tbody>
-      ${L.map(h=>h.virt?`<tr class="${h.off?"off":"miss"}"><td>${esc(dayLabel(h.jour))}</td><td colspan="4">${h.off?esc(h.off)+" (d'après le planning)":"<b>Pas d'heures saisies</b>"}</td><td class="n">0 h</td><td>${h.off?"absent":""}</td>
+      ${L.map((h,i)=>(h.virt?`<tr class="${h.off?"off":"miss"}"><td>${esc(dayLabel(h.jour))}</td><td colspan="4">${h.off?esc(h.off)+" (d'après le planning)":"<b>Pas d'heures saisies</b>"}</td><td class="n">0 h</td><td>${h.off?"absent":""}</td>
         <td>${h.off?'<span class="tag">congé</span>':`<button class="btn ghost small" data-habs="${h.poseur}|${h.jour}">Absent…</button>`}</td></tr>`:`<tr class="${isAtl(h)?"atl":""}"><td>${esc(dayLabel(h.jour))}</td><td>${esc(hLab(h))}</td><td>${(h.debut||"").slice(0,5)}</td><td>${(h.fin||"").slice(0,5)}</td><td class="n">${h.pause_min||0}</td><td class="n">${hfmt(+h.heures)}</td><td>${esc(h.note||"")}</td>
-        <td>${h.valide_le?'<span class="tag">validé ✓</span>':'<span class="tag o">à valider</span>'} <button class="btn ghost small" data-hedit="${h.id}">Modifier</button></td></tr>`).join("")}
+        <td>${h.valide_le?'<span class="tag">validé ✓</span>':'<span class="tag o">à valider</span>'} <button class="btn ghost small" data-hedit="${h.id}">Modifier</button></td></tr>`)+dTot(L,i)).join("")}
       <tr class="sum"><td colspan="5">Total</td><td class="n">${hfmt(tot)}</td><td colspan="2"></td></tr></tbody></table></div>`:`<p class="none">Aucune heure saisie.</p>`}`}).join("")+`<p class="sub">Jours ouvrés sans heures : « congé » quand le planning indique congé, férié, repos ou maladie (ligne à 0 h dans l'Excel) ; sinon « Pas d'heures saisies » : bouton « Absent… » pour noter congé, maladie ou RTT.</p>`
    :`<div class="empty">Aucun poseur n'a encore d'accès.</div>`}`;
 }
