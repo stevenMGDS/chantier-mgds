@@ -116,7 +116,7 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
-- **22/12/2026 (pas encore publié → v118)** — Retours de Marine.
+- **22/12/2026 (v118 publiée, Netlify ready ; bundle outil/depot/chantier-mgds-v118-2026-12-22.bundle.part0/.part1 ; treso-pdf.sql lancé par Steven le 22/12)** — Retours de Marine.
   - Planning (poseurs.html) : un chantier réceptionné reste proposé 30 jours après la réception (MARTIN posé et réceptionné le 21/12 n'apparaissait plus dans la liste pour le reporter au planning).
   - Case **« Fourniture seule »** (`j.fourniture`, fiche du chantier) : ni métré, contrôle support, consommables, feuille de chargement, dates de pose, posé, réception (FOURN_OUT) ; pas dans la charge ni « à placer » du planning. À cocher par Marine sur FOUCAULT et OROUSSET.
   - Heures (espace poseurs) : ligne « Total du <jour> » quand il y a au moins 2 pointages ce jour-là, en h/min et en décimal.
