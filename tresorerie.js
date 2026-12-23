@@ -251,7 +251,7 @@ function html(){
   return`<div class="trtop">${C}</div>
    <div class="trk"><span>Solde MGDS <b>${eur(S)}</b></span><span>Court terme autorisé <b>${eur(P)}</b></span><span>Disponible aujourd'hui <b class="${S+P<0?"afr":""}">${eur(S+P)}</b></span>
      ${alerte?`<span class="trwarn">⚠ Dépassement des autorisations prévu semaine du ${fr(alerte.a)} (${eur(alerte.dispo)})</span>`:`<span class="trok">Pas de dépassement prévu sur 13 semaines</span>`}</div>
-   <div class="chips">${[["prev","Prévision"],["payer","À payer ("+pay.length+")"],["encaisser","À encaisser ("+enc.length+")"],["fixes","Charges fixes"],["banque","Banque"+(nonR.length?" ("+nonR.length+" à classer)":"")]].map(([k,l])=>`<button class="chip" data-trvue="${k}" aria-pressed="${TR.vue===k}">${l}</button>`).join("")}</div>
+   <div class="chips">${[["prev","Prévision"],["payer","À payer ("+pay.length+")"],["encaisser","À encaisser ("+enc.length+")"],["fixes","Charges fixes"],["banque","Banque"+(nonR.length?" ("+nonR.length+" à classer)":"")]].map(([k,l])=>`<button class="chip" data-trvue="${k}" aria-pressed="${TR.vue===k}">${l}</button>`).join("")}<button type="button" class="btn ghost small" data-trxlsx="1" title="À payer, payées, à encaisser, réglées et prévision, avec filtres">📊 Télécharger pour Excel</button></div>
    ${TR.vue==="prev"?`<label class="trchk"><input type="checkbox" data-trprevarc ${TR.prevArc?"checked":""}> Anticiper les factures fournisseurs à venir (ARC des chantiers pas encore livrés, payées à la livraison + 45 j)</label>
      <label class="trchk"><input type="checkbox" data-trprevch ${TR.prevCh?"checked":""}> Ajouter les acomptes et soldes à facturer des chantiers à venir (estimés, TTC ≈ HT × 1,1 : à manier avec prudence)</label><h3>13 semaines</h3>${barres(W)}
      <div class="tbl"><table class="trtab"><thead><tr><th>Semaine du</th><th class="n">Début</th><th class="n">Encaissements</th><th class="n">Décaissements</th><th class="n">Fin</th><th class="n">Disponible</th></tr></thead><tbody>
@@ -286,6 +286,57 @@ function html(){
 window.tresoHtml=()=>`<div id="trBox">${html()}</div>`;
 let trRz=0;window.addEventListener("resize",()=>{clearTimeout(trRz);trRz=setTimeout(()=>{const b=document.getElementById("trBox");if(b&&TR.ok===true&&TR.vue==="prev")draw()},250)});
 
+// ---- export Excel (Steven, 23/12/2026 : « un vrai Excel, avec des filtres, beaucoup plus lisible pour Marine ») ----
+// Un onglet par liste (à payer, payées, à encaisser, réglées, prévision 13 semaines), chacun en tableau Excel : filtres et tri
+// sur chaque colonne, ligne de total qui suit les filtres, montants en €, vraies dates, retards en rouge, en-tête figé.
+// Pas les charges fixes (une ligne globale de salaires y figure). ExcelJS chargé à la demande (déjà utilisé pour les heures).
+async function trExcel(){
+  if(!window.ExcelJS)await new Promise((ok,ko)=>{const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";sc.onload=ok;sc.onerror=ko;document.head.appendChild(sc)});
+  const t0=today(),D=x=>{if(!x)return null;const[y,m,d]=String(x).slice(0,10).split("-").map(Number);return y?new Date(Date.UTC(y,m-1,d)):null};
+  const nomC=id=>{if(!id)return"";if(id==="-")return"Frais généraux";const j=jobs.get(id);return j?String(j.client||id).split(" - ")[0]:id};
+  const chOf=d=>d.chantier?nomC(d.chantier):(()=>{const A=chantierAuto(d);return A.id?nomC(A.id):A.cands.length?"à choisir":""})();
+  const ht=d=>d.ttc!=null&&d.tva!=null?+d.ttc-(+d.tva):null,num=v=>v==null||v===""||isNaN(+v)?null:Math.round(+v*100)/100;
+  const retard=d=>d.statut!=="payee"&&d.echeance&&d.echeance<t0?Math.round((new Date(t0)-new Date(d.echeance))/864e5):null;
+  const E=[...TR.ech.values()].filter(d=>d.kind!=="fixe"&&d.statut!=="annulee");
+  const tri=(L,k,inv)=>L.sort((a,b)=>String(a[k]||"9").localeCompare(String(b[k]||"9"))*(inv?-1:1));
+  const wb=new ExcelJS.Workbook();wb.creator="Chantiers MGDS";wb.created=new Date();
+  const EUR='#,##0.00 "€"',DAT="dd/mm/yyyy";
+  const feuille=(nom,cols,rows,opt={})=>{const ws=wb.addWorksheet(nom,{views:[{state:"frozen",ySplit:1}],properties:{defaultRowHeight:18}});
+    ws.columns=cols.map(c=>({key:c.k,width:c.w||14}));
+    const tot=rows.length>0&&cols.some(c=>c.sum);
+    ws.addTable({name:nom.replace(/[^A-Za-z]/g,"")||"T",ref:"A1",headerRow:true,totalsRow:tot,style:{theme:"TableStyleMedium2",showRowStripes:true},
+      columns:cols.map((c,i)=>({name:c.t,filterButton:true,...(tot?(c.sum?{totalsRowFunction:"sum"}:i===0?{totalsRowLabel:"Total"}:{}):{})})),
+      rows:rows.length?rows.map(r=>cols.map(c=>r[c.k]??null)):[cols.map((c,i)=>i===0?"(rien)":null)]});
+    cols.forEach((c,i)=>{const col=ws.getColumn(i+1);if(c.f==="eur")col.numFmt=EUR;if(c.f==="date")col.numFmt=DAT;if(c.f==="txt")col.alignment={wrapText:true,vertical:"top"}});
+    if(opt.rouge)rows.forEach((r,i)=>{if(opt.rouge(r))ws.getRow(i+2).eachCell({includeEmpty:true},cell=>{cell.font={color:{argb:"FFB00020"},bold:true}})});
+    ws.getRow(1).height=22;return ws};
+  // À payer
+  const ap=tri(E.filter(d=>d.sens==="sortie"&&ouverte(d)&&montantDu(d)>0.5),"echeance").map(d=>({ech:D(d.echeance),sem:d.echeance?"S"+isoW(d.echeance):"",ret:retard(d),four:tiersOf(d)||"",num:d.ref||"",nat:d.nature||"Facture",
+    dt:D(d.date),ch:chOf(d),ht:num(ht(d)),tva:num(d.tva),ttc:num(d.ttc),du:num(montantDu(d)),mode:d.mode||"",est:d.echeance_estimee&&!d.manuel?"oui":"",refs:d.refs||""}));
+  feuille("À payer",[{k:"ech",t:"Échéance",f:"date",w:12},{k:"sem",t:"Semaine",w:9},{k:"ret",t:"Retard (jours)",w:10},{k:"four",t:"Fournisseur",w:24},{k:"num",t:"N° facture",w:20},{k:"nat",t:"Nature",w:11},
+    {k:"dt",t:"Date facture",f:"date",w:12},{k:"ch",t:"Chantier",w:22},{k:"ht",t:"HT",f:"eur",sum:1},{k:"tva",t:"TVA",f:"eur",sum:1},{k:"ttc",t:"TTC",f:"eur",sum:1},{k:"du",t:"Reste à payer",f:"eur",sum:1,w:15},
+    {k:"mode",t:"Mode prévu",w:12},{k:"est",t:"Échéance estimée",w:10},{k:"refs",t:"Références lues",f:"txt",w:40}],ap,{rouge:r=>r.ret>0});
+  // Payées
+  const pp=tri(E.filter(d=>d.sens==="sortie"&&d.statut==="payee"),"paye_le",1).map(d=>({le:D(d.paye_le),par:d.mode_paye||d.paye_par||"",four:tiersOf(d)||"",num:d.ref||"",nat:d.nature||"Facture",dt:D(d.date),ech:D(d.echeance),
+    ch:chOf(d),ht:num(ht(d)),tva:num(d.tva),ttc:num(d.ttc)}));
+  feuille("Payées",[{k:"le",t:"Payée le",f:"date",w:12},{k:"par",t:"Payée par",w:12},{k:"four",t:"Fournisseur",w:24},{k:"num",t:"N° facture",w:20},{k:"nat",t:"Nature",w:11},{k:"dt",t:"Date facture",f:"date",w:12},
+    {k:"ech",t:"Échéance",f:"date",w:12},{k:"ch",t:"Chantier",w:22},{k:"ht",t:"HT",f:"eur",sum:1},{k:"tva",t:"TVA",f:"eur",sum:1},{k:"ttc",t:"TTC",f:"eur",sum:1}],pp);
+  // À encaisser
+  const ae=tri(E.filter(d=>d.sens==="entree"&&ouverte(d)&&montantDu(d)>0.5),"echeance").map(d=>({ech:D(d.echeance),ret:retard(d),cl:tiersOf(d)||"",num:d.ref||"",type:d.type||"facture",dt:D(d.date),
+    ht:num(ht(d)),ttc:num(d.ttc),du:num(montantDu(d))}));
+  feuille("À encaisser",[{k:"ech",t:"Échéance",f:"date",w:12},{k:"ret",t:"Retard (jours)",w:10},{k:"cl",t:"Client",w:28},{k:"num",t:"N° facture",w:16},{k:"type",t:"Type",w:12},{k:"dt",t:"Date facture",f:"date",w:12},
+    {k:"ht",t:"HT",f:"eur",sum:1},{k:"ttc",t:"TTC",f:"eur",sum:1},{k:"du",t:"Reste dû",f:"eur",sum:1,w:15}],ae,{rouge:r=>r.ret>0});
+  // Réglées
+  const re=tri(E.filter(d=>d.sens==="entree"&&d.statut==="payee"),"paye_le",1).map(d=>({le:D(d.paye_le),cl:tiersOf(d)||"",num:d.ref||"",type:d.type||"facture",dt:D(d.date),ht:num(ht(d)),ttc:num(d.ttc)}));
+  feuille("Réglées",[{k:"le",t:"Réglée le",f:"date",w:12},{k:"cl",t:"Client",w:28},{k:"num",t:"N° facture",w:16},{k:"type",t:"Type",w:12},{k:"dt",t:"Date facture",f:"date",w:12},{k:"ht",t:"HT",f:"eur",sum:1},{k:"ttc",t:"TTC",f:"eur",sum:1}],re);
+  // Prévision
+  const W=semaines(13).map(w=>({a:D(w.a),deb:num(w.deb),e:num(w.e),o:num(w.o),fin:num(w.fin),dispo:num(w.dispo)}));
+  feuille("Prévision 13 semaines",[{k:"a",t:"Semaine du",f:"date",w:13},{k:"deb",t:"Solde début",f:"eur",w:15},{k:"e",t:"Encaissements",f:"eur",sum:1,w:15},{k:"o",t:"Décaissements",f:"eur",sum:1,w:15},{k:"fin",t:"Solde fin",f:"eur",w:15},{k:"dispo",t:"Disponible",f:"eur",w:15}],W,{rouge:r=>r.dispo<0});
+  const buf=await wb.xlsx.writeBuffer(),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  a.download="Tresorerie MGDS au "+t0.split("-").reverse().join("-")+".xlsx";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+const isoW=s=>{const d=new Date(s+"T12:00");d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)};
+document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-trxlsx]");if(!b)return;b.disabled=true;const t0=b.textContent;b.textContent="Préparation…";
+  try{await trExcel()}catch(err){if(window.toast)toast("Export Excel impossible pour le moment.")}finally{b.disabled=false;b.textContent=t0}});
 document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-trsem],[data-trvue],[data-tretat],[data-trpaye],[data-trdoc],[data-trtiers],[data-trfxadd],[data-trfxbase],[data-trfxoff],[data-trfxmodele]");if(!t||!document.getElementById("trBox")||!document.getElementById("trBox").contains(t))return;
   if(t.dataset.trsem!=null){const i=+t.dataset.trsem;TR.sem=TR.sem===i?null:i;draw();return}
   if(t.dataset.trvue){TR.vue=t.dataset.trvue;TR.etat="att";draw();return}
