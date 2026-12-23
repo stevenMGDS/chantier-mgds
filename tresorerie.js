@@ -8,7 +8,9 @@
 // Disponible = solde + court terme autorisé (Caisse d'Épargne 180 000 €, Crédit Mutuel 40 000 €). Tables :
 // treso_comptes, treso_lignes, treso_echeances (outil/tresorerie.sql), réservées à la Direction.
 (()=>{
-const TR={etat:"att",prevCh:false,prevArc:true,ok:null,comptes:new Map(),lignes:[],ech:new Map(),edit:null,imp:null,vue:"prev"};
+const TR_MODES=["Virement","LCR","Traite","Prélèvement","Chèque","Carte"];
+let trGridPref=true;try{trGridPref=localStorage.getItem("treso.vue")!=="liste"}catch(_){}
+const TR={grid:trGridPref,etat:"att",prevCh:false,prevArc:true,ok:null,comptes:new Map(),lignes:[],ech:new Map(),edit:null,imp:null,vue:"prev"};
 const eur=n=>(Math.round(n||0)).toLocaleString("fr-FR")+" €",eur2=n=>(+n||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 const lundi=d=>{const x=new Date(d+"T12:00");const k=(x.getDay()+6)%7;x.setDate(x.getDate()-k);return x.toISOString().slice(0,10)};
 const plusJ=(d,n)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)};
@@ -234,6 +236,7 @@ function html(){
   const nomCh=id=>{const j=jobs.get(id);return j?String(j.client||id).split(" - ")[0]:id};
   const selCh=(id,d)=>{const A=chantierAuto(d),v=d.chantier||"";return`<select data-trset="${esc(id)}|chantier" aria-label="Chantier" class="trsel"><option value="">${A.id?"✓ "+esc(nomCh(A.id))+" (reconnu)":A.cands.length?"à choisir : "+esc(A.cands.slice(0,3).map(nomCh).join(" ou ")):"Chantier ?"}</option><option value="-" ${v==="-"?"selected":""}>Aucun (frais généraux)</option>${jl.map(([cid,j])=>`<option value="${esc(cid)}" ${v===cid?"selected":""}>${esc(String(j.client||cid).slice(0,40))}</option>`).join("")}</select>`};
   const MODES=["Virement","LCR","Traite","Prélèvement","Chèque","Carte"];
+  const G=TR.grid&&(TR.vue==="payer"||TR.vue==="encaisser");
   const ech=(id,d)=>`<input type="date" min="2000-01-01" max="2099-12-31" data-trech="${esc(id)}|echeance" value="${esc(d.echeance||"")}" aria-label="Échéance">${d.echeance_estimee&&!d.manuel?` <small class="sub">estimée</small>`:""}${d.manuel?` <small class="sub">corrigée</small>`:""}`;
   const mt=(id,d)=>d.ttc==null?`<input type="number" step="any" inputmode="decimal" data-trech="${esc(id)}|ttc" placeholder="montant TTC" style="max-width:110px">`:eur2(d.statut==="payee"?(d.sens==="entree"?(d.reste!=null&&+d.reste>0?+d.reste:+d.ttc):+d.ttc):montantDu(d));
   const pdf=d=>`<button type="button" class="btn ghost small" data-trdoc="${esc(d.doc||"")}" ${d.doc?"":"disabled"}>PDF</button>`;
@@ -251,18 +254,19 @@ function html(){
   return`<div class="trtop">${C}</div>
    <div class="trk"><span>Solde MGDS <b>${eur(S)}</b></span><span>Court terme autorisé <b>${eur(P)}</b></span><span>Disponible aujourd'hui <b class="${S+P<0?"afr":""}">${eur(S+P)}</b></span>
      ${alerte?`<span class="trwarn">⚠ Dépassement des autorisations prévu semaine du ${fr(alerte.a)} (${eur(alerte.dispo)})</span>`:`<span class="trok">Pas de dépassement prévu sur 13 semaines</span>`}</div>
-   <div class="chips">${[["prev","Prévision"],["payer","À payer ("+pay.length+")"],["encaisser","À encaisser ("+enc.length+")"],["fixes","Charges fixes"],["banque","Banque"+(nonR.length?" ("+nonR.length+" à classer)":"")]].map(([k,l])=>`<button class="chip" data-trvue="${k}" aria-pressed="${TR.vue===k}">${l}</button>`).join("")}<button type="button" class="btn ghost small" data-trxlsx="1" title="À payer, payées, à encaisser, réglées et prévision, avec filtres">📊 Télécharger pour Excel</button></div>
+   <div class="chips">${[["prev","Prévision"],["payer","À payer ("+pay.length+")"],["encaisser","À encaisser ("+enc.length+")"],["fixes","Charges fixes"],["banque","Banque"+(nonR.length?" ("+nonR.length+" à classer)":"")]].map(([k,l])=>`<button class="chip" data-trvue="${k}" aria-pressed="${TR.vue===k}">${l}</button>`).join("")}${!TR.grid&&(TR.vue==="payer"||TR.vue==="encaisser")?`<button type="button" class="btn ghost small" data-trgvue="tableur">Vue tableur</button>`:""}</div>
    ${TR.vue==="prev"?`<label class="trchk"><input type="checkbox" data-trprevarc ${TR.prevArc?"checked":""}> Anticiper les factures fournisseurs à venir (ARC des chantiers pas encore livrés, payées à la livraison + 45 j)</label>
      <label class="trchk"><input type="checkbox" data-trprevch ${TR.prevCh?"checked":""}> Ajouter les acomptes et soldes à facturer des chantiers à venir (estimés, TTC ≈ HT × 1,1 : à manier avec prudence)</label><h3>13 semaines</h3>${barres(W)}
      <div class="tbl"><table class="trtab"><thead><tr><th>Semaine du</th><th class="n">Début</th><th class="n">Encaissements</th><th class="n">Décaissements</th><th class="n">Fin</th><th class="n">Disponible</th></tr></thead><tbody>
      ${W.map((w,i)=>`<tr class="${w.dispo<0?"trlate":""}"><td><details><summary>${fr(w.a)}</summary>${w.X.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<div class="sub">${frc(x.date)} ${x.sens==="entree"?"+":"−"}${eur(x.montant)} · ${esc(x.tiers||"")} ${esc(x.type||"")}${x.retard?" (en retard)":""}${x.estime?" (estimé)":""}</div>`).join("")||`<div class="sub">rien de prévu</div>`}</details></td><td class="n">${eur(w.deb)}</td><td class="n">${eur(w.e)}</td><td class="n">${eur(w.o)}</td><td class="n"><b>${eur(w.fin)}</b></td><td class="n">${eur(w.dispo)}</td></tr>`).join("")}</tbody></table></div>
      <h3>6 mois</h3><div class="tbl"><table class="trtab"><thead><tr><th>Mois</th><th class="n">Encaissements</th><th class="n">Décaissements</th><th class="n">Fin de mois</th><th class="n">Disponible</th></tr></thead><tbody>${Mo.map(m=>`<tr class="${m.dispo<0?"trlate":""}"><td>${m.m}</td><td class="n">${eur(m.e)}</td><td class="n">${eur(m.o)}</td><td class="n"><b>${eur(m.fin)}</b></td><td class="n">${eur(m.dispo)}</td></tr>`).join("")}</tbody></table></div>
      <p class="sub">Encaissements : factures de vente non réglées (à leur échéance ; en retard = cette semaine), acomptes à facturer (40 % des chantiers signés sans facture d'acompte) et soldes après la pose (estimés, TTC ≈ HT × 1,1). Décaissements : factures fournisseurs à leur échéance (traites, LCR, virements, prélèvements) et charges fixes.</p>`:""}
-   ${TR.vue==="payer"?`${etat(pay.length,pay.reduce((t,[,d])=>t+montantDu(d),0),payees("sortie").length,"Payées")}<p class="sub">Factures du dossier « Factures fournisseurs » du serveur. Notez la date de paiement (ou de passage en LCR) : la facture sort de l'attente. Le chantier reconnu dans les références de la facture alimente ses déboursés (Rentabilité) ; corrigez-le au besoin.</p>
+   ${G?gridHtml(TR.vue==="payer"?"sortie":"entree",pay,enc,payees,etat):""}
+   ${TR.vue==="payer"&&!G?`${etat(pay.length,pay.reduce((t,[,d])=>t+montantDu(d),0),payees("sortie").length,"Payées")}<p class="sub">Factures du dossier « Factures fournisseurs » du serveur. Notez la date de paiement (ou de passage en LCR) : la facture sort de l'attente. Le chantier reconnu dans les références de la facture alimente ses déboursés (Rentabilité) ; corrigez-le au besoin.</p>
      ${TR.etat==="ok"?`<div class="tbl"><table class="trtab"><thead><tr><th>Échéance</th><th>Fournisseur</th><th>Chantier</th><th class="n">TTC</th><th>Paiement</th><th></th></tr></thead><tbody>${payees("sortie").map(([id,d])=>ligneA(id,d)).join("")}</tbody></table></div>`:
      [...sem].sort((a,b)=>({retard:"0",sans:"z"}[a[0]]||a[0]).localeCompare({retard:"0",sans:"z"}[b[0]]||b[0])).map(([k,L])=>`<h3>${k==="retard"?"⚠ Échéance passée, non payée":k==="sans"?"Sans échéance":"Semaine du "+fr(k)} · ${eur(L.reduce((t,[,d])=>t+montantDu(d),0))}${k!=="retard"&&k!=="sans"?` <small class="sub">dont traites / LCR ${eur(L.filter(([,d])=>/LCR|Traite/.test(d.mode||"")).reduce((t,[,d])=>t+montantDu(d),0))}</small>`:""}</h3>
      <div class="tbl"><table class="trtab"><tbody>${L.map(([id,d])=>ligneA(id,d)).join("")}</tbody></table></div>`).join("")||`<p class="sub">Rien à payer dans l'échéancier.</p>`}`:""}
-   ${TR.vue==="encaisser"?`${etat(enc.length,enc.reduce((t,[,d])=>t+montantDu(d),0),payees("entree").length,"Réglées")}<p class="sub">Factures du dossier « Factures de vente prodevis » du serveur. Cochez « Réglée » quand le client a payé : la facture sort de la facturation en attente.</p>
+   ${TR.vue==="encaisser"&&!G?`${etat(enc.length,enc.reduce((t,[,d])=>t+montantDu(d),0),payees("entree").length,"Réglées")}<p class="sub">Factures du dossier « Factures de vente prodevis » du serveur. Cochez « Réglée » quand le client a payé : la facture sort de la facturation en attente.</p>
      <div class="tbl"><table class="trtab"><thead><tr><th>Échéance</th><th>Client</th><th class="n">${TR.etat==="ok"?"Montant":"Reste dû"}</th><th></th><th></th></tr></thead><tbody>${(TR.etat==="ok"?payees("entree"):enc).map(([id,d])=>ligneV(id,d)).join("")}</tbody></table></div>
      ${enc.some(([,d])=>d.echeance&&days(d.echeance)>60)?`<p class="sub">Factures en retard de plus de 60 jours : <b>pas comptées dans la prévision</b>. Si elles sont réglées, cliquez « Encaissée » ; sinon, relance ou contentieux.</p>`:""}
      ${(()=>{const P=[...jobs].filter(([,j])=>!done(j)&&sd(j,"pose")&&!sd(j,"facture"));return P.length?`<h3>Chantiers posés, facture non cochée (${P.length})</h3><p class="sub">Pas dans la prévision tant que la facture n'est pas faite : à facturer, ou à cocher « Facturé » si c'est déjà fait.</p><ul class="trpl">${P.map(([id,j])=>`<li><button type="button" class="lnk" data-acopen="${esc(id)}">${esc(j.client||id)}</button> <span class="sub">posé le ${fr(sd(j,"pose"))}</span></li>`).join("")}</ul>`:""})()}
@@ -286,57 +290,96 @@ function html(){
 window.tresoHtml=()=>`<div id="trBox">${html()}</div>`;
 let trRz=0;window.addEventListener("resize",()=>{clearTimeout(trRz);trRz=setTimeout(()=>{const b=document.getElementById("trBox");if(b&&TR.ok===true&&TR.vue==="prev")draw()},250)});
 
-// ---- export Excel (Steven, 23/12/2026 : « un vrai Excel, avec des filtres, beaucoup plus lisible pour Marine ») ----
-// Un onglet par liste (à payer, payées, à encaisser, réglées, prévision 13 semaines), chacun en tableau Excel : filtres et tri
-// sur chaque colonne, ligne de total qui suit les filtres, montants en €, vraies dates, retards en rouge, en-tête figé.
-// Pas les charges fixes (une ligne globale de salaires y figure). ExcelJS chargé à la demande (déjà utilisé pour les heures).
-async function trExcel(){
-  if(!window.ExcelJS)await new Promise((ok,ko)=>{const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";sc.onload=ok;sc.onerror=ko;document.head.appendChild(sc)});
-  const t0=today(),D=x=>{if(!x)return null;const[y,m,d]=String(x).slice(0,10).split("-").map(Number);return y?new Date(Date.UTC(y,m-1,d)):null};
-  const nomC=id=>{if(!id)return"";if(id==="-")return"Frais généraux";const j=jobs.get(id);return j?String(j.client||id).split(" - ")[0]:id};
-  const chOf=d=>d.chantier?nomC(d.chantier):(()=>{const A=chantierAuto(d);return A.id?nomC(A.id):A.cands.length?"à choisir":""})();
-  const ht=d=>d.ttc!=null&&d.tva!=null?+d.ttc-(+d.tva):null,num=v=>v==null||v===""||isNaN(+v)?null:Math.round(+v*100)/100;
-  const retard=d=>d.statut!=="payee"&&d.echeance&&d.echeance<t0?Math.round((new Date(t0)-new Date(d.echeance))/864e5):null;
-  const E=[...TR.ech.values()].filter(d=>d.kind!=="fixe"&&d.statut!=="annulee");
-  const tri=(L,k,inv)=>L.sort((a,b)=>String(a[k]||"9").localeCompare(String(b[k]||"9"))*(inv?-1:1));
-  const wb=new ExcelJS.Workbook();wb.creator="Chantiers MGDS";wb.created=new Date();
-  const EUR='#,##0.00 "€"',DAT="dd/mm/yyyy";
-  const feuille=(nom,cols,rows,opt={})=>{const ws=wb.addWorksheet(nom,{views:[{state:"frozen",ySplit:1}],properties:{defaultRowHeight:18}});
-    ws.columns=cols.map(c=>({key:c.k,width:c.w||14}));
-    const tot=rows.length>0&&cols.some(c=>c.sum);
-    ws.addTable({name:nom.replace(/[^A-Za-z]/g,"")||"T",ref:"A1",headerRow:true,totalsRow:tot,style:{theme:"TableStyleMedium2",showRowStripes:true},
-      columns:cols.map((c,i)=>({name:c.t,filterButton:true,...(tot?(c.sum?{totalsRowFunction:"sum"}:i===0?{totalsRowLabel:"Total"}:{}):{})})),
-      rows:rows.length?rows.map(r=>cols.map(c=>r[c.k]??null)):[cols.map((c,i)=>i===0?"(rien)":null)]});
-    cols.forEach((c,i)=>{const col=ws.getColumn(i+1);if(c.f==="eur")col.numFmt=EUR;if(c.f==="date")col.numFmt=DAT;if(c.f==="txt")col.alignment={wrapText:true,vertical:"top"}});
-    if(opt.rouge)rows.forEach((r,i)=>{if(opt.rouge(r))ws.getRow(i+2).eachCell({includeEmpty:true},cell=>{cell.font={color:{argb:"FFB00020"},bold:true}})});
-    ws.getRow(1).height=22;return ws};
-  // À payer
-  const ap=tri(E.filter(d=>d.sens==="sortie"&&ouverte(d)&&montantDu(d)>0.5),"echeance").map(d=>({ech:D(d.echeance),sem:d.echeance?"S"+isoW(d.echeance):"",ret:retard(d),four:tiersOf(d)||"",num:d.ref||"",nat:d.nature||"Facture",
-    dt:D(d.date),ch:chOf(d),ht:num(ht(d)),tva:num(d.tva),ttc:num(d.ttc),du:num(montantDu(d)),mode:d.mode||"",est:d.echeance_estimee&&!d.manuel?"oui":"",refs:d.refs||""}));
-  feuille("À payer",[{k:"ech",t:"Échéance",f:"date",w:12},{k:"sem",t:"Semaine",w:9},{k:"ret",t:"Retard (jours)",w:10},{k:"four",t:"Fournisseur",w:24},{k:"num",t:"N° facture",w:20},{k:"nat",t:"Nature",w:11},
-    {k:"dt",t:"Date facture",f:"date",w:12},{k:"ch",t:"Chantier",w:22},{k:"ht",t:"HT",f:"eur",sum:1},{k:"tva",t:"TVA",f:"eur",sum:1},{k:"ttc",t:"TTC",f:"eur",sum:1},{k:"du",t:"Reste à payer",f:"eur",sum:1,w:15},
-    {k:"mode",t:"Mode prévu",w:12},{k:"est",t:"Échéance estimée",w:10},{k:"refs",t:"Références lues",f:"txt",w:40}],ap,{rouge:r=>r.ret>0});
-  // Payées
-  const pp=tri(E.filter(d=>d.sens==="sortie"&&d.statut==="payee"),"paye_le",1).map(d=>({le:D(d.paye_le),par:d.mode_paye||d.paye_par||"",four:tiersOf(d)||"",num:d.ref||"",nat:d.nature||"Facture",dt:D(d.date),ech:D(d.echeance),
-    ch:chOf(d),ht:num(ht(d)),tva:num(d.tva),ttc:num(d.ttc)}));
-  feuille("Payées",[{k:"le",t:"Payée le",f:"date",w:12},{k:"par",t:"Payée par",w:12},{k:"four",t:"Fournisseur",w:24},{k:"num",t:"N° facture",w:20},{k:"nat",t:"Nature",w:11},{k:"dt",t:"Date facture",f:"date",w:12},
-    {k:"ech",t:"Échéance",f:"date",w:12},{k:"ch",t:"Chantier",w:22},{k:"ht",t:"HT",f:"eur",sum:1},{k:"tva",t:"TVA",f:"eur",sum:1},{k:"ttc",t:"TTC",f:"eur",sum:1}],pp);
-  // À encaisser
-  const ae=tri(E.filter(d=>d.sens==="entree"&&ouverte(d)&&montantDu(d)>0.5),"echeance").map(d=>({ech:D(d.echeance),ret:retard(d),cl:tiersOf(d)||"",num:d.ref||"",type:d.type||"facture",dt:D(d.date),
-    ht:num(ht(d)),ttc:num(d.ttc),du:num(montantDu(d))}));
-  feuille("À encaisser",[{k:"ech",t:"Échéance",f:"date",w:12},{k:"ret",t:"Retard (jours)",w:10},{k:"cl",t:"Client",w:28},{k:"num",t:"N° facture",w:16},{k:"type",t:"Type",w:12},{k:"dt",t:"Date facture",f:"date",w:12},
-    {k:"ht",t:"HT",f:"eur",sum:1},{k:"ttc",t:"TTC",f:"eur",sum:1},{k:"du",t:"Reste dû",f:"eur",sum:1,w:15}],ae,{rouge:r=>r.ret>0});
-  // Réglées
-  const re=tri(E.filter(d=>d.sens==="entree"&&d.statut==="payee"),"paye_le",1).map(d=>({le:D(d.paye_le),cl:tiersOf(d)||"",num:d.ref||"",type:d.type||"facture",dt:D(d.date),ht:num(ht(d)),ttc:num(d.ttc)}));
-  feuille("Réglées",[{k:"le",t:"Réglée le",f:"date",w:12},{k:"cl",t:"Client",w:28},{k:"num",t:"N° facture",w:16},{k:"type",t:"Type",w:12},{k:"dt",t:"Date facture",f:"date",w:12},{k:"ht",t:"HT",f:"eur",sum:1},{k:"ttc",t:"TTC",f:"eur",sum:1}],re);
-  // Prévision
-  const W=semaines(13).map(w=>({a:D(w.a),deb:num(w.deb),e:num(w.e),o:num(w.o),fin:num(w.fin),dispo:num(w.dispo)}));
-  feuille("Prévision 13 semaines",[{k:"a",t:"Semaine du",f:"date",w:13},{k:"deb",t:"Solde début",f:"eur",w:15},{k:"e",t:"Encaissements",f:"eur",sum:1,w:15},{k:"o",t:"Décaissements",f:"eur",sum:1,w:15},{k:"fin",t:"Solde fin",f:"eur",w:15},{k:"dispo",t:"Disponible",f:"eur",w:15}],W,{rouge:r=>r.dispo<0});
-  const buf=await wb.xlsx.writeBuffer(),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
-  a.download="Tresorerie MGDS au "+t0.split("-").reverse().join("-")+".xlsx";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+// ---- Tableur dans l'appli (Steven, 23/12/2026 : « que Marine n'ait plus qu'un seul outil, l'application : l'Excel dans l'appli ») ----
+// À payer et À encaisser en tableur (Jspreadsheet CE 4.13.4 + jSuites 4.17.7, licence MIT, chargés à la demande depuis jsdelivr) :
+// filtre et tri sur chaque colonne, recherche, copier-coller avec Excel, formules (« = » dans une cellule). Les colonnes jaunes
+// s'enregistrent dans la base à chaque modification (putEch) : échéance, fournisseur, nature, chantier, TTC, payée/réglée le,
+// mode de paiement, note, et deux colonnes « Calcul » libres (formules gardées telles quelles, d.calc1 / d.calc2).
+// Barre du bas comme Excel : total des lignes affichées (suit les filtres) et somme de la sélection. « Vue liste » : l'ancienne présentation.
+const TG={inst:null,sens:"",rows:[],load:null,byId:null,ev:0};window.tresoGrid=()=>TG;TG.bar=(...a)=>trGridBar(...a);
+const trLib=()=>TG.load||(TG.load=(async()=>{const css=h=>{if(document.querySelector(`link[href="${h}"]`))return;const l=document.createElement("link");l.rel="stylesheet";l.href=h;document.head.appendChild(l)};
+  const js=h=>new Promise((ok,ko)=>{const sc=document.createElement("script");sc.src=h;sc.onload=ok;sc.onerror=ko;document.head.appendChild(sc)});
+  css("https://cdn.jsdelivr.net/npm/jsuites@4.17.7/dist/jsuites.css");css("https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4.13.4/dist/jspreadsheet.css");
+  if(!window.jSuites)await js("https://cdn.jsdelivr.net/npm/jsuites@4.17.7/dist/jsuites.js");if(!window.jspreadsheet)await js("https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4.13.4/dist/index.js")})().catch(e=>{TG.load=null;throw e}));
+function gridHtml(sens,pay,enc,payees,etat){const L=sens==="sortie"?pay:enc,P=payees(sens);
+  setTimeout(trGridMount,0);
+  return`${etat(L.length,L.reduce((t,[,d])=>t+montantDu(d),0),P.length,sens==="sortie"?"Payées":"Réglées")}
+   <div class="trgtools"><button type="button" class="btn ghost small" data-trgvue="liste">Vue liste</button><span class="sub">Tableur : cliquez une cellule jaune pour la modifier (enregistré tout de suite). Filtre ▾ et tri dans chaque titre de colonne, clic droit pour trier ou copier. Une formule commence par « = » (ex. =K3*20/100 : la colonne K est le TTC) ; les colonnes « Calcul » sont libres.</span></div>
+   <div id="trGrid" class="trgrid" data-sens="${sens}"><p class="sub">Chargement du tableur…</p></div><div class="trgbar" id="trGbar"></div>`}
+function trGridRows(sens){const t0=today(),ok=TR.etat==="ok";
+  const L=[...TR.ech].filter(([,d])=>d.sens===sens&&d.kind!=="fixe"&&(ok?d.statut==="payee":ouverte(d)&&montantDu(d)>0.5))
+    .sort((a,b)=>ok?String(b[1].paye_le||"").localeCompare(String(a[1].paye_le||"")):String(a[1].echeance||"9").localeCompare(String(b[1].echeance||"9")));
+  return L.map(([id,d])=>{const ret=d.statut!=="payee"&&d.echeance&&d.echeance<t0?Math.round((new Date(t0)-new Date(d.echeance))/864e5):"";
+    const ht=d.ttc!=null&&d.tva!=null?Math.round((+d.ttc-(+d.tva))*100)/100:"",A=sens==="sortie"&&!d.chantier?chantierAuto(d):null;
+    return{id,d,ret,ht,ch:d.chantier||(A&&A.id)||""}})}
+function trGridCols(sens){const jl=[...jobs].sort((a,b)=>String(a[1].client||a[0]).localeCompare(String(b[1].client||b[0]))).map(([id,j])=>({id,name:String(j.client||id).split(" - ")[0]}));
+  const num={type:"numeric",mask:"# ##0,00 €",decimal:",",width:105};
+  const C=sens==="sortie"?[
+    {k:"echeance",title:"Échéance",type:"calendar",options:{format:"DD/MM/YYYY"},width:105,ed:1},{k:"ret",title:"Retard (j)",type:"numeric",width:70,readOnly:true},
+    {k:"tiers",title:"Fournisseur",type:"text",width:150,ed:1},{k:"ref",title:"N° facture",type:"text",width:150,readOnly:true},
+    {k:"nature",title:"Nature",type:"dropdown",source:["Facture","Proforma","Traite"],width:95,ed:1},{k:"date",title:"Date facture",type:"calendar",options:{format:"DD/MM/YYYY"},width:100,readOnly:true},
+    {k:"chantier",title:"Chantier",type:"dropdown",source:[{id:"-",name:"Frais généraux"},...jl],autocomplete:true,width:170,ed:1},
+    {k:"ht",title:"HT",...num,readOnly:true},{k:"tva",title:"TVA",...num,readOnly:true},{k:"ttc",title:"TTC",...num,ed:1},{k:"du",title:"Reste à payer",...num,readOnly:true},
+    {k:"mode",title:"Mode prévu",type:"text",width:90,readOnly:true},{k:"paye_le",title:"Payée le",type:"calendar",options:{format:"DD/MM/YYYY"},width:100,ed:1},
+    {k:"mode_paye",title:"Payée par",type:"dropdown",source:TR_MODES,width:100,ed:1}]
+   :[{k:"echeance",title:"Échéance",type:"calendar",options:{format:"DD/MM/YYYY"},width:105,ed:1},{k:"ret",title:"Retard (j)",type:"numeric",width:70,readOnly:true},
+    {k:"tiers",title:"Client",type:"text",width:190,readOnly:true},{k:"ref",title:"N° facture",type:"text",width:110,readOnly:true},{k:"type",title:"Type",type:"text",width:80,readOnly:true},
+    {k:"date",title:"Date facture",type:"calendar",options:{format:"DD/MM/YYYY"},width:100,readOnly:true},
+    {k:"ht",title:"HT",...num,readOnly:true},{k:"ttc",title:"TTC",...num,readOnly:true},{k:"du",title:"Reste dû",...num,readOnly:true},
+    {k:"paye_le",title:"Réglée le",type:"calendar",options:{format:"DD/MM/YYYY"},width:100,ed:1}];
+  return[{k:"id",title:"id",type:"hidden",readOnly:true},...C,{k:"note",title:"Note",type:"text",width:170,ed:1},{k:"calc1",title:"Calcul 1",type:"text",width:95,ed:1},{k:"calc2",title:"Calcul 2",type:"text",width:95,ed:1},
+    {k:"pdf",title:"PDF",type:"html",width:60,readOnly:true}]}
+const trVal=(r,k)=>{const d=r.d;switch(k){case"id":return r.id;case"ret":return r.ret;case"ht":return r.ht;case"tiers":return tiersOf(d)||"";case"chantier":return r.ch;case"du":return d.statut==="payee"?0:Math.round(montantDu(d)*100)/100;
+  case"nature":return d.nature||"Facture";case"type":return d.type||"facture";case"tva":case"ttc":return d[k]==null?"":+d[k];
+  case"pdf":return d.doc?`<span role="button" tabindex="0" class="trgpdf" data-trdoc="${esc(d.doc)}">PDF</span>`:"";default:return d[k]==null?"":d[k]}};
+async function trGridMount(){const el=document.getElementById("trGrid");if(!el||el.dataset.ok)return;el.dataset.ok="1";const sens=el.dataset.sens;
+  try{await trLib()}catch(_){el.innerHTML=`<p class="afr">Le tableur n'a pas pu se charger (connexion ?). <button type="button" class="btn ghost small" data-trgvue="liste">Vue liste</button></p>`;return}
+  if(!document.body.contains(el))return;
+  const cols=trGridCols(sens),rows=trGridRows(sens),t0=today();TG.sens=sens;TG.rows=rows;TG.cols=cols;el.innerHTML="";
+  const tbl=document.createElement("div");el.appendChild(tbl);
+  TG.inst=jspreadsheet(tbl,{data:rows.length?rows.map(r=>cols.map(c=>trVal(r,c.k))):[],columns:cols.map(({k,ed,...c})=>c),minDimensions:[cols.length,0],
+    filters:true,columnSorting:true,search:true,tableOverflow:true,tableHeight:"62vh",tableWidth:"100%",freezeColumns:0,
+    allowInsertRow:false,allowManualInsertRow:false,allowDeleteRow:false,allowInsertColumn:false,allowManualInsertColumn:false,allowDeleteColumn:false,allowRenameColumn:false,
+    columnDrag:false,rowDrag:false,parseFormulas:true,autoIncrement:false,wordWrap:false,
+    text:{noRecordsFound:"Aucune ligne",search:"Rechercher",show:"Afficher",entries:"lignes",orderAscending:"Trier du plus petit au plus grand",orderDescending:"Trier du plus grand au plus petit",copy:"Copier…",paste:"Coller…",saveAs:"Enregistrer sous…",about:"",areYouSureToDeleteTheSelectedRows:"",columnName:"Colonne"},
+    contextMenu:(o,x,y)=>{const m=[];if(x!=null&&y==null){m.push({title:"Trier du plus petit au plus grand",onclick:()=>o.orderBy(+x,0)});m.push({title:"Trier du plus grand au plus petit",onclick:()=>o.orderBy(+x,1)})}
+      m.push({title:"Copier",shortcut:"Ctrl + C",onclick:()=>o.copy(true)});return m},
+    onsort:()=>setTimeout(trGridPaint,0),
+    onchange:(inst,cell,c,r,v)=>trGridSave(+r,+c,v),
+    onselection:(inst,x1,y1,x2,y2)=>trGridBar([+x1,+y1,+x2,+y2])});
+  TG.byId=new Map(rows.map(r=>[r.id,r]));trGridBar();trGridPaint();
+  // filtre : ouverture au clic sur la ligne des filtres (le clic d'origine ne répond pas toujours dans l'appli)
+  tbl.addEventListener("click",e=>{const td=e.target.closest&&e.target.closest("td.jexcel_column_filter");if(td&&!document.querySelector(".jexcel_filter_container, .jdropdown-focus"))setTimeout(()=>{try{TG.inst.openFilter(+td.dataset.x)}catch(_){}},0)});
+  if(!TG.ev){TG.ev=1;document.addEventListener("click",trGridBarLater,{capture:true});document.addEventListener("keyup",trGridBarLater,{capture:true})}}
+const trGridBarLater=()=>setTimeout(()=>{if(document.getElementById("trGbar")){trGridBar();trGridPaint()}},120);
+// couleurs : cellules modifiables en jaune, retards en rouge, payées en vert (repeint après tri, filtre, modification)
+function trGridPaint(){const i=TG.inst,el=document.getElementById("trGrid");if(!i||!el)return;
+  el.querySelectorAll("tbody tr").forEach(tr=>{const y=tr.getAttribute("data-y");if(y==null)return;const R=trRow(i,y);if(!R)return;
+    const late=R.d.statut!=="payee"&&R.ret>0,ok=R.d.statut==="payee";
+    tr.querySelectorAll("td[data-x]").forEach(td=>{const c=TG.cols[+td.dataset.x];if(!c)return;td.classList.toggle("trged",!!c.ed);td.classList.toggle("trglate",late&&!c.ed);td.classList.toggle("trgok",ok&&!c.ed)})})}
+// la ligne est retrouvée par la colonne cachée « id » (le tri réordonne les lignes du tableur)
+const trRow=(inst,y)=>{try{const id=(inst||TG.inst).getValueFromCoords(0,+y);return TG.byId&&TG.byId.get(String(id))}catch(_){return null}};
+async function trGridSave(y,x,v){const R=trRow(TG.inst,y),col=TG.cols[x];if(!R||!col||!col.ed)return;const d={...TR.ech.get(R.id)};if(!d)return;
+  const s=v==null?"":String(v).trim(),dt=s.slice(0,10);
+  switch(col.k){case"echeance":if(dt)d.echeance=dt;d.manuel=true;break;
+    case"tiers":if(s)d.tiers_m=s;else delete d.tiers_m;break;
+    case"nature":d.nature=s||"Facture";break;
+    case"chantier":if(s)d.chantier=s;else delete d.chantier;break;
+    case"ttc":{const n=s===""?null:+s.replace(/[^\d,.-]/g,"").replace(",",".");d.ttc=n==null||isNaN(n)?null:n;if(d.sens==="entree")d.reste=d.ttc;d.manuel=true;d.ok=d.ttc!=null&&!!d.echeance;break}
+    case"paye_le":if(dt){d.statut="payee";d.paye_le=dt;d.paye_par=me||""}else{d.statut="";delete d.paye_le;delete d.paye_par}break;
+    case"mode_paye":if(s)d.mode_paye=s;else delete d.mode_paye;break;
+    default:if(s)d[col.k]=s;else delete d[col.k]}
+  if(await putEch(R.id,d)){R.d=d;if(window.toast&&(col.k==="paye_le"))toast(d.statut==="payee"?"Noté payé le "+fr(d.paye_le)+".":"Remis en attente.");trGridBar()}}
+function trGridBar(sel){const i=TG.inst,b=document.getElementById("trGbar");if(!i||!b)return;if(sel)TG.sel=sel;
+  const vis=Array.isArray(i.results)&&i.results.length<TG.rows.length?i.results:null,data=i.getData(),cols=TG.cols,n=vis?vis.length:data.length;
+  const ix=k=>cols.findIndex(c=>c.k===k),tot=k=>{const c=ix(k);if(c<0)return null;let t=0;(vis||data.map((_,y)=>y)).forEach(y=>{const v=+String((data[y]||[])[c]??"").replace(/[^\d,.-]/g,"").replace(",",".");if(!isNaN(v))t+=v});return t};
+  const parts=[`<b>${n}</b> ligne${n>1?"s":""}${vis?" (filtrées)":""}`];
+  for(const k of ["ht","ttc","du"]){const t=tot(k);if(t!=null)parts.push(`${cols[ix(k)].title} <b>${eur2(t)}</b>`)}
+  let sm="";if(TG.sel){const[x1,y1,x2,y2]=TG.sel;let s=0,c=0;for(let y=Math.min(y1,y2);y<=Math.max(y1,y2);y++)for(let x=Math.min(x1,x2);x<=Math.max(x1,x2);x++){const raw=i.getValueFromCoords?i.getValueFromCoords(x,y,true):(data[y]||[])[x];const v=+String(raw??"").replace(/\s|€/g,"").replace(",",".");if(raw!==""&&raw!=null&&!isNaN(v)){s+=v;c++}}
+    if(c>1)sm=` · Sélection : somme <b>${eur2(s)}</b> (${c} cellules)`}
+  b.innerHTML=parts.join(" · ")+sm}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-trgvue]");if(!b)return;TR.grid=b.dataset.trgvue!=="liste";try{localStorage.setItem("treso.vue",TR.grid?"tableur":"liste")}catch(_){}draw()});
 const isoW=s=>{const d=new Date(s+"T12:00");d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)};
-document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-trxlsx]");if(!b)return;b.disabled=true;const t0=b.textContent;b.textContent="Préparation…";
-  try{await trExcel()}catch(err){if(window.toast)toast("Export Excel impossible pour le moment.")}finally{b.disabled=false;b.textContent=t0}});
 document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-trsem],[data-trvue],[data-tretat],[data-trpaye],[data-trdoc],[data-trtiers],[data-trfxadd],[data-trfxbase],[data-trfxoff],[data-trfxmodele]");if(!t||!document.getElementById("trBox")||!document.getElementById("trBox").contains(t))return;
   if(t.dataset.trsem!=null){const i=+t.dataset.trsem;TR.sem=TR.sem===i?null:i;draw();return}
   if(t.dataset.trvue){TR.vue=t.dataset.trvue;TR.etat="att";draw();return}
