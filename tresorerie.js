@@ -262,7 +262,7 @@ function html(){
      <h3>6 mois</h3><div class="tbl"><table class="trtab"><thead><tr><th>Mois</th><th class="n">Encaissements</th><th class="n">Décaissements</th><th class="n">Fin de mois</th><th class="n">Disponible</th></tr></thead><tbody>${Mo.map(m=>`<tr class="${m.dispo<0?"trlate":""}"><td>${m.m}</td><td class="n">${eur(m.e)}</td><td class="n">${eur(m.o)}</td><td class="n"><b>${eur(m.fin)}</b></td><td class="n">${eur(m.dispo)}</td></tr>`).join("")}</tbody></table></div>
      <p class="sub">Encaissements : factures de vente non réglées (à leur échéance ; en retard = cette semaine), acomptes à facturer (40 % des chantiers signés sans facture d'acompte) et soldes après la pose (estimés, TTC ≈ HT × 1,1). Décaissements : factures fournisseurs à leur échéance (traites, LCR, virements, prélèvements) et charges fixes.</p>`:""}
    ${G?gridHtml(TR.vue==="payer"?"sortie":"entree",pay,enc,payees,etat):""}
-   ${TR.vue==="payer"&&!G?`${etat(pay.length,pay.reduce((t,[,d])=>t+montantDu(d),0),payees("sortie").length,"Payées")}<p class="sub">Factures du dossier « Factures fournisseurs » du serveur. Notez la date de paiement (ou de passage en LCR) : la facture sort de l'attente. Le chantier reconnu dans les références de la facture alimente ses déboursés (Rentabilité) ; corrigez-le au besoin.</p>
+   ${TR.vue==="payer"&&!G?`${etat(pay.length,pay.reduce((t,[,d])=>t+montantDu(d),0),payees("sortie").length,"Payées")}${TR.etat!=="ok"?recapHtml().replace(/<p class="sub">(Cliquez|Tableau filtré)[\s\S]*?<\/p><\/div>$/,"</div>"):""}<p class="sub">Factures du dossier « Factures fournisseurs » du serveur. Notez la date de paiement (ou de passage en LCR) : la facture sort de l'attente. Le chantier reconnu dans les références de la facture alimente ses déboursés (Rentabilité) ; corrigez-le au besoin.</p>
      ${TR.etat==="ok"?`<div class="tbl"><table class="trtab"><thead><tr><th>Échéance</th><th>Fournisseur</th><th>Chantier</th><th class="n">TTC</th><th>Paiement</th><th></th></tr></thead><tbody>${payees("sortie").map(([id,d])=>ligneA(id,d)).join("")}</tbody></table></div>`:
      [...sem].sort((a,b)=>({retard:"0",sans:"z"}[a[0]]||a[0]).localeCompare({retard:"0",sans:"z"}[b[0]]||b[0])).map(([k,L])=>`<h3>${k==="retard"?"⚠ Échéance passée, non payée":k==="sans"?"Sans échéance":"Semaine du "+fr(k)} · ${eur(L.reduce((t,[,d])=>t+montantDu(d),0))}${k!=="retard"&&k!=="sans"?` <small class="sub">dont traites / LCR ${eur(L.filter(([,d])=>/LCR|Traite/.test(d.mode||"")).reduce((t,[,d])=>t+montantDu(d),0))}</small>`:""}</h3>
      <div class="tbl"><table class="trtab"><tbody>${L.map(([id,d])=>ligneA(id,d)).join("")}</tbody></table></div>`).join("")||`<p class="sub">Rien à payer dans l'échéancier.</p>`}`:""}
@@ -301,13 +301,27 @@ const trLib=()=>TG.load||(TG.load=(async()=>{const css=h=>{if(document.querySele
   const js=h=>new Promise((ok,ko)=>{const sc=document.createElement("script");sc.src=h;sc.onload=ok;sc.onerror=ko;document.head.appendChild(sc)});
   css("https://cdn.jsdelivr.net/npm/jsuites@4.17.7/dist/jsuites.css");css("https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4.13.4/dist/jspreadsheet.css");
   if(!window.jSuites)await js("https://cdn.jsdelivr.net/npm/jsuites@4.17.7/dist/jsuites.js");if(!window.jspreadsheet)await js("https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4.13.4/dist/index.js")})().catch(e=>{TG.load=null;throw e}));
+// ---- Récapitulatif à une date (Steven, 23/12/2026) : LCR en attente, virements en retard, proformas non payées ----
+// Date choisie (aujourd'hui par défaut, TR.recapD). LCR / traites en attente : non payées, prélevées d'ici cette date (mode prévu ou
+// nature) ; virements en retard : non payés, échéance avant cette date ; proformas : non payées (toutes), dont échues à cette date.
+// Un clic sur une case ne montre que ces factures dans le tableur (TR.recapF).
+const RECAP={lcr:{t:"LCR et traites en attente",f:(d,D)=>/LCR|Traite/i.test((d.mode||"")+" "+(d.nature||""))&&d.nature!=="Proforma"&&(!d.echeance||d.echeance<=D)},
+  vir:{t:"Virements en retard",f:(d,D)=>/Virement/i.test(d.mode||"")&&d.nature!=="Proforma"&&!!d.echeance&&d.echeance<D},
+  pro:{t:"Proformas en attente de paiement",f:(d,D)=>d.nature==="Proforma"}};
+const recapL=(k,D)=>[...TR.ech].filter(([,d])=>d.sens==="sortie"&&d.kind!=="fixe"&&ouverte(d)&&montantDu(d)>0.5&&RECAP[k].f(d,D));
+function recapHtml(){const D=TR.recapD||today();
+  return`<div class="trrecap"><div class="trrh"><b>Récapitulatif au</b> <input type="date" min="2000-01-01" max="2099-12-31" data-trrecapd="1" value="${D}" aria-label="Date du récapitulatif">${D!==today()?` <button type="button" class="btn ghost small" data-trrecapd0="1">Aujourd'hui</button>`:""}</div>
+   <div class="trrc">${Object.entries(RECAP).map(([k,R])=>{const L=recapL(k,D),t=L.reduce((x,[,d])=>x+montantDu(d),0),ech=k==="pro"?L.filter(([,d])=>d.echeance&&d.echeance<=D).length:0;
+     return`<button type="button" class="trrk ${k==="pro"?"pro":k==="vir"?"vir":""}" data-trrecap="${k}" aria-pressed="${TR.recapF===k}"><span>${R.t}</span><b>${eur(t)}</b><small>${L.length} facture${L.length>1?"s":""}${k==="pro"&&ech?` · ${ech} échue${ech>1?"s":""} au ${fr(D)}`:k==="lcr"?` · prélevées d'ici le ${fr(D)}`:k==="vir"?` · échéance avant le ${fr(D)}`:""}</small></button>`}).join("")}</div>
+   ${TR.recapF?`<p class="sub">Tableau filtré : <b>${RECAP[TR.recapF].t}</b> au ${fr(D)}. <button type="button" class="btn ghost small" data-trrecap="">Tout afficher</button></p>`:`<p class="sub">Cliquez une case pour n'afficher que ces factures dans le tableau.</p>`}</div>`}
 function gridHtml(sens,pay,enc,payees,etat){const L=sens==="sortie"?pay:enc,P=payees(sens);
   setTimeout(trGridMount,0);
-  return`${etat(L.length,L.reduce((t,[,d])=>t+montantDu(d),0),P.length,sens==="sortie"?"Payées":"Réglées")}
+  return`${etat(L.length,L.reduce((t,[,d])=>t+montantDu(d),0),P.length,sens==="sortie"?"Payées":"Réglées")}${sens==="sortie"&&TR.etat!=="ok"?recapHtml():""}
    <div class="trgtools"><button type="button" class="btn ghost small" data-trgvue="liste">Vue liste</button><span class="sub">Tableur : cliquez une cellule jaune pour la modifier (enregistré tout de suite). Filtre ▾ et tri dans chaque titre de colonne, clic droit pour trier ou copier. Une formule commence par « = » (ex. =K3*20/100 : la colonne K est le TTC) ; les colonnes « Calcul » sont libres.</span></div>
    <div id="trGrid" class="trgrid" data-sens="${sens}"><p class="sub">Chargement du tableur…</p></div><div class="trgbar" id="trGbar"></div>`}
 function trGridRows(sens){const t0=today(),ok=TR.etat==="ok";
-  const L=[...TR.ech].filter(([,d])=>d.sens===sens&&d.kind!=="fixe"&&(ok?d.statut==="payee":ouverte(d)&&montantDu(d)>0.5))
+  const RF=sens==="sortie"&&!ok&&TR.recapF&&RECAP[TR.recapF],RD=TR.recapD||t0;
+  const L=[...TR.ech].filter(([,d])=>d.sens===sens&&d.kind!=="fixe"&&(ok?d.statut==="payee":ouverte(d)&&montantDu(d)>0.5)&&(!RF||RF.f(d,RD)))
     .sort((a,b)=>ok?String(b[1].paye_le||"").localeCompare(String(a[1].paye_le||"")):String(a[1].echeance||"9").localeCompare(String(b[1].echeance||"9")));
   return L.map(([id,d])=>{const ret=d.statut!=="payee"&&d.echeance&&d.echeance<t0?Math.round((new Date(t0)-new Date(d.echeance))/864e5):"";
     const ht=d.ttc!=null&&d.tva!=null?Math.round((+d.ttc-(+d.tva))*100)/100:"",A=sens==="sortie"&&!d.chantier?chantierAuto(d):null;
@@ -378,6 +392,9 @@ function trGridBar(sel){const i=TG.inst,b=document.getElementById("trGbar");if(!
   let sm="";if(TG.sel){const[x1,y1,x2,y2]=TG.sel;let s=0,c=0;for(let y=Math.min(y1,y2);y<=Math.max(y1,y2);y++)for(let x=Math.min(x1,x2);x<=Math.max(x1,x2);x++){const raw=i.getValueFromCoords?i.getValueFromCoords(x,y,true):(data[y]||[])[x];const v=+String(raw??"").replace(/\s|€/g,"").replace(",",".");if(raw!==""&&raw!=null&&!isNaN(v)){s+=v;c++}}
     if(c>1)sm=` · Sélection : somme <b>${eur2(s)}</b> (${c} cellules)`}
   b.innerHTML=parts.join(" · ")+sm}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-trrecap],[data-trrecapd0]");if(!b)return;
+  if(b.dataset.trrecapd0!=null){TR.recapD=null}else{const k=b.dataset.trrecap;TR.recapF=k&&TR.recapF!==k?k:null;TR.grid=true}draw()});
+document.addEventListener("change",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.trrecapd!=null){TR.recapD=t.value||null;draw()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-trgvue]");if(!b)return;TR.grid=b.dataset.trgvue!=="liste";try{localStorage.setItem("treso.vue",TR.grid?"tableur":"liste")}catch(_){}draw()});
 const isoW=s=>{const d=new Date(s+"T12:00");d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)};
 document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-trsem],[data-trvue],[data-tretat],[data-trpaye],[data-trdoc],[data-trtiers],[data-trfxadd],[data-trfxbase],[data-trfxoff],[data-trfxmodele]");if(!t||!document.getElementById("trBox")||!document.getElementById("trBox").contains(t))return;
