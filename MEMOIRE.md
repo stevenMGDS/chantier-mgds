@@ -116,6 +116,8 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
 
 ## Journal (le plus récent en haut)
 
+- **23/12/2026** — Document « Automatiser le travail de Marine » (https://claude.ai/artifact/9rkW8Fn12ofAfJ4LhbC4n8, Claude Docs) : tableau tâche par tâche, ordre proposé, mise en place de la prise en main du poste de Marine. Au 23/12 : connecteur Microsoft 365 en « connexion non terminée » (invisible dans la session) ; prise en main d'un ordinateur refusée (« Remote tool calling is not available for this account », à activer par l'admin de l'organisation). Rappel : brouillons seulement, rien envoyé, aucun paiement, aucun mot de passe.
+
 - **23/12/2026** — Page « Marine et Claude » (https://claude.ai/artifact/2nxQbdsbMu4wB3HPmGjekN, partagée à l'organisation, base `taches` + `reunions`) : Marine avait listé 24 tâches le 18/11 sans réponse. Réponse écrite sous chaque tâche (champ `reponse`) : « Déjà fait » ou « Proposition » à valider par Steven. Propositions ouvertes : récap mensuel des paies et jours de prime de déplacement (règles à fixer, aucun salaire), mail de relance prêt à copier, tableau TVA encaissée par trimestre, alerte DGD à établir, case retenue de garantie / « à ne pas facturer », date confirmée au client, pièces administratives avec date de fin, dimensions des caisses sur la ligne transport, facture STOCK + chantier répartie, historique des changements de planning, dossiers Qualibat et formation. Réunions choisies par Marine : administrative le mardi à 9 h chaque semaine ; commerciale un vendredi par mois à 9 h.
 
 - **23/12/2026 (v119 publiée ; bundle outil/depot/chantier-mgds-v119-2026-12-23.bundle.part0/.part1)** — Prévu / réalisé et déboursés (Steven et Marine).
