@@ -1146,7 +1146,7 @@ async function renderSheet0(){
    ${(()=>{// délai et temps prévus, en tête de fiche (Steven, 17/11/2026) : semaine de pose prévue (j.delai = lundi) et jours de pose (j.jp, 1 jour = 2 poseurs)
      const D=window.plDecompte&&window.PLN_OK&&PLN_OK()?plDecompte(openId,j):null,f=n=>String(Math.round(n*10)/10).replace(".",",");let P=null;try{P=posePrevue(openId,j)}catch(_){}
      const autre=P&&P.d&&P.src!=="délai prévu"&&(!j.delai||sem(P.d)!==sem(j.delai))?`pose ${P.src==="planning"?"au planning de Marine":"retenue par l'appli"} : ${sem(P.d)}${P.src==="planning"?"":" ("+esc(P.why||P.src)+")"}`:"";
-     return avHtml(openId,j)+`<div class="prevtop">
+     return avHtml(openId,j)+pvrHtml()+`<div class="prevtop">
       <div class="prevc"><span class="prevl">Délai prévu</span>${semInput(`data-dlwk="1" ${roT}`,j.delai||"")}<span class="sub">${j.delai?"semaine du "+fr(j.delai):"semaine de pose annoncée"}${autre?" · "+autre:""}</span></div>
       ${(()=>{const R=retro(j);if(!R)return"";return`<div class="prevc retro"><span class="prevl">Rétro-planning</span><span class="rjal">${R.map(r=>`<span class="rj ${r.fait?"ok":r.retard?"late":""}" title="${esc(r.why)}"><b>${r.l}</b>${r.fait?(r.implicite?"fait":"fait le "+fr(r.fait)):(r.retard?"⚠ ":"")+"avant le "+fr(r.due)+(r.retard?" · "+r.retard+" j de retard":"")}</span>`).join("")}</span><span class="sub">${esc(R.map(r=>r.l+" : "+r.why).join(" · "))}</span></div>`})()}
       <div class="prevc"><span class="prevl">Temps prévu</span><span class="prevj"><input type="number" min="0" step="0.5" inputmode="decimal" id="f-jp" data-field="jp" value="${esc(j.jp??"")}" placeholder="0" aria-label="Temps de pose prévu en jours" ${roT}> jours</span><span class="sub">1 jour = 2 poseurs${D?` · au planning ${f(D.pl+D.pvj)} j${D.jp?` · <b>reste ${f(D.reste)} j</b>${D.pl+D.pvj>D.jp+.01?` <span class="state late">${f(D.pl+D.pvj-D.jp)} j de plus que prévu</span>`:""}`:""}`:""}</span></div></div>`})()}
@@ -1313,7 +1313,31 @@ async function loadTerrain(id){
   window.thSub=sub})();
 // Steven, 01/12/2026 : pas de double saisie. Marine corrige les heures des gars (espace poseurs, Heures), Christophe celles de
 // l'atelier (Atelier › Analyse) ; cet onglet les affiche, en lecture seule, et se met à jour tout seul.
-function thRender(){if(window.thSub)thSub();const box=$("terrain");if(!box||openId!==TH.id)return;const j=jobs.get(TH.id)||{},ed=false;
+// ---- Prévu / réalisé du chantier (Steven, 23/12/2026 : « voir sans chiffre si le chantier est rentable », automatique, simple à lire) ----
+// Heures seulement (pas de prix) : atelier prévu = commandes atelier du chantier (sinon heures d'atelier du chiffrage), pointé =
+// heures notées sur ces commandes ; pose prévue = jours du chiffrage (pose + route, équipe de 2 × 8,75 h), sinon jours de la fiche,
+// sinon jours planifiés ; pointé = heures de pose des gars sur le chantier. Direction seulement : achats en % du prévu (sans montant).
+function pvrData(id){const j=jobs.get(id)||{},H=TH.id===id?TH.H:null;if(!H)return null;
+  const C=typeof chifOf==="function"?chifOf(id):null,aids=TH.aids||[];
+  const aP=aids.reduce((t,a)=>t+(atlHeures(atl.rows.get(a)||{})||0),0)||(C?+C.ha||0:0),aR=H.filter(h=>h.atelier).reduce((t,h)=>t+(+h.heures||0),0);
+  const plJ=TH.P.filter(p=>!/atelier/i.test((p.note||"")+" "+(p.libelle||""))).length/2;
+  const jP=C&&+C.jp>0?dvJT(C):+j.jp>0?+j.jp:plJ,pP=jP*PL_EQ,pR=H.filter(h=>!h.atelier&&!h.tache).reduce((t,h)=>t+(+h.heures||0),0);
+  let ach=null;if(!$("tabDir").hidden){const pv=C&&+C.achats>0?+C.achats+dvFraisMarge(C):(dirDocs.get("prev_"+id)||{}).achat,
+    arc=rtArcs((dirDocs.get("achat_"+id)||{}).arcs||[]).total,f=(window.tresoAchatsChantier?tresoAchatsChantier()[id]:0)||0,re=f&&arc?Math.max(f,arc):f||arc;
+    if(+pv>0&&re>0)ach=re/+pv}
+  const fin=done(j)||!!sd(j,"pose")||!!sd(j,"recep");
+  return{aP,aR,pP,pR,ach,fin,pSrc:C&&+C.jp>0?"chiffrage":+j.jp>0?"fiche":plJ?"planning":""}}
+function pvrHtml(){const D=pvrData(openId);if(!D)return`<div id="pvr"></div>`;const{aP,aR,pP,pR,ach,fin}=D;
+  const h=n=>{const x=Math.round(n*4)/4,H=Math.floor(x),m=Math.round((x-H)*60);return H+" h"+(m?String(m).padStart(2,"0"):"")};
+  const bar=(lab,r,p)=>{if(!p&&!r)return"";const pc=p?r/p*100:null,cls=pc==null?"":pc>100?"r":pc>=80&&!fin?"o":"g";
+    return`<div class="pvrl"><span class="pvrk">${lab}</span><span class="pvrb"><i class="${cls}" style="width:${Math.min(100,pc??0)}%"></i></span><span class="pvrv"><b>${h(r)}</b> ${p?"sur "+h(p)+" prévues ("+Math.round(pc)+" %)":"pointées · pas de temps prévu"}${p&&r>p?` <b class="pvrr">+${h(r-p)}</b>`:""}</span></div>`};
+  const P=aP+pP,R=(aP?aR:0)+(pP?pR:0),pc=P?R/P*100:null,horsP=(!aP&&aR?" · atelier sans temps prévu, non compté":"")+(!pP&&pR?" · pose sans temps prévu, non comptée":""),achT=ach!=null?` · achats à ${Math.round(ach*100)} % du prévu`:"";
+  let v,c;if(pc==null){v="Pas de temps prévu : jours de pose et heures d'atelier à saisir dans « Chiffrage »";c=""}
+  else if(fin){const over=Math.max(pc,ach!=null?ach*100:0);v=over>105?"Dépassé : plus de temps"+(ach!=null&&ach>1.05?" ou d'achats":"")+" que prévu, chantier moins rentable que prévu":pc<95&&(ach==null||ach<=1)?"Mieux que prévu : "+h(P-R)+" gagnées":"Conforme au prévu";c=over>105?"r":"g"}
+  else{v=pc>100?"Déjà au-dessus du temps prévu":pc>=80?"Attention : "+Math.round(pc)+" % du temps prévu consommé":"Dans les temps";c=pc>100||(ach!=null&&ach>1.05)?"r":pc>=80?"o":"g"}
+  return`<div id="pvr" class="pvr"><div class="pvrh"><b>Prévu / réalisé</b><span class="pvrbad ${c}">${esc(v)}</span></div>${bar("Atelier",aR,aP)}${bar("Pose",pR,pP)}
+   <p class="sub">${P?`Total : ${h(R)} pointées sur ${h(P)} prévues${!fin&&R<P?" · reste "+h(P-R):""}`:""}${horsP}${achT} · se met à jour tout seul avec les heures pointées${fin?"":" (chantier en cours)"}.</p></div>`}
+function thRender(){if(window.thSub)thSub();const box=$("terrain");if(!box||openId!==TH.id)return;if($("pvr"))$("pvr").outerHTML=pvrHtml();const j=jobs.get(TH.id)||{},ed=false;
   const nm=i=>esc(TH.noms[i]||"?"),quoi=h=>h.atelier?`<span class="thatl">Atelier ${esc(h.atelier)}</span>`:h.tache?esc(h.tache):"Pose";
   const isAtl=h=>!!h.atelier,poseH=TH.H.filter(h=>!isAtl(h)&&!h.tache).reduce((t,h)=>t+ +h.heures,0),atlH=TH.H.filter(isAtl).reduce((t,h)=>t+ +h.heures,0);
   const C=typeof chifOf==="function"?chifOf(TH.id):null,jPrev=C&&+C.jp>0?dvJT(C):+j.jp||0,aPrev=TH.aids.reduce((t,a)=>t+(atlHeures(atl.rows.get(a)||{})||0),0)||(C?+C.ha||0:0);
@@ -4264,6 +4288,30 @@ function prixEcarts(all){const tar=(dirDocs.get("tarifs")||{}).items||{},last={}
     if(r&&Math.abs(l.pu/r-1)>=.02)out.push({...l,prixRef:r,src:tar[k]!=null?"tarif":"achat précédent",ec:l.pu/r-1,sur:(l.pu-r)*(l.qte||0)});last[k]=l.pu});return out}
 function bars(rows){if(!rows.length)return'<p class="sub">Pas de données.</p>';const m=Math.max(...rows.map(r=>Math.abs(r[1])),1);return rows.map(([t,v])=>`<div class="hb"><span>${esc(t)}</span><b>${eur(v)}</b><i style="width:${Math.abs(v)/m*100}%"></i></div>`).join("")}
 function sumBy(ls,f){const m={};ls.forEach(l=>{const k=f(l);m[k]=(m[k]||0)+(l.ht||0)});return Object.entries(m)}
+// ---- Déboursés par chantier (Steven, 23/12/2026) : prévu / réel, automatique ----
+// Déboursé = achats (chiffrage, frais compris / factures affectées ou ARC) + main-d'œuvre = toutes les heures (pose, poseurs à
+// l'atelier, atelier) × taux horaire de l'objectif de marge jour (Direction > Rentabilité ; jamais les salaires, à revoir avec Steven).
+// Le taux comprend charges et résultat visé : « reste » ≥ 0 = objectif atteint. En cours : projection = vente − le plus haut du prévu et du réel.
+const deb={vue:"fin"};
+function debHtml(){if(!dirH.ok){if(!dirH.loading)dirHLoad();return`<p class="sub">Chargement des heures…</p>`}
+  const O=rtObj(),t0=rt.tout;rt.tout=true;let L;try{L=rtData()}finally{rt.tout=t0}
+  const R=L.map(o=>{const hP=o.jPrev*PL_EQ+o.atlP,hR=o.poseH+o.posAtlH+o.atlH,dP=(+o.achP||0)+hP*O.taux,dR=(+o.achR||0)+hR*O.taux,
+      base=o.fin?dR:Math.max(dP,dR);return{...o,hP,hR,dP,dR,reste:o.vente?o.vente-base:null}})
+    .filter(o=>(deb.vue==="fin")===o.fin&&(o.vente||o.achP||o.hR))
+    .sort((a,b)=>(a.reste??1e12)-(b.reste??1e12));
+  // heures pointées dans l'appli depuis peu (novembre 2026) : un chantier terminé avec moins de la moitié des heures prévues est à vérifier
+  const j0=dirH.hs.reduce((m,x)=>x.jour&&(!m||x.jour<m)?x.jour:m,""),inc=o=>o.fin&&o.hP&&o.hR<o.hP/2;
+  const h=n=>Math.round(n)+" h",ec=(p,r)=>p?`<span class="${r>p*1.05?"up":r<p*.95?"dn":""}">${r>p?"+":""}${Math.round((r-p)/p*100)} %</span>`:"";
+  const tot=R.filter(o=>o.reste!=null).reduce((t,o)=>t+o.reste,0);
+  return`<div class="tools">${[["fin","Terminés"],["cours","En cours"]].map(([k,t])=>`<button class="chip" data-debvue="${k}" aria-pressed="${deb.vue===k}">${t}</button>`).join("")}</div>
+   <p class="sub">Déboursé = achats + main-d'œuvre (toutes les heures pointées × ${eur(O.taux)} de l'heure, le taux de l'objectif de marge jour de ${eur(O.obj)}). Ce taux comprend les charges et le résultat visé : un <b>reste</b> positif veut dire que le chantier a atteint l'objectif.${deb.vue==="cours"?" En cours : projection avec le plus haut du prévu et du réel.":""} Achats prévus modifiables. Heures pointées dans l'appli depuis le ${j0?fr(j0):"–"} : « incomplet ? » quand un chantier terminé a moins de la moitié des heures prévues (pointage d'avant l'appli).</p>
+   ${R.length?`<div class="tbl"><table><thead><tr><th>Chantier</th><th class="n">Vente HT</th><th class="n">Achats prévus</th><th class="n">Achats réels</th><th class="n">Heures prévues</th><th class="n">Heures réelles</th><th class="n">Déboursé prévu</th><th class="n">Déboursé réel</th><th class="n">${deb.vue==="fin"?"Reste":"Reste (projection)"}</th></tr></thead><tbody>
+   ${R.map(o=>`<tr><td><b>${esc(o.j?o.j.client:o.id)}</b><br><span class="mono">${esc(o.id)}</span></td><td class="n">${o.vente?eur(o.vente):"–"}</td>
+     <td class="n"><input type="number" min="0" step="any" inputmode="decimal" data-prev="${esc(o.id)}" value="${o.achP?Math.round(+o.achP):""}" aria-label="Achats prévus ${esc(o.j?o.j.client:o.id)}"><br><span class="sub">${esc(o.achPSrc||"")}</span></td>
+     <td class="n">${o.achR?eur(o.achR):"–"}<br>${ec(+o.achP,+o.achR||0)}</td><td class="n">${o.hP?h(o.hP):"–"}</td><td class="n">${h(o.hR)}<br>${inc(o)?'<span class="flag o">incomplet ?</span>':ec(o.hP,o.hR)}</td>
+     <td class="n">${eur(o.dP)}</td><td class="n">${eur(o.dR)}<br>${ec(o.dP,o.dR)}</td><td class="n"><b class="${o.reste==null?"":o.reste<0?"up":"dn"}">${o.reste==null?"vente ?":eur(o.reste)}</b></td></tr>`).join("")}
+   <tr class="sum"><td colspan="8"><b>Total</b></td><td class="n"><b class="${tot<0?"up":"dn"}">${eur(tot)}</b></td></tr></tbody></table></div>`:`<p class="sub">Aucun chantier ${deb.vue==="fin"?"terminé":"en cours"} avec des chiffres.</p>`}`}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-debvue]");if(b){deb.vue=b.dataset.debvue;renderDir()}});
 function renderDir(){
   if($("tab-direction").hidden)return;
   if(PLN.devisOk==null&&!renderDir.ch){renderDir.ch=1;plLoad().then(()=>renderDir())} // chiffrages des chantiers (01/12/2026)
@@ -4282,16 +4330,12 @@ function renderDir(){
   if(dirTab==="heures")body=dirHeuresHtml();
   else if(dirTab==="tresorerie")body=window.tresoHtml?tresoHtml():"";
   else if(dirTab==="rentabilite")body=rtHtml();
+  else if(dirTab==="debourses")body=debHtml();
   else if(!all.length)body=`<div class="empty">Aucune facture pour l'instant. Envoie l'export Cense à Claude : il chargera et affectera les lignes ici.</div>`;
   else if(dirTab==="affecter"){
     const rows=dirAll?ls:todo;
     const jl=[...jobs.entries()].sort((x,y)=>String(x[1].client).localeCompare(y[1].client));
     body=`<div class="tools"><button class="chip" id="dirAll" aria-pressed="${dirAll}">Toutes les lignes</button></div>`+(rows.length?`<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Désignation</th><th class="n">Qté</th><th class="n">PU HT</th><th class="n">Total HT</th><th>Affectation</th></tr></thead><tbody>${rows.map(l=>`<tr><td class="n">${fr(l.date)}</td><td>${esc(l.four)}<br><span class="mono">${esc(l.num)}</span></td><td class="des">${esc(l.des)}${l.ref?`<br><span class="mono">${esc(l.ref)}</span>`:""}${l.doute?`<br><span class="flag o">${esc(l.doute)}</span>`:""}</td><td class="n">${esc(l.qte??"")}</td><td class="n">${eur2(l.pu)}</td><td class="n">${eur2(l.ht)}</td><td><select data-aff="${esc(l.fid)}" data-i="${l.i}" aria-label="Affectation"><option value="">À affecter</option><option value="stock" ${l.aff==="stock"?"selected":""}>Stock</option><option value="fg" ${l.aff==="fg"?"selected":""}>Frais généraux</option>${jl.map(([id,j])=>`<option value="${esc(id)}" ${l.aff===id?"selected":""}>${esc(j.client)} · ${esc(id)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Tout est affecté.</div>`);
-  }else if(dirTab==="debourses"){
-    const reel=Object.fromEntries(sumBy(all.filter(l=>jobs.has(l.aff)),l=>l.aff));
-    if(window.tresoAchatsChantier){const T=tresoAchatsChantier();for(const k in T)if(!reel[k])reel[k]=T[k]} // factures fournisseurs de la Trésorerie
-    const rows=[...jobs.entries()].map(([id,j])=>({id,j,pv:(dirDocs.get("prev_"+id)||{}).achat,re:reel[id]||0})).filter(r=>!done(r.j)||r.re||r.pv).map(r=>({...r,ec:r.pv?r.re-r.pv:null})).sort((x,y)=>(y.ec??-1e12)-(x.ec??-1e12));
-    body=`<p class="sub">Achats affectés aux chantiers, hors main-d'œuvre et sorties de stock.</p><div class="tbl"><table><thead><tr><th>Chantier</th><th class="n">Prévu HT</th><th class="n">Réel HT</th><th class="n">Écart</th><th class="des">Consommé</th></tr></thead><tbody>${rows.map(r=>{const p=r.pv?r.re/r.pv*100:0;return`<tr><td><b>${esc(r.j.client)}</b><br><span class="mono">${esc(r.id)}</span></td><td class="n"><input type="number" min="0" step="1" data-prev="${esc(r.id)}" value="${r.pv??""}" aria-label="Déboursé prévu ${esc(r.j.client)}"></td><td class="n">${eur(r.re)}</td><td class="n ${r.ec>0?"up":r.ec<0?"dn":""}">${r.ec==null?"":(r.ec>0?"+":"")+eur(r.ec)}</td><td class="des">${r.pv?`<div class="hb" style="margin:0"><span class="sub">${Math.round(p)} %</span><b></b><i style="width:${Math.min(p,100)}%;background:var(${p>100?"--s-rouge":"--s-vert"})"></i></div>`:""}</td></tr>`}).join("")}</tbody></table></div>`;
   }else if(dirTab==="prix"){
     const rows=[...ecs].sort((x,y)=>y.sur-x.sur);
     body=rows.length?`<div class="tbl"><table><thead><tr><th>Date</th><th>Fournisseur</th><th>Article</th><th class="n">Référence</th><th class="n">Facturé</th><th class="n">Écart</th><th class="n">Impact</th><th>Comparé à</th></tr></thead><tbody>${rows.map(e=>`<tr><td class="n">${fr(e.date)}</td><td>${esc(e.four)}</td><td class="des">${esc(e.des)}<br><span class="mono">${esc(e.ref)}</span></td><td class="n">${eur2(e.prixRef)}</td><td class="n">${eur2(e.pu)}</td><td class="n ${e.ec>0?"up":"dn"}">${e.ec>0?"+":""}${(e.ec*100).toFixed(1).replace(".",",")} %</td><td class="n">${eur(e.sur)}</td><td class="sub">${e.src}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Aucun écart de prix de 2 % ou plus.</div>`;
@@ -5224,6 +5268,7 @@ button.plc{cursor:pointer}
 .dvdep{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:end;font-size:13px}.dvdep>label{width:auto;flex:0 1 170px}.dvdep>label:nth-child(2){flex-basis:90px}.dvdepx{flex:1 1 100%}.dvdepx summary{cursor:pointer;color:var(--muted);font-size:12.5px}.dvdepx[open]{display:flex;flex-wrap:wrap;gap:6px 10px}.dvdepx label{display:grid;gap:2px;font-size:11.5px;font-weight:600;color:var(--muted);flex:0 1 150px}.dvach{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:end}.dvach label{display:grid;gap:2px;font-size:11.5px;font-weight:600;color:var(--muted);flex:0 1 170px}.dvach .sub{font-size:12px;flex:1 1 200px}
 .dvwarn{color:var(--bad,#b3261e);font-weight:600}
 .rtarc{text-align:left;max-width:260px;margin-left:auto}.rtarc summary{cursor:pointer}
+.pvr{border:1px solid var(--line,#d3dae4);border-radius:10px;padding:10px 12px;margin:10px 0}.pvrh{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-bottom:6px}.pvrbad{padding:2px 10px;border-radius:999px;font-weight:600;font-size:14px;background:var(--sunk,#eef1f5)}.pvrbad.g{background:#dff3e4;color:#1d6b33}.pvrbad.o{background:#fdecd2;color:#8a4b00}.pvrbad.r{background:#fbdcdc;color:#a11d1d}.pvrl{display:grid;grid-template-columns:70px minmax(80px,1fr) auto;gap:8px;align-items:center;margin:4px 0}.pvrb{height:10px;border-radius:5px;background:var(--sunk,#eef1f5);overflow:hidden}.pvrb i{display:block;height:100%;background:#7a8ca3}.pvrb i.g{background:#3a9a55}.pvrb i.o{background:#e39a2d}.pvrb i.r{background:#d04545}.pvrv{font-size:14px}.pvrr{color:#a11d1d}@media(max-width:560px){.pvrl{grid-template-columns:60px 1fr}.pvrv{grid-column:1/-1}}
 .thsum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin:4px 0 10px}.thtab{width:100%;border-collapse:collapse;font-size:14px}.thtab td,.thtab th{padding:6px 8px;border-bottom:1px solid var(--line,#d3dae4);text-align:left;vertical-align:top}.thtab .n{text-align:right;white-space:nowrap}.thtab tr.thval td{opacity:.7}.thatl{background:#e08a52;color:#1d2633;border-radius:4px;padding:1px 6px;font-size:13px}.thform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;background:var(--sunk,#e8eff8);border-radius:10px;padding:10px 12px;margin:6px 0 12px}.thform label{display:flex;flex-direction:column;font-size:13px}.thform label.wide{flex:1 1 220px}
 .acalh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}.acalh h3{margin:0}.acrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted)}.acdone{display:flex;gap:6px;align-items:end;flex-wrap:wrap}.acdone label{display:flex;flex-direction:column;font-size:12px}
 .acal{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0 4px;background:var(--surface)}.acal ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.acal li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:var(--sunk)}.acal li .lnk{justify-self:start;font-weight:700}
