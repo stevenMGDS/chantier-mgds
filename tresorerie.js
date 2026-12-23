@@ -317,7 +317,8 @@ function recapHtml(){const D=TR.recapD||today();
 function gridHtml(sens,pay,enc,payees,etat){const L=sens==="sortie"?pay:enc,P=payees(sens);
   setTimeout(trGridMount,0);
   return`${etat(L.length,L.reduce((t,[,d])=>t+montantDu(d),0),P.length,sens==="sortie"?"Payées":"Réglées")}${sens==="sortie"&&TR.etat!=="ok"?recapHtml():""}
-   <div class="trgtools"><button type="button" class="btn ghost small" data-trgvue="liste">Vue liste</button><span class="sub">Tableur : cliquez une cellule jaune pour la modifier (enregistré tout de suite). Filtre ▾ et tri dans chaque titre de colonne, clic droit pour trier ou copier. Une formule commence par « = » (ex. =K3*20/100 : la colonne K est le TTC) ; les colonnes « Calcul » sont libres.</span></div>
+   <div class="trgtools"><button type="button" class="btn ghost small" data-trgvue="liste">Vue liste</button><span class="sub">Tableur : cliquez une cellule jaune pour la modifier (enregistré tout de suite). Le bouton ▾ de chaque titre trie (dates, A→Z, montants) et filtre (valeurs à cocher, période, minimum / maximum), comme dans Excel ; plusieurs filtres se cumulent. Une formule commence par « = » (ex. =K3*20/100 : la colonne K est le TTC) ; les colonnes « Calcul » sont libres.</span></div>
+   <div id="trGflt" class="trgflt sub" aria-live="polite"></div>
    <div id="trGrid" class="trgrid" data-sens="${sens}"><p class="sub">Chargement du tableur…</p></div><div class="trgbar" id="trGbar"></div>`}
 function trGridRows(sens){const t0=today(),ok=TR.etat==="ok";
   const RF=sens==="sortie"&&!ok&&TR.recapF&&RECAP[TR.recapF],RD=TR.recapD||t0;
@@ -346,24 +347,86 @@ function trGridCols(sens){const jl=[...jobs].sort((a,b)=>String(a[1].client||a[0
 const trVal=(r,k)=>{const d=r.d;switch(k){case"id":return r.id;case"ret":return r.ret;case"ht":return r.ht;case"tiers":return tiersOf(d)||"";case"chantier":return r.ch;case"du":return d.statut==="payee"?0:Math.round(montantDu(d)*100)/100;
   case"nature":return d.nature||"Facture";case"type":return d.type||"facture";case"tva":case"ttc":return d[k]==null?"":+d[k];
   case"pdf":return d.doc?`<span role="button" tabindex="0" class="trgpdf" data-trdoc="${esc(d.doc)}">PDF</span>`:"";default:return d[k]==null?"":d[k]}};
+// ---- Filtres et tris « comme Excel » (Steven / Marine, 23/12/2026) ----
+// Menu ▾ sur chaque titre : trier (dates : du plus ancien au plus récent ou l'inverse ; texte : A→Z / Z→A ; montants : du plus petit
+// au plus grand), filtrer par valeurs (liste à cocher avec recherche, comptes, « (Vides) »), par période (dates) ou min/max (montants),
+// effacer. Plusieurs filtres se cumulent ; la liste de valeurs ne propose que ce que laissent les autres filtres (comme Excel).
+// Filtres et tri gardés par vue (TG.gf[sens]) tant que l'appli reste ouverte. Les lignes sont filtrées/triées avant d'être affichées.
+TG.gf={};
+const trKind=c=>c.type==="calendar"?"date":c.type==="numeric"?"num":"txt";
+const trChName=id=>id==="-"?"Frais généraux":id?(()=>{const j=jobs.get(id);return j?String(j.client||id).split(" - ")[0]:id})():"";
+function trDisp(r,c){const v=trVal(r,c.k);if(v===""||v==null)return"";const K=trKind(c);
+  if(c.k==="chantier")return trChName(v);if(K==="date")return /^\d{4}-\d\d-\d\d/.test(v)?String(v).slice(8,10)+"/"+String(v).slice(5,7)+"/"+String(v).slice(0,4):String(v);
+  if(K==="num")return c.mask?eur2(+v):String(v);return String(v)}
+function trSortKey(r,c){const v=trVal(r,c.k);if(v===""||v==null)return null;const K=trKind(c);if(K==="num")return +v;if(K==="date")return String(v).slice(0,10);return trDisp(r,c).toLocaleLowerCase("fr")}
+const trGF=()=>TG.gf[TG.sens]||(TG.gf[TG.sens]={f:{},s:null});
+function trPass(r,c,F){if(!F)return true;const K=trKind(c);
+  if(F.vals&&!F.vals.has(trDisp(r,c)))return false;
+  if(K==="date"&&(F.min||F.max)){const v=String(trVal(r,c.k)||"").slice(0,10);if(!v||(F.min&&v<F.min)||(F.max&&v>F.max))return false}
+  if(K==="num"&&(F.min!==""&&F.min!=null||F.max!==""&&F.max!=null)){const v=trVal(r,c.k);if(v===""||v==null)return false;if(F.min!==""&&F.min!=null&&+v<+F.min)return false;if(F.max!==""&&F.max!=null&&+v>+F.max)return false}
+  return true}
+function trApply(rows,cols,skipK){const G=trGF();let L=rows.filter(r=>cols.every(c=>c.k===skipK||trPass(r,c,G.f[c.k])));
+  if(skipK==null&&G.s){const c=cols.find(x=>x.k===G.s.k);if(c){const dir=G.s.dir;L=L.map((r,i)=>[r,trSortKey(r,c),i]).sort((a,b)=>{if(a[1]===b[1])return a[2]-b[2];if(a[1]==null)return 1;if(b[1]==null)return -1;
+    const o=typeof a[1]==="number"?a[1]-b[1]:String(a[1]).localeCompare(String(b[1]),"fr",{numeric:true});return dir*o}).map(x=>x[0])}}
+  return L}
+const trFActive=F=>!!F&&(!!F.vals||!!F.min||!!F.max||F.min===0||F.max===0);
+function trGridRemount(){const el=document.getElementById("trGrid");if(!el)return;delete el.dataset.ok;trGridMount()}
+function trMenuClose(){const m=document.getElementById("trFmenu");if(m)m.remove()}
+function trMenu(x,anchor){trMenuClose();const c=TG.cols[x];if(!c||c.k==="pdf"||c.k==="id")return;const G=trGF(),F=G.f[c.k]||{},K=trKind(c);
+  const base=trApply(TG.all,TG.cols,c.k),cnt=new Map();base.forEach(r=>{const v=trDisp(r,c);cnt.set(v,(cnt.get(v)||0)+1)});
+  const vals=[...cnt.keys()].sort((a,b)=>{if(a==="")return 1;if(b==="")return -1;const ka=K==="date"?a.split("/").reverse().join(""):K==="num"?+String(a).replace(/[^\d,-]/g,"").replace(",","."):a,kb=K==="date"?b.split("/").reverse().join(""):K==="num"?+String(b).replace(/[^\d,-]/g,"").replace(",","."):b;return typeof ka==="number"?ka-kb:String(ka).localeCompare(String(kb),"fr",{numeric:true})});
+  const L=K==="date"?["Du plus ancien au plus récent","Du plus récent au plus ancien"]:K==="num"?["Du plus petit au plus grand","Du plus grand au plus petit"]:["De A à Z","De Z à A"];
+  const srt=G.s&&G.s.k===c.k?G.s.dir:0;
+  const m=document.createElement("div");m.id="trFmenu";m.className="trfm";m.setAttribute("role","dialog");m.setAttribute("aria-label","Filtre "+c.title);
+  m.innerHTML=`<button type="button" class="trfs${srt===1?" on":""}" data-trfs="1">↑ ${L[0]}</button><button type="button" class="trfs${srt===-1?" on":""}" data-trfs="-1">↓ ${L[1]}</button>
+   ${srt?`<button type="button" class="trfs" data-trfs="0">Annuler le tri</button>`:""}
+   <hr><button type="button" class="trfs" data-trfclr="1" ${trFActive(G.f[c.k])?"":"disabled"}>✕ Effacer le filtre de « ${esc(c.title)} »</button>
+   ${K==="date"?`<div class="trfr"><label>Du <input type="date" min="2000-01-01" max="2099-12-31" data-trfmin value="${F.min||""}"></label><label>au <input type="date" min="2000-01-01" max="2099-12-31" data-trfmax value="${F.max||""}"></label></div>`
+     :K==="num"?`<div class="trfr"><label>Minimum <input type="number" inputmode="decimal" data-trfmin value="${F.min??""}"></label><label>Maximum <input type="number" inputmode="decimal" data-trfmax value="${F.max??""}"></label></div>`:""}
+   <input type="search" class="trfq" placeholder="Rechercher dans la liste" aria-label="Rechercher une valeur">
+   <div class="trfl"><label class="trfall"><input type="checkbox" data-trfall> (Tout sélectionner)</label>
+    ${vals.map(v=>`<label data-v="${esc(v.toLocaleLowerCase("fr"))}"><input type="checkbox" data-trfv="${esc(v)}" ${!F.vals||F.vals.has(v)?"checked":""}> ${v===""?"(Vides)":esc(v)} <small>${cnt.get(v)}</small></label>`).join("")}</div>
+   <div class="trfb"><button type="button" class="btn small" data-trfok="1">OK</button><button type="button" class="btn ghost small" data-trfno="1">Annuler</button></div>`;
+  document.body.appendChild(m);const R=anchor.getBoundingClientRect();m.style.left=Math.max(4,Math.min(R.left,innerWidth-m.offsetWidth-8))+"px";m.style.top=Math.min(R.bottom+2,innerHeight-m.offsetHeight-8)+"px";
+  const boxes=()=>[...m.querySelectorAll("[data-trfv]")],all=m.querySelector("[data-trfall]"),sync=()=>{const b=boxes().filter(x=>x.closest("label").style.display!=="none");all.checked=b.every(x=>x.checked);all.indeterminate=!all.checked&&b.some(x=>x.checked)};sync();
+  m.querySelector(".trfq").addEventListener("input",e=>{const q=e.target.value.trim().toLocaleLowerCase("fr");m.querySelectorAll(".trfl label[data-v]").forEach(l=>{l.style.display=!q||l.dataset.v.includes(q)?"":"none"});sync()});
+  m.addEventListener("change",e=>{if(e.target===all)boxes().forEach(b=>{if(b.closest("label").style.display!=="none")b.checked=all.checked});sync()});
+  m.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.trfno!=null)return trMenuClose();
+    if(b.dataset.trfs!=null){const d=+b.dataset.trfs;G.s=d?{k:c.k,dir:d}:null;trMenuClose();return trGridRemount()}
+    if(b.dataset.trfclr!=null){delete G.f[c.k];trMenuClose();return trGridRemount()}
+    if(b.dataset.trfok!=null){const q=m.querySelector(".trfq").value.trim(),bx=boxes(),vis=bx.filter(x=>x.closest("label").style.display!=="none");
+      // comme Excel : avec une recherche, OK garde seulement les valeurs trouvées et cochées
+      const keep=(q?vis:bx).filter(x=>x.checked).map(x=>x.dataset.trfv),nf={};
+      if(keep.length<vals.length)nf.vals=new Set(keep);
+      const mn=m.querySelector("[data-trfmin]"),mx=m.querySelector("[data-trfmax]");if(mn&&mn.value!=="")nf.min=mn.value;if(mx&&mx.value!=="")nf.max=mx.value;
+      if(trFActive(nf))G.f[c.k]=nf;else delete G.f[c.k];trMenuClose();trGridRemount()}});
+  setTimeout(()=>m.querySelector(".trfq").focus(),0)}
+document.addEventListener("mousedown",e=>{const m=document.getElementById("trFmenu");if(m&&!m.contains(e.target)&&!(e.target.closest&&e.target.closest(".trfh")))trMenuClose()},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")trMenuClose()});
+function trHeads(tbl){const G=trGF();tbl.querySelectorAll("thead tr:first-child td[data-x]").forEach(td=>{const x=+td.dataset.x,c=TG.cols[x];if(!c||c.k==="id"||c.k==="pdf")return;
+  const on=trFActive(G.f[c.k]),so=G.s&&G.s.k===c.k?G.s.dir:0;td.classList.toggle("trfon",on);
+  const b=document.createElement("button");b.type="button";b.className="trfh"+(on||so?" on":"");b.setAttribute("aria-label","Trier et filtrer "+c.title);b.textContent=(so===1?"↑":so===-1?"↓":"")+(on?"⏷":"▾");
+  b.addEventListener("mousedown",e=>{e.stopPropagation()},true);b.addEventListener("click",e=>{e.stopPropagation();e.preventDefault();document.getElementById("trFmenu")?trMenuClose():trMenu(x,td)});td.appendChild(b)});
+  const T=document.getElementById("trGflt");if(T){const act=TG.cols.filter(c=>trFActive(G.f[c.k]));
+    T.innerHTML=act.length||G.s?`${act.length?`Filtres : ${act.map(c=>`<b>${esc(c.title)}</b>`).join(", ")} · `:""}${G.s?`Tri : <b>${esc((TG.cols.find(c=>c.k===G.s.k)||{}).title||"")}</b> ${G.s.dir>0?"↑":"↓"} · `:""}<button type="button" class="btn ghost small" data-trfreset="1">Effacer tous les filtres et le tri</button>`:""}}
+document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("[data-trfreset]")){TG.gf[TG.sens]={f:{},s:null};trGridRemount()}});
 async function trGridMount(){const el=document.getElementById("trGrid");if(!el||el.dataset.ok)return;el.dataset.ok="1";const sens=el.dataset.sens;
   try{await trLib()}catch(_){el.innerHTML=`<p class="afr">Le tableur n'a pas pu se charger (connexion ?). <button type="button" class="btn ghost small" data-trgvue="liste">Vue liste</button></p>`;return}
   if(!document.body.contains(el))return;
-  const cols=trGridCols(sens),rows=trGridRows(sens),t0=today();TG.sens=sens;TG.rows=rows;TG.cols=cols;el.innerHTML="";
+  const cols=trGridCols(sens);TG.sens=sens;TG.cols=cols;TG.all=trGridRows(sens);const rows=trApply(TG.all,cols),t0=today();TG.rows=rows;el.innerHTML="";
   const tbl=document.createElement("div");el.appendChild(tbl);
   TG.inst=jspreadsheet(tbl,{data:rows.length?rows.map(r=>cols.map(c=>trVal(r,c.k))):[],columns:cols.map(({k,ed,...c})=>c),minDimensions:[cols.length,0],
-    filters:true,columnSorting:true,search:true,tableOverflow:true,tableHeight:"62vh",tableWidth:"100%",freezeColumns:0,
+    filters:false,columnSorting:false,search:true,tableOverflow:true,tableHeight:"62vh",tableWidth:"100%",freezeColumns:0,
     allowInsertRow:false,allowManualInsertRow:false,allowDeleteRow:false,allowInsertColumn:false,allowManualInsertColumn:false,allowDeleteColumn:false,allowRenameColumn:false,
     columnDrag:false,rowDrag:false,parseFormulas:true,autoIncrement:false,wordWrap:false,
     text:{noRecordsFound:"Aucune ligne",search:"Rechercher",show:"Afficher",entries:"lignes",orderAscending:"Trier du plus petit au plus grand",orderDescending:"Trier du plus grand au plus petit",copy:"Copier…",paste:"Coller…",saveAs:"Enregistrer sous…",about:"",areYouSureToDeleteTheSelectedRows:"",columnName:"Colonne"},
-    contextMenu:(o,x,y)=>{const m=[];if(x!=null&&y==null){m.push({title:"Trier du plus petit au plus grand",onclick:()=>o.orderBy(+x,0)});m.push({title:"Trier du plus grand au plus petit",onclick:()=>o.orderBy(+x,1)})}
+    contextMenu:(o,x,y)=>{const m=[];if(x!=null){m.push({title:"Trier et filtrer cette colonne…",onclick:()=>{const td=document.querySelector('#trGrid thead tr:first-child td[data-x="'+x+'"]');if(td)trMenu(+x,td)}})}
       m.push({title:"Copier",shortcut:"Ctrl + C",onclick:()=>o.copy(true)});return m},
     onsort:()=>setTimeout(trGridPaint,0),
     onchange:(inst,cell,c,r,v)=>trGridSave(+r,+c,v),
     onselection:(inst,x1,y1,x2,y2)=>trGridBar([+x1,+y1,+x2,+y2])});
-  TG.byId=new Map(rows.map(r=>[r.id,r]));trGridBar();trGridPaint();
-  // filtre : ouverture au clic sur la ligne des filtres (le clic d'origine ne répond pas toujours dans l'appli)
-  tbl.addEventListener("click",e=>{const td=e.target.closest&&e.target.closest("td.jexcel_column_filter");if(td&&!document.querySelector(".jexcel_filter_container, .jdropdown-focus"))setTimeout(()=>{try{TG.inst.openFilter(+td.dataset.x)}catch(_){}},0)});
+  TG.byId=new Map(rows.map(r=>[r.id,r]));trHeads(tbl);trGridBar();trGridPaint();
   if(!TG.ev){TG.ev=1;document.addEventListener("click",trGridBarLater,{capture:true});document.addEventListener("keyup",trGridBarLater,{capture:true})}}
 const trGridBarLater=()=>setTimeout(()=>{if(document.getElementById("trGbar")){trGridBar();trGridPaint()}},120);
 // couleurs : cellules modifiables en jaune, retards en rouge, payées en vert (repeint après tri, filtre, modification)
@@ -387,7 +450,8 @@ async function trGridSave(y,x,v){const R=trRow(TG.inst,y),col=TG.cols[x];if(!R||
 function trGridBar(sel){const i=TG.inst,b=document.getElementById("trGbar");if(!i||!b)return;if(sel)TG.sel=sel;
   const vis=Array.isArray(i.results)&&i.results.length<TG.rows.length?i.results:null,data=i.getData(),cols=TG.cols,n=vis?vis.length:data.length;
   const ix=k=>cols.findIndex(c=>c.k===k),tot=k=>{const c=ix(k);if(c<0)return null;let t=0;(vis||data.map((_,y)=>y)).forEach(y=>{const v=+String((data[y]||[])[c]??"").replace(/[^\d,.-]/g,"").replace(",",".");if(!isNaN(v))t+=v});return t};
-  const parts=[`<b>${n}</b> ligne${n>1?"s":""}${vis?" (filtrées)":""}`];
+  const tot0=(TG.all||[]).length,filt=vis||n<tot0;
+  const parts=[`<b>${n}</b> ligne${n>1?"s":""}${filt?` sur ${tot0} (filtrées)`:""}`];
   for(const k of ["ht","ttc","du"]){const t=tot(k);if(t!=null)parts.push(`${cols[ix(k)].title} <b>${eur2(t)}</b>`)}
   let sm="";if(TG.sel){const[x1,y1,x2,y2]=TG.sel;let s=0,c=0;for(let y=Math.min(y1,y2);y<=Math.max(y1,y2);y++)for(let x=Math.min(x1,x2);x<=Math.max(x1,x2);x++){const raw=i.getValueFromCoords?i.getValueFromCoords(x,y,true):(data[y]||[])[x];const v=+String(raw??"").replace(/\s|€/g,"").replace(",",".");if(raw!==""&&raw!=null&&!isNaN(v)){s+=v;c++}}
     if(c>1)sm=` · Sélection : somme <b>${eur2(s)}</b> (${c} cellules)`}
