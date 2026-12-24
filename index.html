@@ -2110,7 +2110,7 @@ const stkLvl=a=>stk.niv.get(a.id)??0;
 function stkEtat(a){const n=stkLvl(a)-stkResQ(a)-stkDemQ(a),s=a.seuil;if(a.a_commander)return"r";if(n<=0&&(s!=null||n<0))return"r";if(s==null)return"g";if(n<=s)return"r";if(n<=s*1.5)return"o";if(s>0&&n>4*s&&(a.reassort==null||n>s+2*a.reassort))return"b";return"v"}
 const STK_ETAT={r:"À commander",o:"Bientôt",v:"En flux",b:"En trop",g:"Pas de seuil"};
 const STK_ICO={r:"!",o:"~",v:"✓",b:"▲",g:"–"};
-const stkU=(a,n)=>{const u=a.unite||"unité";return(n>1&&!/s$|x$|\d/.test(u)&&!/ de /i.test(u))?u+"s":u};
+const stkU=(a,n)=>{const u=a.unite||"unité";return(n>1&&!/s$|x$|\d|²/.test(u)&&!/^(m|ml|l)$/i.test(u)&&!/ de /i.test(u))?(u==="rouleau"?"rouleaux":u+"s"):u};
 const stkQ=(a,n)=>`${nb(n)} ${esc(stkU(a,Math.abs(n)))}${a.contenance&&a.detail?` <span class="sub">≈ ${nb(n*a.contenance)} ${esc(a.detail)}</span>`:""}`;
 const stkName=a=>esc(a.nom)+(a.longueur?` <span class="sub">${nb(a.longueur)} m</span>`:"")+(a.coloris||a.emplacement?`<span class="stktags">${a.coloris?`<span class="stkcol">${esc(a.coloris)}</span>`:""}${a.emplacement?`<span class="stkpl" title="Emplacement">📍 ${esc(a.emplacement)}</span>`:""}</span>`:"");
 async function stkLoad(){
@@ -2291,9 +2291,9 @@ const STK_DET=["pièces","cartouches","poches","m","litres","rouleaux"];
 function stkPk(a){const u0=String(a.unite||"unité").trim(),n0=nrm(a.nom||""),un=nrm(u0);let u=u0,n=a.contenance||null,d=a.detail||"";
   const m=/^(bo[iî]?tes?|btes?|cartons?|sachets?|lots?|bidons?|rlx|rouleaux?)\s*(?:de\s*)?(\d+(?:[.,]\d+)?)?\s*(l|ml|m|rlx|u|barres?|pieces?|cartouches?|poches?)?\b/i.exec(un);
   if(m){const k=m[1];u=/^b/.test(k)&&!/^bid/.test(k)?"boîte":/^car/.test(k)?"carton":/^sac/.test(k)?"sachet":/^lot/.test(k)?"lot":/^bid/.test(k)?"bidon":"rouleau";
-    if(!n&&m[2]){n=+m[2].replace(",",".");d=d||(m[3]==="l"?"litres":m[3]==="rlx"||u==="lot"?"rouleaux":/^barre/.test(m[3]||"")?"barres":/^poche/.test(m[3]||"")||/poche/.test(n0)?"poches":/^cartouche/.test(m[3]||"")||/silicone|mastic|colle|acrylique/.test(n0)?"cartouches":"pièces")}}
+    if(!n&&m[2]){n=+m[2].replace(",",".");d=d||(m[3]==="l"?"litres":m[3]==="rlx"||u==="lot"?"rouleaux":/^barre/.test(m[3]||"")?"barres":/^poche/.test(m[3]||"")||/poche/.test(n0)?"poches":/^cartouche/.test(m[3]||"")||/\b(silicone|mastic|colle|acrylique)\b/.test(n0)?"cartouches":"pièces")}}
   else if(/^1?\s*paires?$/.test(un))u="paire";else if(/^\d+\s*ml$/.test(un)){u="aérosol"}
-  if(!n&&u==="carton"&&/silicone|acrylique|mastic|colle|ms108/.test(n0)){n=/poche/.test(n0)?25:24;d=/poche/.test(n0)?"poches":"cartouches"}
+  if(!n&&u==="carton"&&/\b(silicone|acrylique|mastic|colle|ms108)\b/.test(n0)){n=/poche/.test(n0)?25:24;d=/poche/.test(n0)?"poches":"cartouches"}
   if(!n&&u==="rouleau"){const c=/compribande/.test(n0)&&(n0.match(/(\d+)x(\d+)/)||[]);const L=c&&STK_ROUL[c[1]+"x"+c[2]];const x=/x\s*(\d+(?:[.,]\d+)?)\s*m\b/.exec(n0);
     if(L){n=L;d="m"}else if(x){n=+x[1].replace(",",".");d="m"}}
   if(/^conditionnement/i.test(d))d="";
