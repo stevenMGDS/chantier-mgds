@@ -1,8 +1,9 @@
-// ---------- Onglet « Chiffrage » (Steven et Stéphanie, 24/12/2026), étape 1 ----------
+// ---------- Onglet « Chiffrage » (Steven et Stéphanie, 24/12/2026), étapes 1 et 2 ----------
 // Une carte par affaire, du premier rendez-vous à la signature : Fiche, Prix et rentabilité, Devis envoyé, Signé.
 // Maquette validée : https://claude.ai/artifact/1fBNX7f6DmCZjuHf2XtDCK (page « Dans l'application »).
 // Données : table « devis » existante, aucun SQL. Champs ajoutés dans data :
 //   etape   : "fiche" | "prix" | "envoye" (absent sur les anciens devis : déduit, voir chfEtape) ; signé / perdu restent dans etat
+//   fiche   : relevé du rendez-vous (chiffrage-fiche.js)
 //   src     : "rdv" | "plan" | "fait" ; notes : texte libre ; envoye_le : date d'envoi
 //   options : [{g (gamme), achats, ha, montant}] ; opt : n° de l'option retenue
 // L'option retenue est TOUJOURS recopiée dans data.achats / ha / montant : Charge, Direction, chiffrage.py et la fiche du
@@ -44,9 +45,9 @@ const chfEq=d=>Math.max(1,+((d.dep||{}).pers)||2)/2; // marge et objectif par jo
 const chfW=()=>plW()?"":"disabled";
 
 function chfCarte(d){const e=chfEtape(d),{L,k}=chfOpts(d),mj=dvMj(d),lieu=(d.dep||{}).lieu||"",br=DV_BR.has(d.id);
-  const manque=e==="fiche"?[!lieu&&"lieu",!(+d.jp>0)&&"jours de pose",!L.some(o=>o.g)&&"gamme"].filter(Boolean):[];
-  const p=e==="fiche"?[manque.length?"À préciser : "+manque.join(", "):"Fiche prête",manque.length?"o":"ok"]:mj!=null?[plEur(mj*chfEq(d))+" par jour",dvCls(mj)]:["Marge à calculer","o"];
-  return`<button type="button" class="chfa" data-chfopen="${esc(d.id)}"><b>${esc(d.client||"Sans nom")}</b><span class="sub">${esc([lieu,e==="fiche"?CHF_SRC[d.src]||"":L.length>1?L.length+" options":L[k].g].filter(Boolean).join(", "))}</span>${e!=="fiche"&&+d.montant?`<span class="px">${plEur(+d.montant)} HT</span>`:""}<span class="chfp ${p[1]}">${esc(p[0])}</span>${br?`<span class="sub">Modifications en cours</span>`:""}</button>`}
+  const nf=e==="fiche"&&window.fiManque?fiManque(d):null,manque=e==="fiche"?[!lieu&&"lieu",!(+d.jp>0)&&"jours de pose",!L.some(o=>o.g)&&"gamme"].filter(Boolean):[];
+  const p=nf?[nf+(nf>1?" informations":" information")+" à préciser","o"]:e==="fiche"?[manque.length?"À préciser : "+manque.join(", "):"Fiche prête",manque.length?"o":"ok"]:mj!=null?[plEur(mj*chfEq(d))+" par jour",dvCls(mj)]:["Marge à calculer","o"];
+  return`<button type="button" class="chfa" data-chfopen="${esc(d.id)}"><b>${esc(d.client||"Sans nom")}</b><span class="sub">${esc([lieu,e==="fiche"?CHF_SRC[d.src]||"":L.length>1?L.length+" options":L[k].g].filter(Boolean).join(", "))}</span>${e!=="fiche"&&+d.montant?`<span class="px">${plEur(+d.montant)} HT</span>`:""}<span class="chfp ${p[1]}">${esc(p[0])}</span>${br&&e!=="fiche"?`<span class="sub">Modifications en cours</span>`:""}</button>`}
 
 function chfListe(){const T=[...PLN.devis.keys()].map(id=>({...dvVue(id),id})),G={fiche:[],prix:[],envoye:[],signe:[],perdu:[]};T.forEach(d=>G[chfEtape(d)].push(d));
   const tri=(a,b)=>(a.periode||"9999").localeCompare(b.periode||"9999")||String(a.client||"").localeCompare(String(b.client||""));
@@ -88,11 +89,9 @@ function chfAffaire(id){const d={...dvVue(id),id},e=chfEtape(d),{L,k}=chfOpts(d)
   const fin=plW()&&ouv&&!d.chantier?`${e==="fiche"?"":`<button type="button" class="btn ghost" data-dvset="signe" data-id="${i}">Signé</button>`}<button type="button" class="btn ghost" data-dvset="perdu" data-id="${i}">Perdu</button>`:"";
   return`<datalist id="depVilles">${DEP_V.map(v=>`<option value="${esc(v[0])}">`).join("")}</datalist><datalist id="chfGam">${CHF_GAM.map(g=>`<option value="${esc(g)}">`).join("")}</datalist>
   <div class="chfh"><button type="button" class="btn ghost" data-chfopen="">Toutes les affaires</button><h2>${esc(d.client||"Sans nom")}</h2><span class="sub">${e==="perdu"?"Perdu":CHF_COL.find(x=>x[0]===e)[1]}${e==="envoye"&&d.envoye_le?" le "+fr(d.envoye_le):""}</span><span class="esp"></span>${suite}${fin}</div>
-  <div class="chips" role="tablist" style="display:flex;gap:6px;margin-bottom:12px">${[["fiche","Fiche"],["prix","Rentabilité"]].map(([a,l])=>`<button type="button" class="chip" role="tab" data-chfsub="${a}" aria-pressed="${CHF.sub===a}" aria-selected="${CHF.sub===a}">${l}</button>`).join("")}</div>
-  <div class="chfw">${br?`<div class="dvbr"><span><b>Modifications en cours</b> : la Charge et les plannings ne changent qu'après mise à jour.</span>${plW()?`<button type="button" class="btn" data-dvmaj="${i}">Mettre à jour</button><button type="button" class="btn ghost" data-dvannul="${i}">Annuler</button>`:""}</div>`:""}${ouv?dvSug(d):""}
-  ${fiche?`<section class="chfb"><div class="dvf"><label class="dvfl w2"><span>Client, affaire</span><input type="text" id="chf-client-${i}" data-dv="${i}" data-k="client" value="${esc(d.client||"")}" ${ro}></label>${periode}${chance}${jp}</div>
-     <label class="dvfl"><span>Gammes proposées au client, une par option</span></label><div class="dvf">${L.map((o,n)=>`<label class="dvfl"><span>Option ${n+1}${n===k?", retenue":""}</span><input type="text" list="chfGam" id="chf-g-${n}-${i}" data-chfo="${n}" data-f="g" value="${esc(o.g||"")}" placeholder="à choisir ou à écrire" ${ro}></label>`).join("")}${plW()&&L.length<3?`<button type="button" class="btn ghost" data-chfplus="1">Ajouter une option</button>`:""}</div>
-     <label class="dvfl"><span>Notes du rendez-vous ou du plan</span><textarea id="chf-notes-${i}" rows="7" data-dv="${i}" data-k="notes" placeholder="Besoins du client, menuiseries, cotes, cas particuliers…" ${ro}>${esc(d.notes||"")}</textarea></label></section><section class="chfb"><h3>Lieu et déplacement</h3><div>${dvDep(d)}</div></section>`
+  <div class="chips chfsubs" role="tablist" style="display:flex;gap:6px;margin-bottom:12px">${[["fiche","Fiche"],["prix","Rentabilité"]].map(([a,l])=>`<button type="button" class="chip" role="tab" data-chfsub="${a}" aria-pressed="${CHF.sub===a}" aria-selected="${CHF.sub===a}">${l}</button>`).join("")}</div>
+  <div class="chfw">${br&&e!=="fiche"?`<div class="dvbr"><span><b>Modifications en cours</b> : la Charge et les plannings ne changent qu'après mise à jour.</span>${plW()?`<button type="button" class="btn" data-dvmaj="${i}">Mettre à jour</button><button type="button" class="btn ghost" data-dvannul="${i}">Annuler</button>`:""}</div>`:""}${ouv&&!fiche?dvSug(d):""}
+  ${fiche?fiHtml(d)
    :`<div class="chfos">${L.map((o,n)=>chfOption(d,o,n,k)).join("")}${e==="signe"?chfReel(d):""}</div>${plW()&&ouv&&L.length<3?`<div><button type="button" class="btn ghost" data-chfplus="1">Ajouter une option</button></div>`:""}
      <section class="chfb"><h3>Le même temps et les mêmes frais pour chaque option</h3><div class="dvf">${jp}${mo}${periode}${chance}</div>${dvDep(d)}${dvAnnexHtml(d)}</section>
      <section class="chfb"><h3>Option retenue : détail et contrôle</h3>${dvPrixHtml(d)}${dvChif(d)}</section>
@@ -109,7 +108,7 @@ function chfRender(){const el=$("tab-chiffrage");if(!el)return;
 let chfDoigt=false,chfAttend=0;
 const chfBientot=()=>{clearTimeout(chfAttend);chfAttend=setTimeout(()=>{if(chfDoigt){chfAttend=setTimeout(chfBientot,30);return}const el=$("tab-chiffrage");if(el&&!el.hidden)chfRender()},0)};
 document.addEventListener("pointerdown",()=>{chfDoigt=true},true);["pointerup","pointercancel"].forEach(k=>document.addEventListener(k,()=>setTimeout(()=>{chfDoigt=false},20),true));
-function chfMaj(){const el=$("tab-chiffrage");if(el&&!el.hidden)chfBientot()}
+function chfMaj(){if(CHF.open&&DV_BR.has(CHF.open)&&window.fiBrouillon&&chfEtape(PLN.devis.get(CHF.open)||{})==="fiche")fiBrouillon();const el=$("tab-chiffrage");if(el&&!el.hidden)chfBientot()}
 function chfOuvrir(id,sub){const d=PLN.devis.get(id);if(!d)return;CHF.open=id;CHF.form=null;CHF.sub=sub||(chfEtape(d)==="fiche"?"fiche":"prix");const el=$("tab-chiffrage");if(el.hidden)showTab("chiffrage");else chfRender();window.scrollTo(0,0)}
 window.chfRender=chfRender;window.chfMaj=chfMaj;window.chfOuvrir=chfOuvrir;
 window.chfNouveau=id=>{const el=$("tab-chiffrage");if(el&&!el.hidden&&CHF.form)chfOuvrir(id,"prix")};
