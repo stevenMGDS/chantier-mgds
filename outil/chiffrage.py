@@ -95,6 +95,7 @@ def controle():
     for r in req("GET", "/rest/v1/devis?select=id,data"):
         d = r["data"]
         if (d.get("etat") or "attente") != "attente": continue
+        if d.get("etape") == "fiche": continue   # onglet Chiffrage : affaire pas encore chiffrée
         dep, manque = d.get("dep") or {}, []
         if not d.get("jp"): manque.append("jours de pose sur place")
         if not d.get("achats") and not d.get("chif"): manque.append("achats (ou capture du chiffrage)")

@@ -378,9 +378,10 @@ textarea{min-height:64px;resize:vertical}
     <h1>Chantiers MGDS<small id="sum">Chargement des chantiers…</small></h1>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="newBtn" hidden>Nouveau chantier</button></div>
   </header>
-  <nav class="tabs" id="tabs" hidden role="tablist"><button role="tab" data-tab="accueil" id="tabAccueil" aria-selected="false">Accueil</button><button role="tab" data-tab="chantiers" aria-selected="true">Chantiers</button><button role="tab" data-tab="sav" id="tabSav" aria-selected="false">SAV</button><button role="tab" data-tab="planning" aria-selected="false">Planning</button><button role="tab" data-tab="stock" aria-selected="false">Stock</button><button role="tab" data-tab="atelier" id="tabAtl" aria-selected="false" hidden>Atelier</button><button role="tab" data-tab="heures" id="tabHeures" aria-selected="false" hidden>Mes heures</button><button role="tab" data-tab="direction" id="tabDir" aria-selected="false" hidden>Direction</button><button role="tab" data-tab="reglages" id="tabReg" aria-selected="false" hidden>Réglages</button></nav>
+  <nav class="tabs" id="tabs" hidden role="tablist"><button role="tab" data-tab="accueil" id="tabAccueil" aria-selected="false">Accueil</button><button role="tab" data-tab="chantiers" aria-selected="true">Chantiers</button><button role="tab" data-tab="sav" id="tabSav" aria-selected="false">SAV</button><button role="tab" data-tab="chiffrage" id="tabChf" aria-selected="false">Chiffrage</button><button role="tab" data-tab="planning" aria-selected="false">Planning</button><button role="tab" data-tab="stock" aria-selected="false">Stock</button><button role="tab" data-tab="atelier" id="tabAtl" aria-selected="false" hidden>Atelier</button><button role="tab" data-tab="heures" id="tabHeures" aria-selected="false" hidden>Mes heures</button><button role="tab" data-tab="direction" id="tabDir" aria-selected="false" hidden>Direction</button><button role="tab" data-tab="reglages" id="tabReg" aria-selected="false" hidden>Réglages</button></nav>
   <section id="tab-accueil" hidden aria-label="Accueil"><div id="afaire"></div><div id="afaireY"></div><div id="acAlertes"></div></section>
   <section id="tab-sav" hidden aria-label="SAV et fins de chantier"></section>
+  <section id="tab-chiffrage" hidden aria-label="Chiffrage"></section>
   <div id="tab-planning" hidden></div>
   <div id="tab-stock" hidden></div>
   <section id="tab-atelier" hidden aria-label="Atelier"></section>
@@ -1257,16 +1258,17 @@ document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.c
 // ---- onglets (version en ligne seulement) ----
 function showTab(t){if(window.navTab)navTab(t);
   // Christophe (atelier, reserve_stock) voit aussi le Planning : charge de l'atelier et de la pose, devis en attente (Steven, 11/11/2026)
-  if(window.mgdsProfil&&mgdsProfil.role==="atelier"&&t!=="stock"&&!(t==="heures"&&!$("tabHeures").hidden)&&!(t==="planning"&&mgdsProfil.reserve_stock===true))t="atelier";
-  if(!["accueil","chantiers","sav","planning","stock","atelier","direction","heures","reglages"].includes(t)||(t==="direction"&&$("tabDir").hidden)||(t==="reglages"&&$("tabReg").hidden)||(t==="atelier"&&$("tabAtl").hidden)||(t==="heures"&&$("tabHeures").hidden))t="accueil";
+  if(window.mgdsProfil&&mgdsProfil.role==="atelier"&&t!=="stock"&&!(t==="heures"&&!$("tabHeures").hidden)&&!((t==="planning"||t==="chiffrage")&&mgdsProfil.reserve_stock===true))t="atelier";
+  if(!["accueil","chantiers","sav","chiffrage","planning","stock","atelier","direction","heures","reglages"].includes(t)||(t==="direction"&&$("tabDir").hidden)||(t==="reglages"&&$("tabReg").hidden)||(t==="atelier"&&$("tabAtl").hidden)||(t==="heures"&&$("tabHeures").hidden))t="accueil";
   document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
-  for(const k of ["accueil","chantiers","sav","planning","stock","atelier","direction","heures","reglages"])$("tab-"+k).hidden=k!==t;
+  for(const k of ["accueil","chantiers","sav","chiffrage","planning","stock","atelier","direction","heures","reglages"])$("tab-"+k).hidden=k!==t;
   if(t==="sav"&&window.savRender)savRender();
   if(t==="accueil"&&window.acRender)acRender();
   if(t==="reglages")regRender();
   // Mes heures (Manu, 13/11/2026) : la page des heures dans l'appli, comme le planning
   if(t==="heures"&&!$("tab-heures").firstChild)$("tab-heures").innerHTML=`<iframe class="planframe" src="poseurs.html?embed=1#heures" title="Mes heures"></iframe>`;
   if(t==="planning"){if(window.planRender)planRender();else if(!$("tab-planning").firstChild)$("tab-planning").innerHTML=`<iframe class="planframe" src="poseurs.html?embed=1#planning" title="Planning des poseurs"></iframe>`}
+  if(t==="chiffrage"&&window.chfRender){chfRender();if(window.plLoad)plLoad().then(()=>{if(window.chfMaj)chfMaj()})} // onglet Chiffrage (chiffrage.js, 24/12/2026)
   if(t==="stock")loadStock();
   if(t==="direction")renderDir();
   if(t==="atelier"&&window.atlRender){atlRender();if(window.PLN_OK&&!PLN_OK()&&window.plLoad)plLoad().then(()=>atlRender())}
@@ -5265,7 +5267,7 @@ function atlSubmit(e){e.preventDefault();e.stopPropagation();
     // Christophe : seulement l'atelier
     // Christophe : l'atelier et le stock (entrées / sorties), rien d'autre
     // Manu (atelier, sans validation des réservations) : onglet « Mes heures » à côté d'Atelier et Stock (Steven, 13/11/2026)
-    document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.hidden=!(["atelier","stock"].includes(b.dataset.tab)||(b.dataset.tab==="planning"&&mgdsProfil.reserve_stock===true)||(b.dataset.tab==="heures"&&mgdsProfil.reserve_stock!==true)));
+    document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.hidden=!(["atelier","stock"].includes(b.dataset.tab)||(["planning","chiffrage"].includes(b.dataset.tab)&&mgdsProfil.reserve_stock===true)||(b.dataset.tab==="heures"&&mgdsProfil.reserve_stock!==true)));
     try{if(!localStorage.getItem("stk-which"))stk.which="atelier"}catch(_){stk.which="atelier"}
     $("newBtn").style.display="none";document.querySelector(".top h1").firstChild.textContent="Atelier MGDS";$("sum").style.display="none";
     document.title="Atelier MGDS";showTab("atelier");
@@ -5518,7 +5520,7 @@ const plLive=()=>[...atl.rows].map(([id,a])=>({id,...a})).filter(a=>!atlDone(a))
 const plMoisDe=mon=>addDays(mon,3).slice(0,7);
 const plMoisLab=m=>PL_MOIS[+m.slice(5,7)-1]+" "+m.slice(0,4);
 const dvLive=()=>{if(typeof dvAutoSigne==="function"&&typeof jobs!=="undefined"&&jobs.size)dvAutoSigne();return dvLv()};
-const dvLv=()=>[...PLN.devis].map(([id,d])=>({id,...d})).filter(d=>(d.etat||"attente")==="attente");
+const dvLv=()=>[...PLN.devis].map(([id,d])=>({id,...d})).filter(d=>(d.etat||"attente")==="attente"&&d.etape!=="fiche");
 
 // ---------- production calée sur la pose (Steven, 17/11/2026) ----------
 // Avant : chaque commande était lancée dès l'arrivée de sa matière, tout s'empilait sur les semaines proches. Maintenant chaque commande
@@ -6011,6 +6013,7 @@ function dvChif(d){const id=esc(d.id),c=d.chif;
   const st=c?`📷 Capture du ${fr(c.le)}${d.lu?" · relue par Claude":" · relue au prochain passage (12 h 27 ou 18 h 27)"}`:d.achats?"Achats saisis à la main · capture facultative (contrôle)":"Saisissez les achats ou joignez la capture du chiffrage";
   return`<div class="dvch ${!c&&!d.achats?"warn":""}"><span>${st}</span>${up}</div>${al}`}
 function dvHtml(DV){
+  if(PLN.devisOk!==false&&window.chfCharge)return chfCharge(DV); // la saisie est dans l'onglet Chiffrage (24/12/2026)
   if(PLN.devisOk===false)return `<div class="plcard"><h3>Devis en attente</h3><p class="sub">La liste des devis n'est pas encore activée dans la base : il faut coller <span class="mono">outil/devis.sql</span> dans Supabase (SQL Editor, New query, Run). Les graphiques fonctionnent déjà sans elle.</p></div>`;
   const L=DV.map(d=>DV_BR.has(d.id)?{...dvVue(d.id),id:d.id,_br:1}:d).sort((a,b)=>(a.periode||"9999").localeCompare(b.periode||"9999")||String(a.client||"").localeCompare(String(b.client||"")));
   const O=rtObj(),mjs=L.map(d=>[dvMj(d),+d.montant||0]).filter(x=>x[0]!=null),tm=mjs.reduce((s,x)=>s+x[1],0);
@@ -6025,8 +6028,8 @@ async function dvSave(id,patch){const sb=window.sbClient;let srv=null;
   try{const{data:r}=await sb.from("devis").select("data").eq("id",id).maybeSingle();srv=r&&r.data}catch(_){}
   const d={...(srv||PLN.devis.get(id)||{}),...patch};PLN.devis.set(id,d);
   const {error}=await sb.from("devis").upsert({id,data:d,maj_le:new Date().toISOString()});if(error){toast("Enregistrement impossible, réessayez dans un instant.");return false}return true}
-const dvKeep=fn=>{const y=window.scrollY;try{fn()}catch(_){}window.scrollTo(0,y);if(openId&&typeof shTab!=="undefined"&&shTab==="chif")renderSheet()};
-document.addEventListener("click",e=>{const el=$("tab-planning");if(!el||!el.contains(e.target))return;
+const dvKeep=fn=>{const y=window.scrollY;try{fn()}catch(_){}try{if(window.chfMaj)chfMaj()}catch(e){console.error(e)}window.scrollTo(0,y);if(openId&&typeof shTab!=="undefined"&&shTab==="chif")renderSheet()};
+document.addEventListener("click",e=>{const el=$("tab-planning"),ec=$("tab-chiffrage");if(!(el&&el.contains(e.target))&&!(ec&&ec.contains(e.target)))return;
   const v=e.target.closest("[data-pview]");if(v){PLN.view=v.dataset.pview;try{localStorage.setItem("pln-view",PLN.view)}catch(_){}planRender();return}
   const hit=e.target.closest(".hit[data-ym]");if(hit){plYearShow(hit.dataset.ym,+hit.dataset.i);return}
   const bar=e.target.closest("[data-pldet]");if(bar&&!e.target.closest(".pldet button")){plDetToggle(bar);return}
@@ -6052,14 +6055,14 @@ document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset||!f.datase
     const ok=await dvSave(id,{client,montant:num("montant"),achats:num("achats"),mo:num("mo"),chance:g("chance"),jp:num("jp"),ha:num("ha"),periode:g("periode"),dep,etat:"attente",cree:today(),par:me||""});
     // formulaire vidé avant le redessin (sinon il garde les chiffres et on croit que rien ne s'est passé), puis la nouvelle carte est montrée
     if(ok)f.querySelectorAll("input,select").forEach(i=>{if(i.type==="checkbox")i.checked=i.defaultChecked;else if(i.tagName==="SELECT")[...i.options].forEach(o=>o.selected=o.defaultSelected);else i.value=i.defaultValue});
-    if(btn)btn.disabled=false;planRender();
+    if(btn)btn.disabled=false;planRender();if(ok&&window.chfNouveau)chfNouveau(id);
     const c=ok&&document.getElementById("dv-client-"+id);if(c){const card=c.closest(".dvcard");if(card){card.scrollIntoView({behavior:"smooth",block:"center"});card.classList.add("dvneuf");setTimeout(()=>card.classList.remove("dvneuf"),2500)}}
     if(ok)toast(num("achats")!==""?"Devis ajouté : la marge jour est calculée (carte ci-dessous).":"Devis ajouté. Saisissez les achats ou joignez la capture du chiffrage (📷).");else toast("Le devis n'a pas pu être enregistré : réessayez.")})()});
 document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.dvchif)return;const f=t.files&&t.files[0],id=t.dataset.dvchif;t.value="";if(f)dvChifUp(id,f)});
 // une capture d'écran glissée sur la ligne d'un devis ; sur la ligne « Nouveau devis », elle crée le devis (Claude le remplit)
-document.addEventListener("dragover",e=>{const r=e.target.closest&&e.target.closest("#tab-planning .pldvr");if(!r||!plW())return;e.preventDefault();r.classList.add("dvover")});
-document.addEventListener("dragleave",e=>{const r=e.target.closest&&e.target.closest("#tab-planning .pldvr");if(r&&!r.contains(e.relatedTarget))r.classList.remove("dvover")});
-document.addEventListener("drop",e=>{const r=e.target.closest&&e.target.closest("#tab-planning .pldvr");if(!r||!plW())return;e.preventDefault();r.classList.remove("dvover");
+document.addEventListener("dragover",e=>{const r=e.target.closest&&e.target.closest("#tab-planning .pldvr,#tab-chiffrage .pldvr");if(!r||!plW())return;e.preventDefault();r.classList.add("dvover")});
+document.addEventListener("dragleave",e=>{const r=e.target.closest&&e.target.closest("#tab-planning .pldvr,#tab-chiffrage .pldvr");if(r&&!r.contains(e.relatedTarget))r.classList.remove("dvover")});
+document.addEventListener("drop",e=>{const r=e.target.closest&&e.target.closest("#tab-planning .pldvr,#tab-chiffrage .pldvr");if(!r||!plW())return;e.preventDefault();r.classList.remove("dvover");
   const f=[...(e.dataTransfer&&e.dataTransfer.files||[])].find(x=>/^image\/|pdf$/.test(x.type)||/\.(png|jpe?g|heic|webp|pdf)$/i.test(x.name));if(!f){toast("Glissez une image ou un PDF.");return}
   const ex=r.querySelector("[data-dv]");if(ex){dvChifUp(ex.dataset.dv,f);return}
   const g=k=>(r.querySelector(`[data-k="${k}"]`)||{}).value||"",id="DV"+Date.now().toString(36),num=k=>g(k)===""?"":Math.max(0,+g(k).replace(",",".")||0);
@@ -6077,6 +6080,7 @@ window.planRender=planRender;window.PLN_OK=()=>PLN.ok;window.plLoad=plLoad;windo
 (function plBoot(n){if(PLN.ok)return;if(!window.sbClient||!window.mgdsProfil||typeof atl==="undefined"||atl.ok!==true){if(n<120)setTimeout(()=>plBoot(n+1),500);return}
   plLoad(true).then(()=>{try{atlRender();const s=$("asheet");if(s&&!s.hidden)atlSheet();if(!$("tab-planning").hidden)planRender()}catch(_){}})})(0);
 </script>
+<script src="chiffrage.js"></script>
 <script src="metre.js"></script>
 <script src="rs.js"></script>
 <script src="fiches-bureau.js"></script>

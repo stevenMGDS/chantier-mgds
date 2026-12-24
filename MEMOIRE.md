@@ -42,10 +42,10 @@ le 09/11 par une fusion à trois voies (commit « Fusion des travaux des autres 
   Supabase > SQL Editor (marche à suivre : SQL Editor > New query > coller > Run).
 - Publication : `npx netlify-cli deploy` échoue (« Project not found ») ; publier par l'API :
   `POST /api/v1/sites/72a370ca-216f-42d6-9af6-905d2842708d/deploys?title=…` avec un zip (`Content-Type: application/zip`).
-  Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html metre.js fiches-tel.js
+  Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html chiffrage.js metre.js fiches-tel.js
   fiches-bureau.js rs.js cond.js sav.js tresorerie.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
   outil/shim.js et le dossier croquis/ (A0…N4.png de la réception de support).
-  Dossier publié : index.html, poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
+  Dossier publié : index.html, chiffrage.js (SANS LUI l'onglet Chiffrage reste vide), poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
   manifest.json, manifest-poseurs.json, icon.svg, icon-180.png, icon-512.png, outil/shim.js (rien d'autre de outil/).
 - `chantiers-mgds.netlify.app`, jsdelivr et cdnjs sont bloqués par le proxy : pour tester l'appli avec Playwright,
   servir le dossier en local, fournir les bibliothèques depuis npm (`npm pack`) et relayer Supabase par Node
@@ -115,6 +115,8 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   après Annuler / Enregistrer.
 
 ## Journal (le plus récent en haut)
+
+- **24/12/2026 (pas encore publié → v127)** — **Onglet « Chiffrage », étape 1** (demande de Steven et Stéphanie ; maquette https://claude.ai/artifact/1fBNX7f6DmCZjuHf2XtDCK ; correctif écrit dans une autre session, appliqué ici à l'identique). Nouveau fichier `chiffrage.js` (à mettre dans le zip). Une carte par affaire : Fiche → Prix et rentabilité → Devis envoyé → Signé (perdus repliés) ; jusqu'à 3 options (gamme, achats, heures atelier, prix), prix minimum, marge par jour, prévu et réel. Accès : bureau, Yannick, Christophe ; pas Manu ni les poseurs. La saisie des devis et le calculateur de frais quittent Planning > Charge (liste en lecture seule, bouton « Ouvrir le chiffrage »). Aucun SQL ; table devis, champs ajoutés dans data : etape (fiche / prix / envoye ; absente sur les anciens devis = déduite), src, notes, envoye_le, options [{g, achats, ha, montant}], opt. RÈGLE : l'option retenue est toujours recopiée dans data.achats / ha / montant, qui font foi. Étape « fiche » : comptée ni dans la Charge ni dans Direction ; outil/chiffrage.py « controle » l'ignore (déposé dans Supabase outil/). Essayé avec les 84 devis réels sur base simulée ; pas essayé : écriture sur la vraie base, envoi réel d'une capture. À VENIR, seulement avec Steven : fiche de Stéphanie sur place, puis dictée et préparation du devis.
 
 - **24/12/2026 (v126 publiée, SQL lancé par Steven le 24/12 ; bundle outil/depot/chantier-mgds-v126-2026-12-24.bundle.part0/.part1)** — Stock pose et atelier : **créer un article qui n'existe pas** depuis la saisie à la main (Steven). Nom tapé non trouvé (3 lettres et plus) → « ＋ Nouvel article » sur la ligne : nom, famille (liste des familles du stock), Compté en / Combien par … ? / De quoi ?, réf., coloris, emplacement (facultatifs) ; créé sans prix (stock_articles), ajouté à la liste et mis sur la ligne ; avertissement si un article du même nom et coloris existe. Bouton « ＋ Nouvel article » de l'onglet Articles et fiche de création ouverts aussi à l'atelier (stkNew : bureau, terrain, atelier). Fiche d'un article : carte « Conditionnement » pour l'atelier et le terrain (rpc stock_conditionnement : ne change que unite / contenance / detail). **SQL à lancer par Steven : outil/stock-articles-atelier.sql** (policy « articles créés par l'atelier », fonction stock_conditionnement) ; sans lui, l'atelier voit « Création refusée : droits à installer ».
 
