@@ -1,6 +1,6 @@
 // ---------- Dossier client du chiffrage (Steven, 24/12/2026), étape 3 ----------
 // Sous-onglet « Dossier client » d'une affaire : photo du rendu, plan de repérage, nomenclature et devis Prodevis dans un seul PDF.
-// Rendu : photomontage fait sur l'appareil, gratuit. On place les 4 coins de chaque ouverture sur la photo de façade ; l'appli y dessine
+// Rendu : photomontage fait sur l'appareil, gratuit (reflets, lumière et grain repris de la photo). On place les 4 coins de chaque ouverture sur la photo de façade ; l'appli y dessine
 // la menuiserie de la fiche (type, coloris extérieur, volet) en perspective. Les mêmes positions donnent les numéros du plan de repérage.
 // Un rendu fait ailleurs peut remplacer le photomontage (photo k = "rendu").
 // Données : data.fiche.dos {vue, v:{<chemin de la photo>:{q:{<id menuiserie>:[4 coins] ou [1 point] sur un plan}, e:[zones à effacer]}}, txt, note, num}
@@ -35,26 +35,77 @@ const dosTeinte=(c,k,a=1)=>`rgba(${c.map(v=>Math.max(0,Math.min(255,Math.round(k
 // repère de la menuiserie (0 à 1) -> point de la photo, en perspective
 function dosPersp(q){const[[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=q,sx=x0-x1+x2-x3,sy=y0-y1+y2-y3,dx1=x1-x2,dy1=y1-y2,dx2=x3-x2,dy2=y3-y2,z=dx1*dy2-dx2*dy1||1e-9,g=(sx*dy2-dx2*sy)/z,h=(dx1*sy-sx*dy1)/z,a=x1-x0+g*x1,b=x3-x0+h*x3,d=y1-y0+g*y1,e=y3-y0+h*y3;
   return(u,v)=>{const w=g*u+h*v+1;return[(a*u+b*v+x0)/w,(d*u+e*v+y0)/w]}}
-function dosMenuiserie(x,q,m,f){const T=m.type||"";if(!T||T==="Autre")return;const L=fiNb(m.L)||1200,H=fiNb(m.H)||(T.startsWith("Porte")||T==="Coulissant"?2150:1250),P0=dosPersp(q),P=(a,b)=>P0(a/L,b/H),c=dosCoul(fiVal(f,m,"ce"))||[120,122,124];
-  const chemin=(a,b,w,h)=>{x.beginPath();[[a,b],[a+w,b],[a+w,b+h],[a,b+h]].forEach((z,i)=>x[i?"lineTo":"moveTo"](...P(...z)));x.closePath()},R=(a,b,w,h,s)=>{if(w<=0||h<=0)return;chemin(a,b,w,h);x.fillStyle=s;x.fill()};
-  const deg=(A,B,S)=>{const g=x.createLinearGradient(...P(...A),...P(...B));S.forEach(([o,s])=>g.addColorStop(o,s));return g};
-  // cadre avec une arête éclairée en haut à gauche et une ombre en bas à droite
-  const cadre=(a,b,w,h,k)=>{R(a,b,w,h,dosTeinte(c,-.38));R(a+5,b+5,w-10,h-10,dosTeinte(c,.16));R(a+11,b+11,w-17,h-17,dosTeinte(c,k))};
-  const verre=(a,b,w,h)=>{if(w<=0||h<=0)return;R(a-9,b-9,w+18,h+18,dosTeinte(c,-.55));R(a,b,w,h,deg([a,b],[a+w*.25,b+h],[[0,"#aebcc5"],[.32,"#74858f"],[.7,"#47545c"],[1,"#39434a"]]));
-    x.save();chemin(a,b,w,h);x.clip();const tr=(u,l,al)=>{x.beginPath();[[a+w*u,b],[a+w*(u+l),b],[a+w*(u+l)-h*.3,b+h],[a+w*u-h*.3,b+h]].forEach((z,i)=>x[i?"lineTo":"moveTo"](...P(...z)));x.closePath();x.fillStyle=`rgba(255,255,255,${al})`;x.fill()};tr(.3,.22,.09);tr(.62,.1,.07);x.restore();
-    R(a,b,w,Math.min(70,h*.2),deg([a,b],[a,b+Math.min(70,h*.2)],[[0,"rgba(0,0,0,.42)"],[1,"rgba(0,0,0,0)"]]));R(a,b,Math.min(34,w*.2),h,deg([a,b],[a+Math.min(34,w*.2),b],[[0,"rgba(0,0,0,.28)"],[1,"rgba(0,0,0,0)"]]))};
-  x.save();chemin(0,0,L,H);x.clip();let y=0,bx=0;R(0,0,L,H,dosTeinte(c,-.1));
-  const occ=fiVal(f,m,"occ");
-  if(occ==="Volet roulant"||occ==="BSO"||occ==="Store zip"){const reno=occ==="Volet roulant"&&fiVal(f,m,"pose")==="Rénovation";y=reno?150:42;bx=42;R(0,0,L,y,deg([0,0],[0,y],[[0,dosTeinte(c,.12)],[1,dosTeinte(c,-.2)]]));R(0,y-7,L,7,dosTeinte(c,-.6));R(0,y,bx,H-y,dosTeinte(c,.05));R(bx-7,y,7,H-y,dosTeinte(c,-.45));R(L-bx,y,bx,H-y,dosTeinte(c,-.06));R(L-bx,y,6,H-y,dosTeinte(c,-.45))}
-  const X=bx,W=L-2*bx,Hh=H-y,d=T==="Coulissant"?42:38;cadre(X,y,W,Hh,0);
-  const ix=X+d,iy=y+d,iw=W-2*d,ih=Hh-2*d;
+// Rendu réaliste : la menuiserie est dessinée à plat (profilés, joints, vitrage), puis posée en perspective avec la lumière et le grain de la photo.
+const dosBruit=n=>{let s=n*7919+13;return()=>(s=(s*16807)%2147483647)/2147483647},dosPlat=(c,k)=>c.map(v=>Math.max(0,Math.min(255,v*k)));
+const DOS_SC=new WeakMap();
+// ce que le vitrage reflète (ciel de la photo, arbres, sol) et la lumière de la photo, calculés une fois par photo
+function dosScene(src){let S=DOS_SC.get(src);if(S)return S;const p=dosToile(120,90),px=p.getContext("2d",{willReadFrequently:true});px.drawImage(src,0,0,120,90);const D=px.getImageData(0,0,120,90).data,moy=(a,b)=>{const o=[0,0,0];for(let i=a*120;i<b*120;i++)for(let k=0;k<3;k++)o[k]+=D[i*4+k];return o.map(v=>v/((b-a)*120))},lum=c=>.3*c[0]+.59*c[1]+.11*c[2];
+  let ciel=moy(0,6);if(lum(ciel)<130||ciel[0]>ciel[2]+25)ciel=[204,214,224];const sol=moy(80,90),L=[];for(let i=0;i<D.length;i+=4)L.push(lum([D[i],D[i+1],D[i+2]]));L.sort((a,b)=>a-b);const force=Math.min(1.08,Math.max(.6,L[Math.floor(L.length*.85)]/205));
+  const W=640,H=480,c=dosToile(W,H),x=c.getContext("2d"),im=x.createImageData(W,H),r=dosBruit(5),G=Array.from({length:4096},r),v2=(a,b)=>{const i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j,s=u*u*(3-2*u),t=v*v*(3-2*v),g=(m,n)=>G[((m&63)+(n&63)*64)];return(g(i,j)*(1-s)+g(i+1,j)*s)*(1-t)+(g(i,j+1)*(1-s)+g(i+1,j+1)*s)*t},f=(a,b,o)=>{let s=0,k=.5,z=1,t=0;for(let i=0;i<o;i++){s+=k*v2(a*z+i*17,b*z+i*9);t+=k;k*=.55;z*=2.1}return s/t},hz=.5;
+  for(let i=0;i<W;i++){const cime=hz-.02-.09*f(i/70,3,3)-.03*f(i/12,8,3);for(let j=0;j<H;j++){const y=j/H,k=(j*W+i)*4;let o;const n=f(i/90,j/34,4),cl=.86+.2*n;o=ciel.map(v=>v*cl);
+      const a=Math.max(0,Math.min(1,(y-cime+(f(i/7+40,j/7,3)-.5)*.05)/.035));if(a>0){const b=.6+.8*f(i/12,j/10,4),e=a*(.72+.28*Math.min(1,(y-cime)/.06));o=o.map((v,q)=>v*(1-e)+[86,92,82][q]*b*e)}
+      if(y>hz){const s=Math.min(1,(y-hz)/.025),b=.62+.3*f(i/40,j/7,3);o=o.map((v,q)=>v*(1-s)+(sol[q]*.45+66)*b*s)}for(let q=0;q<3;q++)im.data[k+q]=o[q];im.data[k+3]=255}}
+  x.putImageData(im,0,0);S={c,ciel,sol,force,lum};DOS_SC.set(src,S);return S}
+const dosDim=m=>{const T=m.type||"";return[fiNb(m.L)||(T.includes("2")||T==="Coulissant"?1400:900),fiNb(m.H)||(T.startsWith("Porte")||T==="Coulissant"?2150:1250)]};
+// visuel de face, à l'échelle : même dessin que sur la photo, sans perspective ; k = points par mm
+let DOS_NEUTRE=null;function dosVisuel(m,f,k){const[L,H]=dosDim(m);if(!DOS_NEUTRE){DOS_NEUTRE=dosToile(120,90);const x=DOS_NEUTRE.getContext("2d");x.fillStyle="#cdd7e0";x.fillRect(0,0,120,50);x.fillStyle="#8d8f8c";x.fillRect(0,50,120,40)}
+  return dosDessine(m,f,DOS_NEUTRE,[[0,0],[1,0],[1,1],[0,1]],1,1,Math.round(L*k),Math.round(H*k),1)}
+function dosMenuiserie(x,q,m,f,src){const T=m.type||"";if(!T||T==="Autre")return;const CW=x.canvas.width,CH=x.canvas.height;
+  const long=(a,b)=>Math.hypot(q[a][0]-q[b][0],q[a][1]-q[b][1]),pw=Math.max(long(0,1),long(3,2)),ph=Math.max(long(0,3),long(1,2));if(pw<6||ph<6)return;
+  dosPose(x,dosDessine(m,f,src,q,CW,CH,Math.min(1500,Math.max(80,Math.round(pw*1.5))),Math.min(1700,Math.max(80,Math.round(ph*1.5)))),q,dosPersp(q),(m.id||"").length+dosDim(m)[0])}
+function dosDessine(m,f,src,q,CW,CH,w,h,face){const T=m.type||"",[L,H]=dosDim(m),S=dosScene(src),c=dosToile(w,h),t=c.getContext("2d",{willReadFrequently:true}),kx=w/L,ky=h/H,M=dosPersp(q);
+  const base=(dosCoul(fiVal(f,m,"ce"))||[120,122,124]).map((v,i)=>(v*.93+9+S.ciel[i]*.035)*S.force),col=(k,a=1)=>`rgba(${dosPlat(base,k).map(Math.round).join(",")},${a})`,noir=a=>`rgba(8,10,12,${a})`,blanc=a=>`rgba(255,255,255,${a})`;
+  const R=(a,b,u,v,s)=>{if(u>0&&v>0){t.fillStyle=s;t.fillRect(a*kx,b*ky,u*kx,v*ky)}},deg=(a,b,u,v,Z)=>{const g=t.createLinearGradient(a*kx,b*ky,u*kx,v*ky);Z.forEach(([o,s])=>g.addColorStop(o,s));return g},
+    trait=(a,b,u,v,s,e)=>{t.strokeStyle=s;t.lineWidth=Math.max(.5,e*kx);t.beginPath();t.moveTo(a*kx,b*ky);t.lineTo(u*kx,v*ky);t.stroke()};
+  // un cadre : quatre profilés d'onglet, chanfreins éclairés du haut, coupes visibles dans les angles
+  const cadre=(a,b,u,v,e,eb=e,k=1)=>{const F=[[[a,b],[a+u,b],[a+u-e,b+e],[a+e,b+e],.97],[[a+u,b],[a+u,b+v],[a+u-e,b+v-eb],[a+u-e,b+e],.93],[[a+u,b+v],[a,b+v],[a+e,b+v-eb],[a+u-e,b+v-eb],1.09],[[a,b+v],[a,b],[a+e,b+e],[a+e,b+v-eb],1.03]];
+    for(const[A,B,C,D,z]of F){t.beginPath();[A,B,C,D].forEach((o,i)=>t[i?"lineTo":"moveTo"](o[0]*kx,o[1]*ky));t.closePath();const vert=A[0]===B[0],g=vert?deg(A[0],0,D[0],0,[[0,col(k*z*1.1)],[.14,col(k*z)],[.82,col(k*z*.95)],[1,col(k*z*.7)]]):deg(0,A[1],0,D[1],[[0,col(k*z*(z>1?.8:1.16))],[.14,col(k*z)],[.8,col(k*z*.97)],[1,col(k*z*(z>1?1.3:.62))]]);t.fillStyle=g;t.fill()}
+    [[a,b,a+e,b+e],[a+u,b,a+u-e,b+e],[a,b+v,a+e,b+v-eb],[a+u,b+v,a+u-e,b+v-eb]].forEach(z=>trait(...z,noir(.2),1.6));trait(a,b+1,a+u,b+1,blanc(.12),2.5)};
+  const jeu=(a,b,u,v,e=5)=>{t.strokeStyle=noir(.72);t.lineWidth=Math.max(.7,e*kx);t.strokeRect(a*kx,b*ky,u*kx,v*ky)};
+  // un vitrage : pièce sombre derrière, reflet de la scène un peu décalé d'une vitre à l'autre, joints, intercalaire, ombre du cadre
+  let nv=0;const verre=(a,b,u,v,o={})=>{if(u<=0||v<=0)return;const n=nv++;R(a-7,b-7,u+14,v+14,"#0d0f10");t.save();t.beginPath();t.rect(a*kx,b*ky,u*kx,v*ky);t.clip();
+    R(a,b,u,v,deg(a,b,a,b+v,[[0,"#17191a"],[.55,"#25272a"],[1,"#2e2d2b"]]));
+    if(face){R(a,b,u,v,deg(a,b,a+u*.7,b+v,[[0,"#e6eff5"],[.5,"#c6d7e2"],[1,"#a5bccb"]]));t.fillStyle=blanc(.3);t.beginPath();[[.52,0],[.86,0],[.4,1],[.06,1]].forEach(([z,e],i)=>t[i?"lineTo":"moveTo"]((a+u*z)*kx,(b+v*e)*ky));t.closePath();t.fill();if(o.nu)R(a,b,u,v,blanc(.4));R(a,b,u,26,deg(0,b,0,b+26,[[0,noir(.28)],[1,noir(0)]]));R(a,b,18,v,deg(a,0,a+18,0,[[0,noir(.2)],[1,noir(0)]]));t.restore();return}
+    const A=M(a/L,b/H),B=M((a+u)/L,(b+v)/H),sw=S.c.width,sh=S.c.height,dx=(((n*37)%5)-2)*.006,dy=(((n*23)%5)-2)*.004;t.globalAlpha=o.nu?.3:.5;t.imageSmoothingQuality="high";
+    const X0=Math.max(0,Math.min(.98,A[0]/CW+dx)),Y0=Math.max(0,Math.min(.98,A[1]/CH+dy)),XW=Math.max(.01,Math.min(1-X0,(B[0]-A[0])/CW)),YW=Math.max(.01,Math.min(1-Y0,(B[1]-A[1])/CH));t.drawImage(S.c,X0*sw,Y0*sh,XW*sw,YW*sh,a*kx,b*ky,u*kx,v*ky);t.globalAlpha=1;
+    R(a,b,u,v,deg(a,b,a+u,b+v,[[0,blanc(.07)],[.4,blanc(.015)],[1,noir(.12)]]));t.strokeStyle="rgba(150,156,160,.32)";t.lineWidth=Math.max(.5,5*kx);t.strokeRect((a+9)*kx,(b+9)*ky,(u-18)*kx,(v-18)*ky);
+    R(a,b,u,52,deg(0,b,0,b+52,[[0,noir(.62)],[1,noir(0)]]));R(a,b,30,v,deg(a,0,a+30,0,[[0,noir(.42)],[1,noir(0)]]));R(a+u-20,b,20,v,deg(a+u,0,a+u-20,0,[[0,noir(.26)],[1,noir(0)]]));t.restore();
+    trait(a-7,b+v+7,a+u+7,b+v+7,col(1.5,.8),2.5);trait(a+u+7,b-7,a+u+7,b+v+7,col(1.3,.5),2)};
+  R(0,0,L,H,col(.75));let y=0,bx=0;const occ=fiVal(f,m,"occ"),porte=T.startsWith("Porte")||T==="Coulissant";
+  if(occ==="Volet roulant"||occ==="BSO"||occ==="Store zip"){const reno=occ==="Volet roulant"&&fiVal(f,m,"pose")==="Rénovation";bx=44;y=reno?165:58;
+    if(reno){R(0,0,L,y,deg(0,0,0,y,[[0,col(1.12)],[.12,col(1.04)],[.72,col(.98)],[.76,col(.82)],[1,col(.72)]]));trait(0,y*.74,L,y*.74,noir(.3),2)}
+    else{R(0,0,L,y,"#0e1011");R(bx-10,0,L-2*bx+20,y-12,deg(0,0,0,y-12,[[0,col(.5)],[.45,col(.85)],[.5,col(.45)],[.56,col(.8)],[1,col(1.02)]]));R(bx-10,y-15,L-2*bx+20,5,noir(.8));[.22,.78].forEach(z=>R(L*z-16,y-17,32,12,"#1a1c1d"))}
+    for(const a of[0,L-bx]){R(a,y,bx,H-y,deg(a,0,a+bx,0,[[0,col(a?.72:1.1)],[.12,col(1.02)],[.42,col(.96)],[.44,col(.3)],[.58,col(.36)],[.6,col(1.04)],[.88,col(.95)],[1,col(a?1.05:.62)]]))}}
+  const X=bx,W=L-2*bx,Hh=H-y,seuil=porte?26:0,d=T==="Coulissant"?40:44,db=porte?20:58;cadre(X,y,W,Hh-seuil,d,db);
+  if(seuil){R(X-bx,H-seuil,W+2*bx,seuil,deg(0,H-seuil,0,H,[[0,"#c3c6c7"],[.3,"#9da1a3"],[.36,"#5c6062"],[.5,"#a9adaf"],[1,"#6c7072"]].map(([o,s])=>[o,`rgb(${dosHex(s).map(v=>Math.min(255,Math.round(v*S.force))).join(",")})`])))}
+  else R(X-6,H-22,W+12,22,deg(0,H-22,0,H,[[0,col(1.45)],[.35,col(1.15)],[1,col(.62)]])); // pièce d'appui
+  const ix=X+d,iy=y+d,iw=W-2*d,ih=Hh-seuil-d-db;
   if(T==="Fixe")verre(ix+8,iy+8,iw-16,ih-16);
-  else if(T==="Porte d'entrée"){cadre(ix,iy,iw,ih,.03);const g=iw*.5,gh=ih*.13;for(let i=0;i<4;i++)verre(ix+(iw-g)/2,iy+ih*.09+i*ih*.215,g,gh);const px=m.sens==="Tirant droit"?ix+iw-58:ix+34;R(px,iy+ih*.4,22,ih*.24,"#c9cccd");R(px+15,iy+ih*.4,7,ih*.24,"#8d9193")}
-  else if(T==="Coulissant"){const r=48,w=iw/2+r/2,dr=m.sens==="Vers la gauche"; // vu de dehors, le vantail qui glisse est de l'autre côté
-    [dr?1:0,dr?0:1].forEach((j,i)=>{const a=ix+(j?iw-w:0);cadre(a,iy,w,ih,i?.04:-.06);verre(a+r,iy+r+8,w-2*r,ih-2*r-14);if(i)R(j?a-16:a+w,iy,16,ih,"rgba(0,0,0,.3)")})}
-  else{const n=T.includes("2")?2:1,w=iw/n,r=58,sb=m.soub&&m.soub!=="Non"?Math.min(400,ih*.4):0;for(let j=0;j<n;j++){const a=ix+j*w;cadre(a,iy,w,ih,.02);verre(a+r,iy+r,w-2*r,ih-2*r-sb);if(sb){R(a+r,iy+ih-r-sb+34,w-2*r,sb-34,dosTeinte(c,-.3));R(a+r+8,iy+ih-r-sb+42,w-2*r-16,sb-50,dosTeinte(c,.07))}}}
-  // ombre du mur sur la menuiserie
-  R(0,0,L,95,deg([0,0],[0,95],[[0,"rgba(0,0,0,.5)"],[1,"rgba(0,0,0,0)"]]));R(0,0,46,H,deg([0,0],[46,0],[[0,"rgba(0,0,0,.32)"],[1,"rgba(0,0,0,0)"]]));x.restore()}
+  else if(T==="Porte d'entrée"){R(ix,iy,iw,ih,deg(ix,iy,ix+iw,iy+ih,[[0,col(1.1)],[.5,col(1)],[1,col(.92)]]));jeu(ix,iy,iw,ih,6);const g=iw*.46,gh=ih*.125,gx=ix+(iw-g)/2;for(let i=0;i<4;i++){const gy=iy+ih*.1+i*ih*.205;R(gx-14,gy-14,g+28,gh+28,deg(0,gy-14,0,gy+gh+14,[[0,"#7d8183"],[.5,"#b6babb"],[1,"#dadddd"]]));verre(gx,gy,g,gh,{nu:1});if(!face)R(gx,gy,g,gh,"rgba(214,220,222,.22)")}
+    const px=m.sens==="Tirant droit"?ix+iw-74:ix+44,py=iy+ih*.36,pv=ih*.3;R(px+9,py+8,30,pv,noir(.3));[.1,.9].forEach(z=>R(px-2,py+pv*z,34,14,"#7f8385"));R(px,py,30,pv,deg(px,0,px+30,0,[[0,"#6f7375"],[.3,"#eceeee"],[.55,"#b9bdbe"],[1,"#5e6264"]]))}
+  else if(T==="Coulissant"){const r=52,w2=iw/2+r/2,dr=m.sens==="Vers la gauche";[dr?1:0,dr?0:1].forEach((j,i)=>{const a=ix+(j?iw-w2:0);cadre(a,iy,w2,ih,r,r+16,i?1.03:.88);verre(a+r+5,iy+r+5,w2-2*r-10,ih-2*r-26);if(i){R(j?a-34:a+w2,iy,34,ih,j?deg(a-34,0,a,0,[[0,noir(0)],[1,noir(.6)]]):deg(a+w2,0,a+w2+34,0,[[0,noir(.6)],[1,noir(0)]]));trait(j?a:a+w2,iy,j?a:a+w2,iy+ih,noir(.55),3)}});R(ix,iy+ih-9,iw,9,noir(.55))}
+  else{const n=T.includes("2")?2:1,w2=iw/n,r=56,sb=m.soub&&m.soub!=="Non"?Math.min(400,ih*.4):0;for(let j=0;j<n;j++){const a=ix+j*w2;cadre(a,iy,w2,ih,r,r+6);jeu(a,iy,w2,ih,5);verre(a+r+5,iy+r+5,w2-2*r-10,ih-2*r-16-sb);
+      if(sb){const z=iy+ih-r-6-sb;R(a+r,z+4,w2-2*r,56,deg(0,z+4,0,z+60,[[0,col(1.15)],[.2,col(1)],[1,col(.8)]]));R(a+r+6,z+64,w2-2*r-12,sb-70,deg(0,z+64,0,z+sb,[[0,col(.72)],[.06,col(1)],[1,col(.94)]]))}}
+    if(n===2){const a=ix+w2-26;R(a+30,iy,16,ih,deg(a+30,0,a+46,0,[[0,noir(.35)],[1,noir(0)]]));R(a,iy,52,ih,deg(a,0,a+52,0,[[0,col(1.25)],[.12,col(1.05)],[.85,col(.98)],[1,col(.6)]]));trait(a,iy,a,iy+ih,noir(.5),2.5)}
+    // paumelles et trous d'évacuation d'eau
+    [ix-9,ix+iw-9].forEach(a=>[.1,.86].forEach(z=>R(a,iy+ih*z,18,78,deg(a,0,a+18,0,[[0,col(.7)],[.4,col(1.4)],[1,col(.55)]]))));if(!porte)[.2,.8].forEach(z=>R(ix+iw*z-15,H-42,30,6,noir(.6)))}
+  // ombre du mur : douce tout autour, plus forte en haut
+  if(!face){R(0,0,L,120,deg(0,0,0,120,[[0,noir(.5)],[.35,noir(.22)],[1,noir(0)]]));R(0,0,60,H,deg(0,0,60,0,[[0,noir(.36)],[1,noir(0)]]));R(L-60,0,60,H,deg(L,0,L-60,0,[[0,noir(.28)],[1,noir(0)]]))}
+  return c}
+// pose le dessin à plat dans la photo : perspective lissée, lumière du mur voisin, grain de la photo
+function dosPose(x,c,q,M,n){const W=x.canvas.width,H=x.canvas.height,xs=q.map(p=>p[0]),ys=q.map(p=>p[1]),mg=8,x0=Math.max(0,Math.floor(Math.min(...xs))-mg),y0=Math.max(0,Math.floor(Math.min(...ys))-mg),x1=Math.min(W,Math.ceil(Math.max(...xs))+mg),y1=Math.min(H,Math.ceil(Math.max(...ys))+mg),w=x1-x0,h=y1-y0;if(w<8||h<8)return;
+  const im=x.getImageData(x0,y0,w,h),D=im.data,s=new Uint8ClampedArray(D),t=c.getContext("2d").getImageData(0,0,c.width,c.height),Z=t.data,cw=c.width,ch=c.height,lm=(a,b)=>{a=Math.min(w-1,Math.max(0,Math.round(a-x0)));b=Math.min(h-1,Math.max(0,Math.round(b-y0)));const k=(b*w+a)*4;return .3*s[k]+.59*s[k+1]+.11*s[k+2]};
+  const cote=u=>{let r=[];for(let i=1;i<20;i++){const[a,b]=M(u,i/20);r.push(lm(a+(u?mg-2:2-mg),b))}r.sort((a,b)=>a-b);return r[10]},lg=cote(0),ld=cote(1),mo=(lg+ld)/2||1,pente=Math.max(-.12,Math.min(.12,(ld-lg)/mo/2));
+  let g=0,ng=0;for(let i=2;i<200;i++){const b=(i*13)%h,a=(i%2?1:w-4);if(a+2<w){const k=(b*w+a)*4;const e=Math.abs(s[k+1]-(s[k-3]+s[k+5])/2);if(e<18){g+=e;ng++}}}const grain=Math.min(5,Math.max(1.2,ng?g/ng*1.1:2)),rnd=dosBruit(n|0);
+  // inverse de la perspective
+  const K=dosInv(M),N=[[.25,.25],[.75,.25],[.25,.75],[.75,.75]];
+  for(let b=0;b<h;b++)for(let a=0;a<w;a++){let r=0,v=0,bl=0,al=0,du=0;for(const[i,j]of N){const X=a+x0+i,Y=b+y0+j,d=K[6]*X+K[7]*Y+K[8],u=(K[0]*X+K[1]*Y+K[2])/d,e=(K[3]*X+K[4]*Y+K[5])/d;if(!(u>=0&&u<1&&e>=0&&e<1))continue;
+      const fx=Math.max(0,u*cw-.5),fy=Math.max(0,e*ch-.5),ix=Math.min(cw-1,fx|0),iy=Math.min(ch-1,fy|0),jx=Math.min(cw-1,ix+1),jy=Math.min(ch-1,iy+1),p=fx-ix,o=fy-iy,k1=(iy*cw+ix)*4,k2=(iy*cw+jx)*4,k3=(jy*cw+ix)*4,k4=(jy*cw+jx)*4,A=(1-p)*(1-o),B=p*(1-o),C=(1-p)*o,E=p*o;r+=Z[k1]*A+Z[k2]*B+Z[k3]*C+Z[k4]*E;v+=Z[k1+1]*A+Z[k2+1]*B+Z[k3+1]*C+Z[k4+1]*E;bl+=Z[k1+2]*A+Z[k2+2]*B+Z[k3+2]*C+Z[k4+2]*E;al++;du+=u}
+    if(!al)continue;const k=(b*w+a)*4,o=al/4,z=(1+pente*(2*du/al-1)),gr=(rnd()+rnd()+rnd()-1.5)*2*grain;D[k]=D[k]*(1-o)+(r/al*z+gr)*o;D[k+1]=D[k+1]*(1-o)+(v/al*z+gr)*o;D[k+2]=D[k+2]*(1-o)+(bl/al*z+gr)*o}
+  x.putImageData(im,x0,y0);
+  // joint de finition entre le cadre et le mur
+  x.save();x.beginPath();q.forEach((p,i)=>x[i?"lineTo":"moveTo"](...p));x.closePath();x.strokeStyle="rgba(20,18,16,.28)";x.lineWidth=Math.max(1,W/1300);x.stroke();x.restore()}
+function dosInv(M){const P=(u,v)=>M(u,v),[x0,y0]=P(0,0),[x1,y1]=P(1,0),[x2,y2]=P(1,1),[x3,y3]=P(0,1),sx=x0-x1+x2-x3,sy=y0-y1+y2-y3,dx1=x1-x2,dy1=y1-y2,dx2=x3-x2,dy2=y3-y2,z=dx1*dy2-dx2*dy1||1e-9,g=(sx*dy2-dx2*sy)/z,h=(dx1*sy-sx*dy1)/z,a=x1-x0+g*x1,b=x3-x0+h*x3,c=x0,d=y1-y0+g*y1,e=y3-y0+h*y3,f=y0;return[e-f*h,c*h-b,b*f-c*e,f*g-d,a-c*g,c*d-a*f,d*h-e*g,b*g-a*h,a*e-b*d]}
 // efface une zone (ancien volet battant, coffre…) : le mur est prolongé depuis les bords ; un bord posé sur autre chose que le mur est ignoré
 function dosEfface(x,q,W,H){const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]),m=7,x0=Math.max(0,Math.floor(Math.min(...xs))-m),y0=Math.max(0,Math.floor(Math.min(...ys))-m),x1=Math.min(W,Math.ceil(Math.max(...xs))+m),y1=Math.min(H,Math.ceil(Math.max(...ys))+m),w=x1-x0,h=y1-y0;if(w<8||h<8)return;
   const im=x.getImageData(x0,y0,w,h),s=new Uint8ClampedArray(im.data),N=64,cx=q.reduce((a,p)=>a+p[0],0)/4,cy=q.reduce((a,p)=>a+p[1],0)/4;
@@ -69,7 +120,7 @@ function dosEfface(x,q,W,H){const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]),m=7,x0=Mat
 const dosPx=(q,c)=>q.map(([a,b])=>[a*c.width,b*c.height]);
 // photo seule, projet posé dessus, ou numéros
 function dosCompose(src,f,p,quoi){const c=dosToile(src.width,src.height),x=c.getContext("2d",{willReadFrequently:true}),V=dosDe(f).v[p]||{};x.drawImage(src,0,0);
-  if(quoi!=="photo"&&quoi!=="reperes-photo"){(V.e||[]).forEach(q=>dosEfface(x,dosPx(q,c),c.width,c.height));f.m.forEach(m=>{const q=(V.q||{})[m.id];if(q&&q.length===4)dosMenuiserie(x,dosPx(q,c),m,f)})}
+  if(quoi!=="photo"&&quoi!=="reperes-photo"){(V.e||[]).forEach(q=>dosEfface(x,dosPx(q,c),c.width,c.height));f.m.forEach(m=>{const q=(V.q||{})[m.id];if(q&&q.length===4)dosMenuiserie(x,dosPx(q,c),m,f,src)})}
   if(quoi==="reperes"||quoi==="reperes-photo"){const r=Math.max(18,c.width*.021);f.m.forEach((m,i)=>{const q=(V.q||{})[m.id];if(!q)return;const P=dosPx(q,c),a=P.reduce((s,z)=>s+z[0],0)/P.length,b=P.reduce((s,z)=>s+z[1],0)/P.length;if(q.length===4){x.beginPath();P.forEach((z,k)=>x[k?"lineTo":"moveTo"](...z));x.closePath();x.lineWidth=Math.max(3,r*.16);x.strokeStyle="#10407e";x.stroke()}
     x.beginPath();x.arc(a,b,r,0,7);x.fillStyle="#10407e";x.fill();x.lineWidth=r*.14;x.strokeStyle="#fff";x.stroke();x.fillStyle="#fff";x.font=`700 ${r*1.15}px Arial`;x.textAlign="center";x.textBaseline="middle";x.fillText(String(i+1),a,b+r*.06)})}
   return c}
@@ -108,7 +159,7 @@ const dosBorne=v=>Math.round(Math.min(1,Math.max(0,v))*1e4)/1e4;
 // un repère qu'on touche : posé à la bonne proportion, à l'échelle des repères déjà placés
 document.addEventListener("click",e=>{const z=e.target.closest&&e.target.closest("#dosz");if(!z||e.target.closest("button")||!plW()||!DOS.sel)return;const c=z.querySelector("canvas"),b=c.getBoundingClientRect(),x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height,k=DOS.sel;
   dosMod((V,f,p)=>{const m=f.m.find(a=>a.id===k);if(!m)return;if(dosPlan(p)){V.q[k]=[[dosBorne(x),dosBorne(y)]];return}if(V.q[k])return;
-    const dim=a=>[fiNb(a.L)||1200,fiNb(a.H)||1250],E=f.m.map(a=>{const q=V.q[a.id];return q&&q.length===4?(q[1][0]-q[0][0]+q[2][0]-q[3][0])/2/dim(a)[0]:0}).filter(v=>v>0),ech=E.length?E.reduce((s,v)=>s+v,0)/E.length:.13/1200,[L,H]=dim(m),w=L*ech/2,h=H*ech/2*c.width/c.height;V.q[k]=[[x-w,y-h],[x+w,y-h],[x+w,y+h],[x-w,y+h]].map(a=>a.map(dosBorne))});chfRender()});
+    const dim=dosDim,E=f.m.map(a=>{const q=V.q[a.id];return q&&q.length===4?(q[1][0]-q[0][0]+q[2][0]-q[3][0])/2/dim(a)[0]:0}).filter(v=>v>0),ech=E.length?E.reduce((s,v)=>s+v,0)/E.length:.13/1200,[L,H]=dim(m),w=L*ech/2,h=H*ech/2*c.width/c.height;V.q[k]=[[x-w,y-h],[x+w,y-h],[x+w,y+h],[x-w,y+h]].map(a=>a.map(dosBorne))});chfRender()});
 document.addEventListener("pointerdown",e=>{const b=e.target.closest&&e.target.closest("[data-dosh]");if(!b||!plW())return;e.preventDefault();const z=b.closest("#dosz"),r=z.querySelector("canvas").getBoundingClientRect(),f=fiDe({...PLN.devis.get(CHF.open),id:CHF.open}),p=dosVue(f,CHF.open),q=dosPrend(dosDe(f).v[p.p]||{},b.dataset.dosh);if(!q)return;
   DOS.bouge={k:b.dataset.dosh,i:+b.dataset.dosc,x:e.clientX,y:e.clientY,r,q:q.map(a=>[...a]),q0:q,b,f,p,z,fait:false};try{b.setPointerCapture(e.pointerId)}catch(_){}});
 document.addEventListener("pointermove",e=>{const M=DOS.bouge;if(!M)return;const dx=(e.clientX-M.x)/M.r.width,dy=(e.clientY-M.y)/M.r.height;if(!M.fait&&Math.hypot(e.clientX-M.x,e.clientY-M.y)<4)return;M.fait=true;M.q=M.q0.map((a,i)=>M.i<0||i===M.i?[dosBorne(a[0]+dx),dosBorne(a[1]+dy)]:a);
@@ -156,7 +207,7 @@ async function dosPdf(d,f){const{PDFDocument,StandardFonts,rgb}=PDFLib,doc=await
   const txt=dosTxt(f);
   // 1 · couverture
   let pg=doc.addPage(A4);{const h=430;let im;if(apres||avant)im=await cadre(apres||avant,W,h);else im=await doc.embedJpg(await(await fetch("mgds-showroom.jpg")).arrayBuffer());pg.drawImage(im,{x:0,y:A4[1]-h,width:W,height:h});
-    let y=T(pg,"Vos nouvelles menuiseries",M,A4[1]-h-42,{b:1,t:36,c:MAR,w:W-2*M,i:40});y=T(pg,"Un projet étudié pour "+(d.client||"vous")+(lieu?", à "+lieu:""),M,y-14,{t:16,w:W-2*M,i:22});if(gam)y=T(pg,gam,M,y-8,{t:13,c:GRI,w:W-2*M,max:2});if(txt&&!(apres&&avant))T(pg,txt,M,y-14,{t:12,w:W-2*M,i:17,max:7});
+    let y=T(pg,"Vos nouvelles menuiseries",M,A4[1]-h-42,{b:1,t:36,c:MAR,w:W-2*M,i:40});y=T(pg,"Un projet étudié pour "+(d.client||"vous")+(lieu?", à "+lieu:""),M,y-14,{t:16,w:W-2*M,i:22});if(gam)y=T(pg,gam,M,y-8,{t:13,c:GRI,w:W-2*M,max:2});if(txt&&!(apres&&avant))T(pg,txt,M,y-14,{t:12,w:W-2*M,i:17,max:Math.min(7,Math.max(1,Math.floor((y-128)/17)))});
     const par=(window.mgdsProfil||{}).nom||"";T(pg,[par&&"Dossier préparé par "+par,[num&&"Devis "+num,fr(today())].filter(Boolean).join(" · ")].filter(Boolean).join("\n"),M,86,{t:11.5,c:GRI,w:300,i:17});pg.drawImage(logo,{x:W-M-154,y:44,width:154,height:58})}
   // 2 · le projet, avant et après
   if(apres&&avant){let y;[pg,y]=page("Votre maison, avant et après");if(txt)y=T(pg,txt,M,y,{t:12,w:W-2*M,i:17,max:7})-8;const h=Math.min(262,(y-58-96)/2),w=Math.min(W-2*M,h*avant.width/avant.height);
@@ -166,12 +217,18 @@ async function dosPdf(d,f){const{PDFDocument,StandardFonts,rgb}=PDFLib,doc=await
   const vuesR=vues.filter(z=>place(O.v[z.p]));for(const z of vuesR){let y;[pg,y]=page("Plan de repérage"+(vues.length>1||!dosPlan(z)?" : "+dosNomVue(z,vues).replace(/^F/,"f").replace(/^P/,"p"):""));const c=dosCompose(await dosImage(z.p),f,z.p,dosPlan(z)?"reperes":"reperes-photo"),ici=f.m.map((m,i)=>({m,i})).filter(a=>(O.v[z.p].q||{})[a.m.id]);
     const hl=Math.min(300,Math.ceil(ici.length/2)*36),h=Math.min(y-58-40-hl,(W-2*M)*c.height/c.width),w=h*c.width/c.height,im=await doc.embedJpg(await dosJpg(c,1400));pg.drawImage(im,{x:(W-w)/2,y:y-h,width:w,height:h});y-=h+18;const cw=(W-2*M-20)/2;
     ici.forEach((a,j)=>{const x=M+(j%2)*(cw+20),yy=y-Math.floor(j/2)*36;if(yy<84)return;const l=dosLigne(f,a.m,a.i,gam);pg.drawCircle({x:x+12,y:yy-13,size:12,color:MAR});const n=String(a.i+1);pg.drawText(n,{x:x+12-B.widthOfTextAtSize(n,11)/2,y:yy-17,size:11,font:B,color:rgb(1,1,1)});T(pg,l.t,x+32,yy,{b:1,t:11.5,w:cw-32,max:1});T(pg,l.type+", "+l.dim,x+32,yy-15,{t:10,c:GRI,w:cw-32,max:1})})}
-  // 4 · nomenclature
-  {let y=0;const tete=()=>{[pg,y]=page("Nomenclature des menuiseries");y=T(pg,"Cotes relevées au rendez-vous, dessins vus de l'intérieur. Le métré définitif est fait avant toute commande.",M,y,{t:10.5,c:GRI,w:W-2*M})-8};tete();
-    for(let i=0;i<f.m.length;i++){const m=f.m[i],l=dosLigne(f,m,i,gam,O.note),x=M+104,w=W-M-x,li=l.A.reduce((s,a)=>s+coupe(a,N,10.5,w).length,0),h=Math.max(104,48+li*14.5);if(y-h<70)tete();
-      pg.drawRectangle({x:M,y:y-100,width:84,height:96,color:FON});const im=await doc.embedPng(await dosPng(fiDessin(m).replace(/<text[\s\S]*?<\/text>/,""),300,380));pg.drawImage(im,{x:M+5,y:y-98,width:73,height:92.5});
-      const t=`${i+1} · ${l.t}`;T(pg,t,x,y-3,{b:1,t:14,c:MAR,w:w-60,max:1});T(pg,"Quantité : "+l.q,W-M,y-4,{b:1,t:11,d:1,w:80,max:1});let yy=T(pg,[l.type,l.dim].join(", ")+(l.fac?" · "+l.fac.toLowerCase():""),x,y-23,{b:1,t:10.5,w,max:1})-3;for(const a of l.A)yy=T(pg,a,x,yy,{t:10.5,w,i:14.5});
-      y-=h+6;pg.drawLine({start:{x:M,y:y+2},end:{x:W-M,y:y+2},thickness:.7,color:FIL});y-=2}
+  // 4 · nomenclature : visuels à la même échelle, vus de dehors (coloris) et de dedans (ouverture), avec les cotes
+  {let y=0;const D=f.m.filter(m=>m.type&&m.type!=="Autre").map(dosDim),ech=Math.max(.02,Math.min(80/Math.max(1,...D.map(z=>z[0])),96/Math.max(1,...D.map(z=>z[1])))),juste=D.every(([a,b])=>a*ech<=80.5&&b*ech<=96.5);
+    const tete=()=>{[pg,y]=page("Nomenclature des menuiseries");y=T(pg,`Visuels ${juste?"à la même échelle":"aux bonnes proportions"}, cotes en mm relevées au rendez-vous. Le métré définitif est fait avant toute commande.`,M,y,{t:10,c:GRI,w:W-2*M})-10};tete();
+    for(let i=0;i<f.m.length;i++){const m=f.m[i],l=dosLigne(f,m,i,gam,O.note),vis=m.type&&m.type!=="Autre",x=M+212,w=W-M-x,li=l.A.reduce((s,a)=>s+coupe(a,N,10,w).length,0),[mL,mH]=dosDim(m),e=Math.min(ech,80/mL,96/mH),vw=mL*e,vh=mH*e,h=Math.max(vis?vh+44:104,48+li*13.8+coupe(`${i+1} · ${l.t}`,B,14,w-72).length*19);if(y-h<70)tete();
+      if(vis){const yb=y-22-vh,x1=M+16,x2=M+16+vw+(80-vw)/2+18,xi=Math.max(x1+vw+16,x2);pg.drawImage(await doc.embedJpg(await dosJpg(dosVisuel(m,f,Math.min(.45,900/Math.max(mL,mH))),1000,.9)),{x:x1,y:yb,width:vw,height:vh});
+        const k=Math.min(110/mL,146/mH),ww=mL*k,hh=mH*k,sv=fiDessin({...m,L:String(mL),H:String(mH)}).replace(/<text[\s\S]*?<\/text>/,"").replace('viewBox="0 0 150 190"',`viewBox="${75-ww/2-1.5} ${86-hh/2-1.5} ${ww+3} ${hh+3}"`).replace("rx=\"12\"","");pg.drawImage(await doc.embedPng(await dosPng(sv,Math.round(vw*5),Math.round(vh*5))),{x:xi,y:yb,width:vw,height:vh});
+        const tr=(a,b,c,d)=>pg.drawLine({start:{x:a,y:b},end:{x:c,y:d},thickness:.6,color:GRI}),ce=(s,cx,yy)=>pg.drawText(s,{x:cx-N.widthOfTextAtSize(s,7.5)/2,y:yy,size:7.5,font:N,color:GRI});
+        ce("Vue de dehors",x1+vw/2,y-14);ce("Vue de dedans",xi+vw/2,y-14);for(const a of[x1,xi]){tr(a,yb-6,a+vw,yb-6);tr(a,yb-9,a,yb-3);tr(a+vw,yb-9,a+vw,yb-3);ce(fiNb(m.L)?String(mL):"à préciser",a+vw/2,yb-16)}
+        tr(M+10,yb,M+10,yb+vh);tr(M+7,yb,M+13,yb);tr(M+7,yb+vh,M+13,yb+vh);const s=fiNb(m.H)?String(mH):"à préciser";pg.drawText(s,{x:M+7,y:yb+vh/2-N.widthOfTextAtSize(s,7.5)/2,size:7.5,font:N,color:GRI,rotate:PDFLib.degrees(90)})}
+      else pg.drawRectangle({x:M,y:y-96,width:84,height:92,color:FON});
+      let yy=T(pg,`${i+1} · ${l.t}`,x,y-3,{b:1,t:14,c:MAR,w:w-72,max:2});T(pg,"Quantité : "+l.q,W-M,y-4,{b:1,t:10.5,d:1,w:80,max:1});yy=T(pg,l.type+(l.fac?" · "+l.fac.toLowerCase():""),x,yy-1,{b:1,t:10.5,w,max:2});yy=T(pg,l.dim,x,yy,{b:1,t:10.5,w,max:1})-3;for(const a of l.A)yy=T(pg,a,x,yy,{t:10,w,i:13.8});
+      y=Math.min(y-h,yy-4)-6;pg.drawLine({start:{x:M,y:y+2},end:{x:W-M,y:y+2},thickness:.7,color:FIL});y-=2}
     const nb=f.m.reduce((s,m)=>s+(fiNb(m.q)||1),0);if(y>95)T(pg,`${nb} élément${nb>1?"s":""} au total`,W-M,y-4,{b:1,t:11.5,c:MAR,d:1,w:250})}
   // 5 · le chantier
   {let y;[pg,y]=page("Votre chantier, du métré à la réception");y-=6;[["Le métré définitif","Notre conducteur de travaux reprend toutes les cotes avant la commande."],["La fabrication","Nous contrôlons la confirmation du fabricant, ligne par ligne, avant de lancer."],["La protection de votre maison","Sols, meubles et passages sont protégés avant de commencer."],["La pose","Nos poseurs avancent une ouverture après l'autre."],["L'étanchéité et les finitions","Joints entre le cadre et le mur, habillages, réglages et essais."],["La réception","Nous faisons le tour avec vous et vérifions chaque menuiserie."]].forEach(([a,b],i)=>{pg.drawCircle({x:M+17,y:y-20,size:17,color:MAR});const n=String(i+1);pg.drawText(n,{x:M+17-B.widthOfTextAtSize(n,15)/2,y:y-25,size:15,font:B,color:rgb(1,1,1)});T(pg,a,M+50,y-2,{b:1,t:14.5});T(pg,b,M+50,y-22,{t:12,w:W-2*M-50});y-=60;pg.drawLine({start:{x:M,y:y+6},end:{x:W-M,y:y+6},thickness:.7,color:FIL})});
