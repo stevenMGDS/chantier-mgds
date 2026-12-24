@@ -10,7 +10,7 @@
 // d'abord gardée sur l'appareil (localStorage, photos dans IndexedDB), puis envoyée ; sans réseau, l'envoi reprend tout seul.
 // Prix et temps de référence : table reglages, ligne « chiffrage_ref ». JAMAIS dans le code (dépôt et site publics).
 // La dictée est celle du navigateur ou du clavier : elle est rangée par fiLit (règles simples, gratuit). Le reste va dans « Cas particuliers ».
-const FI={e:0,i:0,dit:"",compris:"",reco:null,urls:new Map(),file:[],envoi:false};
+const FI={e:0,i:0,compris:"",reco:null,urls:new Map(),file:[],envoi:false};
 const FI_ET=["Découverte","Général","Menuiseries","Photos","Budget","Chiffrage"];
 const FI_COL=["Blanc","Gris 7016","Noir","Bois","Autre"],FI_HAB=["Aucun","Cornières","Plats","Tôle pliée"];
 const FI_G=[["pose","Type de pose",["Dépose totale","Rénovation","Applique","Tunnel","Feuillure"]],["tapee","Isolation (tapée)",["Sans","100","120","140","160","À mesurer"]],["ci","Coloris intérieur",FI_COL],["ce","Coloris extérieur",FI_COL],["vitrage","Vitrage",["Double","Triple","Phonique","Feuilleté"]],["vent","Ventilation",["Aucune","Grille","À vérifier"]],["occ","Occultation",["Aucune","Volet roulant","BSO","Store zip","Battants"]],["man","Manœuvre",["Solaire","Filaire","Radio","Manuelle"]],["hi","Habillage intérieur",FI_HAB],["he","Habillage extérieur",FI_HAB]];
@@ -166,17 +166,44 @@ function fiLit(txt,m,g){const src=String(txt||"").normalize("NFC").replace(/[\u0
   if(libre)reste=[src.trim()];
   for(const k in o)if((g||{})[k]===o[k])o[k]=null; // identique au Général : pas une différence
   return{p,o,reste:reste.join(", "),vu}}
-function fiApplique(){const ta=$("fi-dit"),t=(ta?ta.value:FI.dit).trim();if(!t){toast("Dictez ou écrivez d'abord une phrase.");return}let msg="";
-  fiMod(f=>{const m=f.m[FI.i];if(!m)return;const R=fiLit(t,m,f.g);Object.assign(m,R.p);m.o=m.o||{};for(const k in R.o)if(R.o[k]==null)delete m.o[k];else m.o[k]=R.o[k];
+// Phrase en cours : gardée sur l'appareil mot après mot, repère par repère, jusqu'à « Remplir » (demande de Steven, 24/12 : ne rien perdre si l'appli se bloque).
+const fiLoc=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"null");if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(_){}return null};
+const FI_DIC=fiLoc("chfDictees")||{},fiDic=(id,mid)=>FI_DIC[id+"|"+mid]||"";
+const fiDicMet=(id,mid,t)=>{if(!id||!mid)return;const k=id+"|"+mid;if(t&&t.trim())FI_DIC[k]=t;else delete FI_DIC[k];fiLoc("chfDictees",Object.keys(FI_DIC).length?FI_DIC:null)};
+const fiIci=()=>{const id=CHF.open,m=id&&PLN.devis.has(id)?fiDe({...PLN.devis.get(id),id}).m[FI.i]:null;return{id,mid:m?m.id:""}};
+// avant de changer de repère ou d'étape : la phrase reste avec son repère
+const fiPoseDit=()=>{const a=$("fi-dit");if(a){if(!FI.reco){const z=fiIci();fiDicMet(z.id,z.mid,a.value)}a.defaultValue=a.value}if(FI.reco)FI.reco.stop()};
+// l'appli s'est arrêtée pendant une dictée : pour la journée, le bouton renvoie au micro du clavier
+if(fiLoc("chfMic")){fiLoc("chfMicKo",today());fiLoc("chfMic",null)}
+function fiApplique(S){const ici=fiIci(),id=S?S.id:ici.id,mid=S?S.mid:ici.mid,vu=id===ici.id&&mid===ici.mid&&FI.e===2,ta=vu?$("fi-dit"):null,t=(S?S.texte:ta?ta.value:fiDic(id,mid)).trim();if(!t){toast("Dictez ou écrivez d'abord une phrase.");return}if(!id||!plW()||!PLN.devis.has(id))return;let msg="",fait=false;
+  const f=fiDe({...PLN.devis.get(id),id}),m=f.m.find(x=>x.id===mid);if(m){const R=fiLit(t,m,f.g);Object.assign(m,R.p);m.o=m.o||{};for(const k in R.o)if(R.o[k]==null)delete m.o[k];else m.o[k]=R.o[k];
     if(R.reste)m.note=(m.note?m.note.replace(/\s*$/,"")+(/[.!?]$/.test(m.note.trim())?" ":". "):"")+R.reste.charAt(0).toUpperCase()+R.reste.slice(1)+(/[.!?]$/.test(R.reste)?"":".");m.dit=(m.dit?m.dit+"\n":"")+t;
     const L=[];if(R.p.L)L.push(R.p.L+" × "+(R.p.H||m.H||"?")+" mm");["piece","fac","type","el","sens","ob","vers","soub","seuil","ferm"].forEach(k=>R.p[k]&&k!=="type"?L.push(R.p[k]):k==="type"&&R.p.type&&R.p.type!=="Autre"&&L.push(R.p.type));if(R.p.al!=null)L.push("allège "+R.p.al);Object.entries(R.o).forEach(([k,v])=>v&&L.push(FI_G.find(x=>x[0]===k)[1].toLowerCase()+" "+v.toLowerCase()));
-    msg=(L.length?"Compris : "+L.join(", ")+".":"Rien de reconnu.")+(R.reste&&m.type!=="Autre"?" Gardé dans Cas particuliers : « "+R.reste+" ».":"")+(R.vu.length?" "+R.vu.join(", ")+".":"")});
-  FI.dit="";FI.compris=msg;if(ta){ta.value="";ta.defaultValue=""}chfRender()}
-function fiMicro(){if(FI.reco){FI.reco.stop();return}const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast("Utilisez le micro du clavier de la tablette.");const a=$("fi-dit");if(a)a.focus();return}
-  const r=new SR();r.lang="fr-FR";r.continuous=true;r.interimResults=true;FI.reco=r;FI.dit=($("fi-dit")||{}).value||"";const base=FI.dit;let fin="",ko=false;const a=$("fi-dit"),b=$("fi-mic");if(b){b.textContent="Terminer";b.classList.add("rec")}
-  r.onresult=ev=>{let tmp="";fin="";for(let i=0;i<ev.results.length;i++){const x=ev.results[i];if(x.isFinal)fin+=(fin?" ":"")+x[0].transcript.trim();else tmp+=x[0].transcript}FI.dit=(base?base+" ":"")+fin;const e=$("fi-dit");if(e)e.value=FI.dit+(tmp?" "+tmp:"")};
-  r.onerror=e=>{ko=true;toast(e&&e.error==="not-allowed"?"Micro refusé : autorisez-le, ou utilisez le micro du clavier.":"Dictée interrompue : réessayez, ou utilisez le micro du clavier.")};
-  r.onend=()=>{FI.reco=null;const e=$("fi-dit");if(e)e.value=FI.dit;if(!ko&&FI.dit.trim())fiApplique();else chfRender()};try{r.start()}catch(_){FI.reco=null;chfRender()}}
+    msg=(L.length?"Compris : "+L.join(", ")+".":"Rien de reconnu.")+(R.reste&&m.type!=="Autre"?" Gardé dans Cas particuliers : « "+R.reste+" ».":"")+(R.vu.length?" "+R.vu.join(", ")+".":"");fait=true;fiEcrit(id,f)}
+  if(!fait)return;fiDicMet(id,mid,"");if(vu){FI.compris=msg;if(ta){ta.value="";ta.defaultValue=""}}chfRender()}
+// Dictée du navigateur. Certains appareils ne préviennent pas quand le micro s'arrête : « Terminer » rend toujours la main, et un minuteur surveille.
+function fiMicro(){if(FI.reco){FI.reco.stop();return}const clav=x=>{toast(x);const a=$("fi-dit");if(a)a.focus()},SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR||fiLoc("chfMicKo")===today()){clav("Utilisez le micro du clavier de la tablette.");return}
+  const z=fiIci();if(!z.mid)return;const base=(($("fi-dit")||{}).value||"").trim(),S={...z,texte:base,fini:false,parti:false,le:Date.now(),t0:Date.now()};let r,mn=0,dr=0;
+  const ecrit=()=>{dr=0;fiDicMet(S.id,S.mid,S.texte);const c=fiIci(),e=$("fi-dit");if(e&&c.id===S.id&&c.mid===S.mid){e.value=S.texte;e.defaultValue=S.texte}};
+  const fin=(ko,mot)=>{if(S.fini)return;S.fini=true;clearInterval(mn);clearTimeout(dr);FI.reco=null;fiLoc("chfMic",null);if(r){r.onresult=r.onerror=r.onend=r.onstart=null;try{r.abort()}catch(_){}}ecrit();if(mot)toast(mot);if(!ko&&S.texte.trim()&&S.texte!==base)fiApplique(S);else chfRender()};
+  const casse=mot=>{fiLoc("chfMicKo",today());fin(true,mot)};
+  S.stop=()=>{if(S.fini)return;const b=$("fi-mic");if(b)b.textContent="Un instant…";try{r.stop()}catch(_){}setTimeout(()=>fin(false),1200)};
+  try{r=new SR();r.lang="fr-FR";r.continuous=true;r.interimResults=true;
+    r.onstart=()=>{S.parti=true;S.le=Date.now()};
+    r.onresult=ev=>{if(S.fini)return;S.parti=true;S.le=Date.now();const F=[];let tmp="";for(let i=0;i<ev.results.length;i++){const x=ev.results[i],t=x[0].transcript.trim();if(!x.isFinal){tmp+=(tmp?" ":"")+t;continue}
+        // certains Android renvoient à chaque fois toute la phrase depuis le début
+        const a=F[F.length-1];if(a&&t.toLowerCase().startsWith(a.toLowerCase()))F[F.length-1]=t;else if(t)F.push(t)}
+      S.texte=[base,...F,tmp].filter(Boolean).join(" ");if(!dr)dr=setTimeout(ecrit,150)};
+    r.onerror=e=>{const c=e&&e.error;if(c==="no-speech"||c==="aborted"){fin(false,c==="no-speech"&&S.texte===base?"Rien entendu : réessayez, ou utilisez le micro du clavier.":"");return}if(c==="not-allowed"){fin(true,"Micro refusé : autorisez-le, ou utilisez le micro du clavier.");return}if(c==="network"){fin(true,"Dictée interrompue (réseau) : la phrase est gardée. Touchez Remplir ou réessayez.");return}casse("La dictée ne marche pas sur cet appareil : la phrase est gardée, utilisez le micro du clavier.")};
+    r.onend=()=>fin(false);FI.reco=S;fiLoc("chfMic",{id:S.id,mid:S.mid});
+    const b=$("fi-mic");if(b){b.textContent="Terminer";b.classList.add("rec")}
+    mn=setInterval(()=>{const n=Date.now();if(!S.parti&&n-S.t0>20000)casse("Le micro ne répond pas : utilisez celui du clavier.");else if(S.parti&&n-S.le>25000)S.stop()},1000);
+    r.start()}catch(_){casse("Le micro ne répond pas : utilisez celui du clavier.")}}
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&FI.reco)FI.reco.stop()});
+// là où on en était : proposé dans la liste si l'appli s'est fermée ou bloquée (gardé 12 h, effacé par « Quitter la fiche »)
+window.fiReprise=()=>{const o=fiLoc("chfOu");if(!o||!plW()||Date.now()-o.t>432e5||!PLN.devis.has(o.id))return"";const d=PLN.devis.get(o.id);return`<div class="fib" style="margin-bottom:14px"><div class="fipi"><div><b>Vous étiez dans la fiche de ${esc(d.client||"ce client")}</b><br><span class="sub">Étape ${o.e+1}, ${esc(FI_ET[o.e]||"")}${o.e===2?", repère "+(o.i+1):""}. Rien n'est perdu.</span></div><button type="button" class="btn" data-firep="1">Reprendre</button></div></div>`};
+document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-firep],[data-chfopen]");if(!t)return;if(t.dataset.firep){const o=fiLoc("chfOu");if(o&&PLN.devis.has(o.id)){FI.id=o.id;FI.e=o.e;FI.i=o.i;FI.compris="";chfOuvrir(o.id,"fiche")}}else if(!t.dataset.chfopen){fiPoseDit();fiLoc("chfOu",null)}},true);
 
 // ----- affichage -----
 const fiPuce=(k,v,on,t)=>`<button type="button" class="fic" id="fic-${esc(k+"-"+v)}" data-fip1="${esc(k)}" data-v="${esc(v)}" aria-pressed="${!!on}" ${chfW()}>${esc(t||v)}</button>`;
@@ -202,7 +229,7 @@ function fiMenuiseries(d,f){FI.i=Math.min(Math.max(0,FI.i),Math.max(0,f.m.length
    :fiCh("Pièce","m.piece",m.piece,{c:c("piece")})+fiSe("Côté de façade","m.fac",m.fac,["",...FI_FAC],c("fac"))+fiSe("Type","m.type",m.type,["",...FI_TYPES],c("type"))+(T&&T!=="Fixe"?fiSe("Sens d'ouverture","m.sens",m.sens,sens,c("sens")):"")+fiCh("Largeur (mm)","m.L",m.L,{n:1,c:c("L")})+fiCh("Hauteur (mm)","m.H",m.H,{n:1,c:c("H")})+(T.startsWith("Porte")?fiSe("Ouverture","m.vers",m.vers,["","Intérieure","Extérieure"],c("vers")):fiCh("Allège (mm)","m.al",m.al,{n:1,c:c("al")}))+(fiFrappe(T)?fiSe("Ouvrant","m.ob",m.ob,m.vers==="Extérieure"?["","À la française"]:["","À la française","Oscillo-battant"],c("ob")):"")+fiCh("Quantité","m.q",m.q,{n:1,ph:"1"});
   const fleche=(g,t,s)=>`<button type="button" class="fic" style="display:flex;gap:10px;align-items:center;padding:6px 10px;text-align:left" data-fip1="m.sens" data-v="${t}" aria-pressed="${m.sens===t}" ${ro}><svg viewBox="0 0 112 60" width="96" height="52" aria-hidden="true"><rect x="1" y="1" width="110" height="58" fill="#fff" stroke="#10407e" stroke-width="2"/><rect x="6" y="6" width="48" height="48" fill="${g?"#e8eff8":"#bcd6ee"}" stroke="#10407e"/><rect x="58" y="6" width="48" height="48" fill="${g?"#bcd6ee":"#e8eff8"}" stroke="#10407e"/><path d="${g?"M100 25h-20v-8l-16 13l16 13v-8h20Z":"M12 25h20v-8l16 13l-16 13v-8h-20Z"}" fill="#10407e"/></svg><span>S'ouvre v${t.slice(1)}<br><small>${s}</small></span></button>`;
   return`<div class="fim"><div class="filst">${lst}<div class="filst" style="grid-column:1/-1">${aj}</div></div>
-  <div class="fib"><div class="fibl"><label class="fil" for="fi-dit"><b style="font-size:16px;color:var(--ink)">Dicter le repère ${FI.i+1}</b></label><div class="fimic"><textarea id="fi-dit" rows="3" placeholder="${aut?"Ce que c'est, où, les dimensions, puis tout le reste":"Cuisine, façade rue, fenêtre deux vantaux, 1200 par 1350, allège 900, tirant droit, oscillo-battant"}" ${ro}>${esc(FI.dit)}</textarea>${plW()?`<button type="button" class="btn ${FI.reco?"rec":""}" id="fi-mic" data-fia="micro">${FI.reco?"Terminer":"Dicter"}</button><button type="button" class="btn ghost" data-fia="lire">Remplir</button>`:""}</div>${FI.compris?`<p role="status"><b>${esc(FI.compris)}</b></p>`:""}</div>
+  <div class="fib"><div class="fibl"><label class="fil" for="fi-dit"><b style="font-size:16px;color:var(--ink)">Dicter le repère ${FI.i+1}</b></label><div class="fimic"><textarea id="fi-dit" rows="3" placeholder="${aut?"Ce que c'est, où, les dimensions, puis tout le reste":"Cuisine, façade rue, fenêtre deux vantaux, 1200 par 1350, allège 900, tirant droit, oscillo-battant"}" ${ro}>${esc(fiDic(d.id,m.id))}</textarea>${plW()?`<button type="button" class="btn ${FI.reco?"rec":""}" id="fi-mic" data-fia="micro">${FI.reco?"Terminer":"Dicter"}</button><button type="button" class="btn ghost" data-fia="lire">Remplir</button>`:""}</div>${FI.compris?`<p role="status"><b>${esc(FI.compris)}</b></p>`:fiDic(d.id,m.id)&&!FI.reco?`<p role="status" class="sub">Phrase gardée, pas encore rangée dans les cases : touchez Remplir.</p>`:""}</div>
    <div class="fidt">${fiDessin(m)}<div class="fig"><div class="fipi"><h3>Repère ${FI.i+1}${m.el||m.piece?" · "+esc(m.el||m.piece):""}</h3><span class="chft ${mq.length?"o":"ok"}">${mq.length?mq.length+" à préciser":"Complète"}</span></div><div class="fif">${base}</div></div></div>
    ${aut?`<div class="fich">${FI_ID.map(x=>fiPuce("m.el",x,m.el===x)).join("")}</div>`:""}
    ${T==="Coulissant"?`<div class="${m.sens?"fibl":"fior"}"><b>Ouverture, vue de l'intérieur</b><div class="fich">${fleche(1,"Vers la gauche","le vantail de droite glisse")}${fleche(0,"Vers la droite","le vantail de gauche glisse")}</div></div>`:""}
@@ -233,7 +260,7 @@ function fiTemps(d,f){const L=fiLignes(f),t=L.reduce((s,l)=>s+l.h,0),ec=L.reduce
    <button type="button" class="btn ghost" data-fia="liste">Liste des menuiseries à imprimer</button>
    ${mq||sans?`<p class="chft o">Avant le devis : ${[mq?mq+(mq>1?" informations":" information")+" à préciser":"",sans?sans+" temps à estimer":""].filter(Boolean).join(", ")}</p>`:`<p class="chft ok">La fiche est complète.</p>`}${W&&chfEtape(d)==="fiche"?`<button type="button" class="btn" data-chfetape="prix">Passer aux prix</button>`:""}</div></div>`}
 // appelé par chfAffaire (chiffrage.js)
-window.fiHtml=d=>{const f=fiDe(d);if(FI.id!==d.id){FI.id=d.id;FI.e=d.src==="plan"?1:0;FI.i=0;FI.dit="";FI.compris=""}
+window.fiHtml=d=>{const f=fiDe(d);if(FI.id!==d.id){FI.id=d.id;FI.e=d.src==="plan"?1:0;FI.i=0;FI.compris=""}if(plW()&&chfEtape(d)==="fiche")fiLoc("chfOu",{id:d.id,e:FI.e,i:FI.i,t:Date.now()});
   const rdv=chfEtape(d)==="fiche"&&d.src!=="plan"&&FI.e<5;setTimeout(()=>{if(FI.e===3)fiVign();const n=document.querySelector(".fist"),c=n&&n.querySelector("[aria-current]");if(c)n.scrollLeft=c.offsetLeft-n.offsetLeft-(n.clientWidth-c.offsetWidth)/2},0);
   return`<datalist id="depVilles">${DEP_V.map(v=>`<option value="${esc(v[0])}">`).join("")}</datalist><div class="fi ${rdv?"rdv":""}">${rdv?`<div class="fipi"><h3>${esc(d.client||"")}</h3><button type="button" class="btn ghost" data-chfopen="">Quitter la fiche</button></div>`:""}
    <nav class="fist" aria-label="Étapes de la fiche">${FI_ET.map((t,i)=>`<button type="button" id="fie-${i}" data-fie="${i}" ${i===FI.e?'aria-current="step"':""}>${i+1} ${i===3&&d.src==="plan"?"Plans":t}</button>`).join("")}</nav>
@@ -256,15 +283,15 @@ const fiPose=(f,k,v)=>{const[a,b]=k.split("."),m=f.m[FI.i];if(!b){f[a]=v;return}
   if(a==="o"){m.o=m.o||{};if(!v||v===(f.g[b]||""))delete m.o[b];else m.o[b]=v;return}
   if(b==="type"&&v!==m.type){if((v==="Coulissant")!==(m.type==="Coulissant")||v==="Fixe")m.sens="";if(!fiFrappe(v))m.ob="";if(!v.startsWith("Porte"))m.vers="";else m.al="";if(!v.startsWith("Porte-fenêtre"))m.soub=m.seuil=m.ferm=""}
   m[b]=v;if(b==="vers"&&v==="Extérieure"&&fiFrappe(m.type))m.ob="À la française"};
-document.addEventListener("input",e=>{const t=e.target;if(t.id==="fi-dit"){FI.dit=t.value;return}if(!t.dataset||!t.dataset.fik||t.tagName==="SELECT")return;fiMod(f=>fiPose(f,t.dataset.fik,/^m\.(L|H|al|q)$/.test(t.dataset.fik)?t.value.replace(/[^\d.,]/g,""):t.value))});
+document.addEventListener("input",e=>{const t=e.target;if(t.id==="fi-dit"){const z=fiIci();fiDicMet(z.id,z.mid,t.value);return}if(!t.dataset||!t.dataset.fik||t.tagName==="SELECT")return;fiMod(f=>fiPose(f,t.dataset.fik,/^m\.(L|H|al|q)$/.test(t.dataset.fik)?t.value.replace(/[^\d.,]/g,""):t.value))});
 document.addEventListener("change",e=>{const t=e.target;if(!t.dataset)return;if(t.dataset.fif!==undefined){const F=[...t.files];t.value="";if(F.length)fiPhAjoute(t.dataset.fif,F);return}
   if(!t.dataset.fik)return;if(t.tagName==="SELECT")fiMod(f=>fiPose(f,t.dataset.fik,t.value));t.defaultValue=t.value;chfMaj()});
 const fiRd=()=>{const a=document.activeElement&&document.activeElement.id;chfRender();const b=a&&$(a);if(b&&b!==document.activeElement)b.focus({preventScroll:true})};
 document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-fie],[data-fip1],[data-fii],[data-fia],[data-figam],[data-fib],[data-fit],[data-fijp],[data-fipx],[data-fiv],[data-fic]");if(!t)return;const D=t.dataset,id=CHF.open;
   if(D.fic){const d={...dvVue(id),id},f=fiDe(d);if(D.fic==="fermer"){fiFerme();return}if(D.fic==="imprimer"){window.print();return}fiMail(d,f);return}
   if(!id)return;const d={...dvVue(id),id};
-  if(D.fie!==undefined){if(FI.reco)FI.reco.stop();FI.e=+D.fie;FI.compris="";chfRender();window.scrollTo(0,0);return}
-  if(D.fii!==undefined){if(FI.reco)FI.reco.stop();FI.i=+D.fii;FI.dit="";FI.compris="";fiRd();return}
+  if(D.fie!==undefined){fiPoseDit();FI.e=+D.fie;FI.compris="";chfRender();window.scrollTo(0,0);return}
+  if(D.fii!==undefined){fiPoseDit();FI.i=+D.fii;FI.compris="";fiRd();return}
   if(D.fiv){const w=window.open("","_blank"),l=FI.file.find(x=>x.p===D.fiv);let u=l&&URL.createObjectURL(l.b);if(!u)try{const{data}=await window.sbClient.storage.from("documents").createSignedUrl(D.fiv,3600);u=data&&data.signedUrl}catch(_){}if(u&&w)w.location.href=u;else{if(w)w.close();toast("Document introuvable sur le serveur : réessayez.")}return}
   if(D.fia==="liste"){fiListe(d,fiDe(d));return}
   if(!plW())return;
@@ -278,8 +305,8 @@ document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.c
   if(D.fia==="micro"){fiMicro();return}if(D.fia==="lire"){fiApplique();return}
   if(D.fia==="accord"){fiMod(f=>{f.accord=f.accord?"":today()});fiRd();return}
   if(D.fia==="montrer"){const f=fiDe(d),B=fiBudget(d,f);fiMod(x=>{x.bud.vu={le:today(),opts:B.opts}});fiMontre(d,f);chfMaj();return}
-  if(D.fia==="suppr"){const f=fiDe(d),m=f.m[FI.i];if(!m||!confirm(`Supprimer le repère ${FI.i+1}${m.el||m.piece?" ("+(m.el||m.piece)+")":""} ?`))return;fiMod(x=>{x.m.splice(FI.i,1)});FI.i=Math.max(0,FI.i-1);FI.compris="";chfRender();return}
-  if(FI.reco)FI.reco.stop();fiMod(f=>{const c=f.m[FI.i];f.m.push(D.fia==="autre"?neuf({type:"Autre"}):D.fia==="copie"&&c?{...JSON.parse(JSON.stringify(c)),id:neuf().id,piece:"",dit:""}:neuf());FI.i=f.m.length-1});FI.dit="";FI.compris=D.fia==="copie"?"Copie faite : pièce à préciser, façade à vérifier.":"";chfRender();const a=$("fi-dit");if(a)a.scrollIntoView({block:"center"})});
+  if(D.fia==="suppr"){const f=fiDe(d),m=f.m[FI.i];if(!m||!confirm(`Supprimer le repère ${FI.i+1}${m.el||m.piece?" ("+(m.el||m.piece)+")":""} ?`))return;if(FI.reco)FI.reco.stop();fiDicMet(id,m.id,"");fiMod(x=>{x.m.splice(FI.i,1)});FI.i=Math.max(0,FI.i-1);FI.compris="";chfRender();return}
+  fiPoseDit();fiMod(f=>{const c=f.m[FI.i];f.m.push(D.fia==="autre"?neuf({type:"Autre"}):D.fia==="copie"&&c?{...JSON.parse(JSON.stringify(c)),id:neuf().id,piece:"",dit:""}:neuf());FI.i=f.m.length-1});FI.compris=D.fia==="copie"?"Copie faite : pièce à préciser, façade à vérifier.":"";chfRender();const a=$("fi-dit");if(a)a.scrollIntoView({block:"center"})});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("fiCli"))fiFerme()});
 // au démarrage : ce qui n'était pas parti (réseau coupé, appli fermée) est renvoyé
 fiPhLit().then(function go(n){n=+n||0;if(!window.sbClient||!PLN.ok||PLN.devisOk!==true){if(n<240)setTimeout(()=>go(n+1),1000);return}if(FI_LOC.size||FI.file.length||DV_BR.size)fiEnvoie()});
