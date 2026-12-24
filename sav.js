@@ -133,7 +133,7 @@ window.savAlertes=()=>{const A=[];for(const[id,d]of SV.rows){if(!ouvert(d)&&!(d.
     if(d.facturation==="client"&&["resolu","clos"].includes(d.statut)&&!d.facture_le)A.push({id,c,t:`${id} : à facturer au client`});
     if(!d.origine||!d.facturation)if(d.statut&&d.statut!=="nouveau")A.push({id,c,t:`${id} : origine ou facturation à préciser`})}
   return A};
-window.savOuvrir=id=>{SV.open=id;SV.sub="dem";SV.filtre="tous";if(window.showTab)showTab("sav")};
+window.savTous=()=>SV.rows;window.savOuvrir=id=>{SV.open=id;SV.sub="dem";SV.filtre="tous";if(window.showTab)showTab("sav")};
 // chargement au démarrage et mise à jour en direct
 (function go(n){if(!window.sbClient||typeof jobs==="undefined"||!jobs.size){if(n<40)setTimeout(()=>go(n+1),500);return}
   savLoad().then(()=>{render();if(window.acRender&&!$s("tab-accueil").hidden)acRender()});

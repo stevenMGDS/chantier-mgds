@@ -77,7 +77,7 @@ async function start(){
   const w=document.createElement("div");w.className="who";
   w.innerHTML=`<span>${(profil.nom||profil.email||"").replace(/[<>&]/g,"")}${profil.role==="lecteur"?" · consultation":""}</span><button type="button" data-mdp>Mot de passe</button><button type="button" data-out>Déconnexion</button>`;
   w.querySelector("[data-mdp]").onclick=()=>gate("change");
-  w.querySelector("[data-out]").onclick=async()=>{await sb.auth.signOut();location.reload()};
+  w.querySelector("[data-out]").onclick=async()=>{await mgdsMem.vide();await sb.auth.signOut();location.reload()};
   document.body.appendChild(w);
   readyRes(true);
 }
@@ -158,7 +158,7 @@ const assets={
     const safe=f.name.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w.-]+/g,"_").slice(-80);
     const rid=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10);
     const path=`app/${rid}-${safe}`;
-    const {error}=await sb.storage.from(BUCKET).upload(path,f,{contentType:type||f.type||"application/octet-stream",upsert:false});
+    const {error}=await sb.storage.from(BUCKET).upload(path,f,{contentType:type||f.type||"application/octet-stream",upsert:false,cacheControl:"31536000"});
     if(error)throw err(/quota|exceed/i.test(error.message)?"quota_or_state":"failed",error.message);
     return{id:path,sizeBytes:f.size};
   }

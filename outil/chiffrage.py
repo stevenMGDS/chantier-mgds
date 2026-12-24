@@ -24,19 +24,46 @@ mo = ACHAT de Pose + ACHAT de Divers. (Christophe ne chiffre plus la main-d'œuv
 matière de l'atelier est un vrai achat, ses heures se saisissent dans la case « Atelier (h) » de l'appli.) L'alerte des jours
 de pose (mo ÷ 1 000 €) ne s'applique pas quand les jours sont saisis.
 """
-import json, os, re, sys, urllib.parse, urllib.request
+import gzip, json, os, re, sys, tempfile, urllib.parse, urllib.request
 
 BASE = "https://azgvzgenfykvlkuwevty.supabase.co"
 H = {"apikey": "x", "Authorization": "Bearer x"}  # l'hôte est authentifié par le proxy de l'environnement
 
 
+# Économie Supabase (24/12/2026) : réponses compressées, et la liste complète des chantiers n'est téléchargée qu'une fois par
+# passage : les outils lancés à la suite se la partagent (dossier temporaire) et ne relisent que les chantiers modifiés depuis.
+def _http(method, path, data, h):
+    with urllib.request.urlopen(urllib.request.Request(BASE + path, data=data, headers={**h, "Accept-Encoding": "gzip"}, method=method)) as r:
+        b = r.read()
+        return gzip.decompress(b) if (r.headers.get("Content-Encoding") or "") == "gzip" else b
+
+
+def _chantiers():
+    p, L = os.path.join(tempfile.gettempdir(), "mgds-chantiers.json"), {}
+    try: L = {r["id"]: r for r in json.load(open(p, encoding="utf-8"))}
+    except Exception: pass
+    cle = lambda r: (r["version"], r["maj_le"])
+    V = json.loads(_http("GET", "/rest/v1/chantiers?select=id,version,maj_le&order=id", None, H))
+    dem = [r["id"] for r in V if r["id"] not in L or cle(L[r["id"]]) != cle(r)]
+    lots = [""] if len(dem) > len(V) / 2 else ["&id=in.(" + urllib.parse.quote(",".join('"%s"' % i for i in dem[k:k + 40])) + ")" for k in range(0, len(dem), 40)]
+    for f in lots:
+        for r in json.loads(_http("GET", "/rest/v1/chantiers?select=id,data,version,maj_le" + f, None, H)): L[r["id"]] = r
+    R = [L[r["id"]] for r in V if r["id"] in L]
+    if dem:
+        try:
+            with open(p + f".{os.getpid()}", "w", encoding="utf-8") as f: json.dump(R, f, ensure_ascii=False)
+            os.replace(p + f".{os.getpid()}", p)
+        except OSError: pass
+    return [{"id": r["id"], "data": r["data"]} for r in R]
+
+
 def req(method, path, body=None, extra=None, raw=False):
+    if method == "GET" and path in ("/rest/v1/chantiers?select=id,data", "/rest/v1/chantiers?select=id,data&order=id"): return _chantiers()
     data = None if body is None else json.dumps(body).encode()
     h = {**H, **(extra or {})}
     if body is not None: h["Content-Type"] = "application/json"
-    with urllib.request.urlopen(urllib.request.Request(BASE + path, data=data, headers=h, method=method)) as r:
-        b = r.read()
-        return b if raw else (json.loads(b) if b else None)
+    b = _http(method, path, data, h)
+    return b if raw else (json.loads(b) if b else None)
 
 
 def liste(dossier):

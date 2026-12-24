@@ -379,7 +379,7 @@ textarea{min-height:64px;resize:vertical}
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="newBtn" hidden>Nouveau chantier</button></div>
   </header>
   <nav class="tabs" id="tabs" hidden role="tablist"><button role="tab" data-tab="accueil" id="tabAccueil" aria-selected="false">Accueil</button><button role="tab" data-tab="chantiers" aria-selected="true">Chantiers</button><button role="tab" data-tab="sav" id="tabSav" aria-selected="false">SAV</button><button role="tab" data-tab="chiffrage" id="tabChf" aria-selected="false">Chiffrage</button><button role="tab" data-tab="planning" aria-selected="false">Planning</button><button role="tab" data-tab="stock" aria-selected="false">Stock</button><button role="tab" data-tab="atelier" id="tabAtl" aria-selected="false" hidden>Atelier</button><button role="tab" data-tab="heures" id="tabHeures" aria-selected="false" hidden>Mes heures</button><button role="tab" data-tab="direction" id="tabDir" aria-selected="false" hidden>Direction</button><button role="tab" data-tab="reglages" id="tabReg" aria-selected="false" hidden>Réglages</button></nav>
-  <section id="tab-accueil" hidden aria-label="Accueil"><div id="afaire"></div><div id="afaireY"></div><div id="acAlertes"></div></section>
+  <section id="tab-accueil" hidden aria-label="Accueil"><div id="rch"></div><div id="afaire"></div><div id="afaireY"></div><div id="acAlertes"></div></section>
   <section id="tab-sav" hidden aria-label="SAV et fins de chantier"></section>
   <section id="tab-chiffrage" hidden aria-label="Chiffrage"></section>
   <div id="tab-planning" hidden></div>
@@ -405,6 +405,7 @@ textarea{min-height:64px;resize:vertical}
 <div class="viewer" id="viewer" hidden><div class="vbar"><b id="vname"></b><span class="vtools"><span id="vfill" role="status"></span><button class="btn miss" id="vmiss" hidden>📋 Ce qui manque</button><span class="zoom" id="vzoomg" hidden><button class="btn ghost" id="vzout" aria-label="Rétrécir la page">−</button><span id="vzoom">100 %</span><button class="btn ghost" id="vzin" aria-label="Agrandir la page">+</button></span><button class="btn ghost" id="vnext" hidden>Case vide suivante</button><button class="btn ghost" id="vconso" hidden>🧰 Consommables</button><button class="btn ghost" id="vdraw" hidden>✏️ Dessiner</button><span class="pens" id="vpens" hidden><button class="pen on" data-pen="#D0021B" style="background:#D0021B" aria-label="Crayon rouge"></button><button class="pen" data-pen="#1F5FBF" style="background:#1F5FBF" aria-label="Crayon bleu"></button><button class="pen" data-pen="#111111" style="background:#111" aria-label="Crayon noir"></button><button class="btn ghost" id="vundo">↶ Effacer le dernier trait</button></span><button class="btn ghost" id="vphoto" hidden>📷 Photo</button><input type="file" accept="image/*" multiple hidden id="vphotoin"><button class="btn" id="vedit" hidden>Remplir la fiche</button><button class="btn" id="vsave" hidden>Enregistrer</button><button class="btn ghost" id="vdl" hidden>Télécharger</button><button class="btn" id="vclose">Fermer</button></span></div><div class="pages" id="vpages"></div><div class="vnav" id="vnav" hidden><button type="button" class="btn ghost" id="vpgprev" aria-label="Feuille précédente">◀</button><span id="vpgpos"></span><button type="button" class="btn ghost" id="vpgnext" aria-label="Feuille suivante">▶</button><button type="button" class="btn ghost" id="vpgall">Toutes les feuilles</button></div><div class="cam" id="cam" hidden role="dialog" aria-label="Appareil photo"><video id="camv" playsinline muted autoplay></video><div class="camb"><button class="btn ghost" id="camx">Annuler</button><button class="shot" id="camshot" aria-label="Prendre la photo"></button><button class="btn ghost" id="camfile">Photo existante</button></div></div><div class="cpanel" id="npanel" hidden role="dialog" aria-label="Cases à remplir"><div class="cbar"><b>📋 À remplir pour valider</b><button class="btn" id="ndone">Fermer</button></div><p class="sub" style="margin:0;padding:8px 16px">Ces cases bloquent la validation de la fiche. Touchez une ligne pour y aller. Les remarques et les consommables ne bloquent pas.</p><div class="clist" id="nlist"></div></div><div class="cpanel" id="cpanel" hidden role="dialog" aria-label="Consommables"><div class="cbar"><b>🧰 Consommables</b><button class="btn" id="cdone">Terminé</button></div><p class="sub" style="margin:0;padding:8px 16px">Indiquez les quantités avec − et +. Tout est facultatif : ne remplissez que ce qui sert.</p><div class="clist" id="clist"></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="memoire.js"></script>
 <script>
 // Chantiers MGDS, version autonome : remplace les services claude.ai (base, utilisateur, documents, téléchargement) par Supabase.
 // L'appli elle-même (chantiers-mgds.html) reste identique ; ce fichier est injecté avant son script par build.sh.
@@ -508,7 +509,7 @@ async function start(){
   const w=document.createElement("div");w.className="who";
   w.innerHTML=`<span>${(profil.nom||profil.email||"").replace(/[<>&]/g,"")}${profil.role==="lecteur"?" · consultation":""}</span><button type="button" data-mdp>Mot de passe</button><button type="button" data-out>Déconnexion</button>`;
   w.querySelector("[data-mdp]").onclick=()=>gate("change");
-  w.querySelector("[data-out]").onclick=async()=>{await sb.auth.signOut();location.reload()};
+  w.querySelector("[data-out]").onclick=async()=>{await mgdsMem.vide();await sb.auth.signOut();location.reload()};
   document.body.appendChild(w);
   readyRes(true);
 }
@@ -557,23 +558,20 @@ function docRef(path){
 const db={
   doc:docRef,
   collection(){return{onSnapshot(cb,onErr){
-    const rows=new Map();
-    const emit=()=>cb({docs:[...rows].map(([id,d])=>({id,data:()=>d}))});
-    let ch;
+    // chantiers gardés sur l'appareil, seuls ceux qui ont changé sont relus (memoire.js, 24/12/2026)
+    const T=mgdsMem.table(sb,"chantiers");let ch,at=0,pret=false;
+    const emit=neuf=>{clearTimeout(at);at=0;const R=T.rows(neuf);cb({docs:R.map(([id,d])=>({id,data:()=>d}))})};
+    const bientot=()=>{if(pret&&!at)at=setTimeout(emit,80)}; // plusieurs changements reçus ensemble : un seul affichage
+    const relire=async()=>{try{await T.lire();return true}catch(_){return false}};
     (async()=>{
-      const {data,error}=await sb.from("chantiers").select("id,data");
-      if(error){onErr&&onErr(error);return}
-      data.forEach(r=>rows.set(r.id,r.data));emit();
-      ch=sb.channel("chantiers").on("postgres_changes",{event:"*",schema:"public",table:"chantiers"},p=>{
-        if(p.eventType==="DELETE")rows.delete(p.old.id);else rows.set(p.new.id,p.new.data);emit();
+      try{await mgdsMem.pour(session.user.id);await T.lire()}catch(error){onErr&&onErr(error);return}
+      pret=true;emit();
+      ch=sb.channel("chantiers").on("postgres_changes",{event:"*",schema:"public",table:"chantiers"},async p=>{
+        if(T.direct(p)||await relire())bientot();
       }).subscribe();
     })();
-    // au retour sur l'onglet (téléphone en veille), on recharge tout au cas où le temps réel aurait décroché
-    document.addEventListener("visibilitychange",async()=>{
-      if(document.hidden)return;
-      const {data}=await sb.from("chantiers").select("id,data");
-      if(data){rows.clear();data.forEach(r=>rows.set(r.id,r.data));emit()}
-    });
+    // au retour sur l'onglet (téléphone en veille), on vérifie les versions au cas où le temps réel aurait décroché
+    document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&pret&&await relire())emit(true)});
     return()=>ch&&sb.removeChannel(ch);
   }}}
 };
@@ -595,7 +593,7 @@ const assets={
     const safe=f.name.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w.-]+/g,"_").slice(-80);
     const rid=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10);
     const path=`app/${rid}-${safe}`;
-    const {error}=await sb.storage.from(BUCKET).upload(path,f,{contentType:type||f.type||"application/octet-stream",upsert:false});
+    const {error}=await sb.storage.from(BUCKET).upload(path,f,{contentType:type||f.type||"application/octet-stream",upsert:false,cacheControl:"31536000"});
     if(error)throw err(/quota|exceed/i.test(error.message)?"quota_or_state":"failed",error.message);
     return{id:path,sizeBytes:f.size};
   }
@@ -1299,9 +1297,9 @@ async function loadTerrain(id){
     Object.assign(TH,{id,P:pl.data||[],H:hr.data||[],noms,aids,pers:(pr.data||[]).filter(p=>p.role==="poseur"||p.role==="atelier"),edit:null});
     thRender();
     const F=ph.data||[],nm=i=>esc(noms[i]||"poseur");let h="";
-    if(F.length){const urls=(await sb.storage.from("photos").createSignedUrls(F.map(x=>x.chemin),3600)).data||[];const u=Object.fromEntries(urls.map(x=>[x.path,x.signedUrl]));
+    if(F.length){const{u,m}=await mgdsMem.photoUrls(sb,F.map(x=>x.chemin));
       for(const c of Object.keys(CAT)){const L=F.filter(x=>x.categorie===c);if(!L.length)continue;
-        h+=`<div><h4>${CAT[c]} (${L.length})</h4><div class="thumbs">${L.map(x=>`<a href="${esc(u[x.chemin]||"#")}" target="_blank" rel="noopener" title="${esc((x.note||"")+" · "+nm(x.poseur))}"><img loading="lazy" src="${esc(u[x.chemin]||"")}" alt="${esc(CAT[c])}"></a>`).join("")}</div></div>`}}
+        h+=`<div><h4>${CAT[c]} (${L.length})</h4><div class="thumbs">${L.map(x=>`<a href="${esc(u[x.chemin]||"#")}" target="_blank" rel="noopener" title="${esc((x.note||"")+" · "+nm(x.poseur))}"><img loading="lazy" src="${esc(m[x.chemin]||"")}" alt="${esc(CAT[c])}"></a>`).join("")}</div></div>`}}
     else h=`<span class="sub">Aucune photo pour l'instant.</span>`;
     if(openId===id&&boxPh())boxPh().innerHTML=h;
   }catch(e){if(box())box().innerHTML=`<span class="sub">Impossible de charger le planning et les heures pour le moment.</span>`;if(boxPh())boxPh().innerHTML=""}
@@ -2025,9 +2023,9 @@ async function sendConsoPhotos(chantier,cat,files,note){
   for(const [n,f] of files.entries()){
     toast(`Envoi de la photo ${n+1} sur ${files.length}…`);
     const b=await shrink(f,3000,.88),chemin=`${u.id}/${chantier||"stock"}/${cat}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
-    const up=await sb.storage.from("photos").upload(chemin,b,{contentType:"image/jpeg",upsert:false});if(up.error)continue;
+    const up=await mgdsMem.photoEnvoie(sb,chemin,b);if(up.error)continue;
     const ins=await sb.from("photos").insert({chantier:chantier||null,categorie:cat,chemin,note:note||null});
-    if(ins.error){await sb.storage.from("photos").remove([chemin]);continue}ok++}
+    if(ins.error){await mgdsMem.photoSuppr(sb,chemin);continue}ok++}
   toast(ok===files.length?(ok>1?ok+" photos envoyées":"Photo envoyée")+" : Claude va relever les articles et les reporter dans "+(/^atl_/.test(cat)?"le stock atelier.":"la fiche et le stock."):ok+" photo(s) envoyée(s) sur "+files.length+". Réessayez pour les autres.");
   return ok;
 }
@@ -2382,17 +2380,16 @@ async function qcRender(nameOf){
   const open=Q.filter(q=>q.statut!=="appliquee"),old=Q.filter(q=>q.statut==="appliquee").slice(0,5);
   if(!open.length&&!old.length){box.hidden=true;return}
   const sb=window.sbClient,ph=[...new Set(open.map(q=>q.photo).filter(Boolean))];
-  let urls={};
+  let urls={},minis={};
   if(ph.length){const{data}=await sb.from("photos").select("id,chemin").in("id",ph);const P=data||[];
-    const s=P.length?((await sb.storage.from("photos").createSignedUrls(P.map(p=>p.chemin),3600)).data||[]):[];
-    const u=Object.fromEntries(s.map(x=>[x.path,x.signedUrl]));P.forEach(p=>urls[p.id]=u[p.chemin])}
+    const{u,m}=await mgdsMem.photoUrls(sb,P.map(p=>p.chemin));P.forEach(p=>{urls[p.id]=u[p.chemin];minis[p.id]=m[p.chemin]})}
   const nO=open.filter(q=>q.statut==="ouverte").length;
   const rep=q=>q.reponse===-1?"Autre : « "+(q.reponse_txt||"")+" »":((q.choix||[])[q.reponse]||{}).t||"";
   box.hidden=false;
   box.innerHTML=`<h3>❓ Questions de Claude${nO?` <span class="qcbadge">${nO} à répondre</span>`:""}</h3>
     ${open.length?`<p class="sub" style="margin:0">Claude n'a enregistré que ce qui était sûr. Pour le reste, il attend votre réponse : sans réponse, rien ne bouge dans le stock. Vous pouvez changer d'avis tant qu'il ne l'a pas traitée.</p>`:""}
     ${open.map(q=>`<div class="qcq" data-qc="${q.id}">
-      ${q.photo&&urls[q.photo]?`<a href="${esc(urls[q.photo])}" target="_blank" rel="noopener" title="Voir la photo"><img src="${esc(urls[q.photo])}" alt="Photo n° ${q.photo}" loading="lazy"></a>`:""}
+      ${q.photo&&urls[q.photo]?`<a href="${esc(urls[q.photo])}" target="_blank" rel="noopener" title="Voir la photo"><img src="${esc(minis[q.photo])}" alt="Photo n° ${q.photo}" loading="lazy"></a>`:""}
       <div class="qcb"><div class="sub">${q.photo?"Photo n° "+q.photo+" · ":""}${fr(String(q.cree_le).slice(0,10))}${q.chantier&&nameOf?" · "+esc(nameOf(q.chantier)):""}</div>
         <p class="qct">${esc(q.question)}</p>${q.detail?`<p class="sub" style="margin:0">${esc(q.detail)}</p>`:""}
         ${q.statut==="repondue"?`<p class="qcok">✓ Votre réponse : <b>${esc(rep(q))}</b>. Claude la traitera ${QC_PASSAGE}. <button class="btn ghost" data-qcchg>Changer</button></p>`:""}
@@ -2419,11 +2416,11 @@ async function stkAtlPhotos(nameOf){
   const{data,error}=await sb.from("photos").select("id,chantier,categorie,chemin,note,pris_le,traite,releve").in("categorie",Object.keys(ATL_PHOTO_BTN)).order("pris_le",{ascending:false}).limit(40);
   if(error){box.innerHTML=`<h3>Entrées et sorties atelier</h3><span class="sub">Les photos atelier ne sont pas encore installées dans la base (outil/stock.sql).</span>`;return}
   const P=data||[];if(!P.length){box.innerHTML=`<h3>Entrées et sorties atelier</h3><span class="sub">Aucune photo pour l'instant.</span>`;return}
-  const urls=Object.fromEntries((((await sb.storage.from("photos").createSignedUrls(P.map(p=>p.chemin),3600)).data)||[]).map(x=>[x.path,x.signedUrl]));
+  const{u:urls,m:minis}=await mgdsMem.photoUrls(sb,P.map(p=>p.chemin));
   const wait=P.filter(p=>!p.traite).length;
   box.innerHTML=`<h3>Entrées et sorties atelier</h3>${wait?`<p class="sub">${wait} photo${wait>1?"s":""} en attente de lecture par Claude.</p>`:""}
     <table class="ctab"><tr><th></th><th>Date</th><th>Relevé</th></tr>${P.map(p=>{const R=parseReleve(p.releve),e=p.categorie==="atl_entree";
-      return`<tr><td><a href="${esc(urls[p.chemin]||"#")}" target="_blank" rel="noopener" class="thumbs" style="display:block;width:40px"><img loading="lazy" src="${esc(urls[p.chemin]||"")}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:4px"></a></td>
+      return`<tr><td><a href="${esc(urls[p.chemin]||"#")}" target="_blank" rel="noopener" class="thumbs" style="display:block;width:40px"><img loading="lazy" src="${esc(minis[p.chemin]||"")}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:4px"></a></td>
       <td><span class="mono">${fr(p.pris_le.slice(0,10))}</span> · <b style="color:${e?"#15803D":"#C2410C"}">${e?"Entrée":"Sortie"}</b>${p.chantier||p.note?`<br><small class="sub">${esc([p.chantier?nameOf(p.chantier):"",p.note||""].filter(Boolean).join(" · "))}</small>`:""}</td>
       <td>${!p.traite?`<span class="sub">en attente</span>`:R&&R.articles.length?R.articles.map(x=>`${e?"+":"−"}${nb(+String(x.q).replace(",",".")||0)} ${esc([x.a,x.l?nb(+x.l)+" m":"",x.c].filter(Boolean).join(" "))}`).join("<br>"):`<span class="sub">${esc(R&&R.txt||"rien de lisible")}</span>`}</td></tr>`}).join("")}</table>`;
 }
@@ -2792,9 +2789,9 @@ async function loadStockList(nameOf){
   const box=$("stk-list");let P;
   try{P=await consoPhotos()}catch(e){box.innerHTML=`<span class="sub">Impossible de charger les photos pour le moment.</span>`;return}
   if(!P.length){box.innerHTML=`<h3>Entrées et sorties par chantier</h3><span class="sub">Aucune photo de consommables pour l'instant.</span>`+await depotHtml();return}
-  const urls=Object.fromEntries((((await window.sbClient.storage.from("photos").createSignedUrls(P.map(p=>p.chemin),3600)).data)||[]).map(x=>[x.path,x.signedUrl]));
+  const{u:urls,m:minis}=await mgdsMem.photoUrls(window.sbClient,P.map(p=>p.chemin));
   const wait=P.filter(p=>!p.traite),by=new Map(),cle=p=>p.chantier||"libre:"+(p.chantier_libre||"chantier non précisé");P.forEach(p=>{const k=cle(p);if(!by.has(k))by.set(k,[]);by.get(k).push(p)});
-  const th=p=>`<a href="${esc(urls[p.chemin]||"#")}" target="_blank" rel="noopener" title="${esc(CONSO_CAT[p.categorie]+" · "+fr(p.pris_le.slice(0,10))+(p.note?" · "+p.note:""))}"><img loading="lazy" src="${esc(urls[p.chemin]||"")}" alt="${esc(CONSO_CAT[p.categorie])}"><span class="tag ${p.categorie==="conso_sortie"?"out":"in"}">${p.categorie==="conso_sortie"?"Sortie":"Retour"}</span></a>`;
+  const th=p=>`<a href="${esc(urls[p.chemin]||"#")}" target="_blank" rel="noopener" title="${esc(CONSO_CAT[p.categorie]+" · "+fr(p.pris_le.slice(0,10))+(p.note?" · "+p.note:""))}"><img loading="lazy" src="${esc(minis[p.chemin]||"")}" alt="${esc(CONSO_CAT[p.categorie])}"><span class="tag ${p.categorie==="conso_sortie"?"out":"in"}">${p.categorie==="conso_sortie"?"Sortie":"Retour"}</span></a>`;
   let h=`<h3>Entrées et sorties par chantier</h3>`;
   if(wait.length)h+=`<p class="sub">${wait.length} photo${wait.length>1?"s":""} en attente de lecture par Claude.</p>`;
   for(const [c,L] of by){const B=consoBilan(L);
@@ -2805,10 +2802,10 @@ async function loadStockList(nameOf){
 // entrées au dépôt et commandes photographiées (Yannick, Stéphanie, bureau ; 20/11/2026), avec ce que Claude y a lu
 async function depotHtml(){const sb=window.sbClient;
   try{const{data}=await sb.from("photos").select("id,chantier,categorie,chemin,note,pris_le,traite,releve").in("categorie",["conso_entree","commande"]).order("pris_le",{ascending:false}).limit(60);
-    if(!data||!data.length)return"";const u=Object.fromEntries((((await sb.storage.from("photos").createSignedUrls(data.map(p=>p.chemin),3600)).data)||[]).map(x=>[x.path,x.signedUrl]));
+    if(!data||!data.length)return"";const{u,m}=await mgdsMem.photoUrls(sb,data.map(p=>p.chemin));
     const lib={conso_entree:"Entrée en stock",commande:"Commande passée"};
     const ligne=p=>{const R=parseReleve(p.releve);
-      return`<div class="crow"><a href="${esc(u[p.chemin]||"#")}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u[p.chemin]||"")}" alt="${esc(lib[p.categorie])}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;float:left;margin-right:10px"></a>
+      return`<div class="crow"><a href="${esc(u[p.chemin]||"#")}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(m[p.chemin]||"")}" alt="${esc(lib[p.categorie])}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;float:left;margin-right:10px"></a>
         <b>${lib[p.categorie]}</b> · ${fr(p.pris_le.slice(0,10))}${p.chantier?" · "+esc((jobs.get(p.chantier)||{}).client||p.chantier):""}${p.note?`<br><small>${esc(p.note)}</small>`:""}
         <br><small class="sub">${!p.traite?"en attente de lecture par Claude":R?esc([R.articles.map(x=>[x.q,x.u,x.a,x.c].filter(Boolean).join(" ")).join(" · "),R.txt].filter(Boolean).join(" — ")):""}</small></div>`};
     return`<h3 style="margin-top:18px">Entrées au dépôt et commandes</h3>`+data.slice(0,10).map(ligne).join("")+(data.length>10?`<details class="stkph"><summary class="sub">Voir les ${data.length-10} plus anciennes</summary>${data.slice(10).map(ligne).join("")}</details>`:"")}
@@ -5388,6 +5385,7 @@ button.plc{cursor:pointer}
 .dbg{color:#1d6b33;font-weight:600}.dbl{color:#a11d1d;font-weight:600}.dbn{color:var(--muted,#566070)}.dbk{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:8px 0}.dbkc{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line,#d3dae4);border-radius:10px;background:var(--card,#fff)}.dbkc b{font-size:22px}.dbkc small{color:var(--muted,#566070)}.dbkc.g b{color:#1d6b33}.dbkc.l b{color:#a11d1d}.dbx{margin:6px 0}.dbt td{vertical-align:top}.dbc{min-width:140px}.dbbar{position:relative;height:14px;background:var(--sunk,#eef1f5);border-radius:7px;margin-top:4px}.dbbar:before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;border-left:1px solid #8995a5}.dbbar i{position:absolute;top:0;bottom:0;border-radius:7px}.dbbar i.g{left:50%;background:#2f9a4f}.dbbar i.l{right:50%;background:#c0392b}.pvr{border:1px solid var(--line,#d3dae4);border-radius:10px;padding:10px 12px;margin:10px 0}.pvrh{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-bottom:6px}.pvrbad{padding:2px 10px;border-radius:999px;font-weight:600;font-size:14px;background:var(--sunk,#eef1f5)}.pvrbad.g{background:#dff3e4;color:#1d6b33}.pvrbad.o{background:#fdecd2;color:#8a4b00}.pvrbad.r{background:#fbdcdc;color:#a11d1d}.pvrl{display:grid;grid-template-columns:70px minmax(80px,1fr) auto;gap:8px;align-items:center;margin:4px 0}.pvrb{height:10px;border-radius:5px;background:var(--sunk,#eef1f5);overflow:hidden}.pvrb i{display:block;height:100%;background:#7a8ca3}.pvrb i.g{background:#3a9a55}.pvrb i.o{background:#e39a2d}.pvrb i.r{background:#d04545}.pvrv{font-size:14px}.pvrr{color:#a11d1d}@media(max-width:560px){.pvrl{grid-template-columns:60px 1fr}.pvrv{grid-column:1/-1}}
 .thsum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin:4px 0 10px}.thtab{width:100%;border-collapse:collapse;font-size:14px}.thtab td,.thtab th{padding:6px 8px;border-bottom:1px solid var(--line,#d3dae4);text-align:left;vertical-align:top}.thtab .n{text-align:right;white-space:nowrap}.thtab tr.thval td{opacity:.7}.thatl{background:#e08a52;color:#1d2633;border-radius:4px;padding:1px 6px;font-size:13px}.thform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;background:var(--sunk,#e8eff8);border-radius:10px;padding:10px 12px;margin:6px 0 12px}.thform label{display:flex;flex-direction:column;font-size:13px}.thform label.wide{flex:1 1 220px}
 .acalh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}.acalh h3{margin:0}.acrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted)}.acdone{display:flex;gap:6px;align-items:end;flex-wrap:wrap}.acdone label{display:flex;flex-direction:column;font-size:12px}
+.rchl{display:block;font-weight:700;margin:14px 0 6px}#rchq{width:100%;font-size:17px;padding:12px 14px}#rchr ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}#rchr button{display:flex;gap:12px;align-items:center;width:100%;min-height:48px;text-align:left;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:inherit;cursor:pointer}#rchr .rchk{flex:0 0 76px;font-size:13px;font-weight:700;opacity:.75}#rchr .rchn{min-width:0}#rchr small{display:block;opacity:.75;overflow-wrap:anywhere}
 .acal{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0 4px;background:var(--surface)}.acal ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.acal li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:var(--sunk)}.acal li .lnk{justify-self:start;font-weight:700}
 .stkdem .crow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between}.stkdem .crow>div:first-child{flex:1 1 320px}.stkdem .crow select{width:auto;max-width:200px}
 .demcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--sunk);border-radius:8px;padding:8px;margin-top:6px}.demcmd label{display:flex;flex-direction:column;font-size:13px}
@@ -6089,6 +6087,7 @@ window.planRender=planRender;window.PLN_OK=()=>PLN.ok;window.plLoad=plLoad;windo
 <script src="cond.js"></script>
 <script src="sav.js"></script>
 <script src="tresorerie.js"></script>
+<script src="recherche.js"></script>
 <script>
 // mémoire de l'appli sur l'appareil (sw.js, 02/12/2026) : ouverture immédiate ; bandeau quand une nouvelle version est en ligne
 if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});

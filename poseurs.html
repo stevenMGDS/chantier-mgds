@@ -174,6 +174,7 @@ html.embed body{background:transparent}html.embed header.top,html.embed .who{dis
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="memoire.js"></script>
 <script src="outil/shim.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -219,9 +220,11 @@ const poseurs=()=>profils.filter(p=>p.role==="poseur").sort((a,b)=>nameOf(a.id).
 const jobName=id=>{const j=chantiers.get(id);return j?(j.client||id):id};
 const jobShort=id=>jobName(id).split(" - ")[0];
 const addrOf=j=>{const a=(j.adresse||"").trim(),v=(j.ville||"").trim();return a&&v&&a.toLowerCase().includes(v.toLowerCase())?a:[a,v].filter(Boolean).join(", ")};
+let chTable=null;
 async function loadChantiers(){
-  const{data,error}=await sb.from("chantiers").select("id,data");if(error)throw error;
-  chantiers=new Map(data.map(r=>[r.id,r.data||{}]));
+  // gardés sur l'appareil, seuls ceux qui ont changé sont relus (memoire.js, 24/12/2026)
+  if(!chTable){await mgdsMem.pour(me);chTable=mgdsMem.table(sb,"chantiers")}
+  await chTable.lire();chantiers=new Map(chTable.rows(true));
 }
 async function q(p){const{data,error}=await p;if(error)throw error;return data}
 const loadPlanning=(a,b)=>q(sb.from("planning").select("*").gte("jour",a).lte("jour",b).order("jour"));
@@ -330,7 +333,7 @@ async function vStock(v){
     <label class="fld" id="stk-librew" ${stkJob==="__libre"?"":"hidden"}>Quel chantier ? (client, ville, SAV…)<input type="text" id="stk-libre" value="${esc(stkLibre)}" placeholder="ex. SAV Dupont, Saran"></label>
     <label class="fld">Ce que vous prenez ou rapportez (facultatif)<input type="text" id="stk-note" placeholder="ex. 4 silicones blanc, 2 mousses"></label>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">${bt("conso_sortie","Sortie du stock","ce que j'emporte")}${bt("conso_retour","Retour au stock","ce que je rapporte")}</div></div>
-   <div class="box"><h3>Mes dernières photos de stock</h3>${ph.length?`<div class="thumbs">${ph.map(p=>`<button data-photo="${p.id}" aria-label="Voir la photo">${urls[p.chemin]?`<img src="${esc(urls[p.chemin])}" alt="" loading="lazy">`:""}<span class="cap">${p.categorie==="conso_sortie"?"Sortie":"Retour"} · ${esc(p.chantier?jobShort(p.chantier):p.chantier_libre||"")} · ${esc(fmtTs(p.pris_le))}</span></button>`).join("")}</div>`:`<div class="sub">Aucune pour l'instant.</div>`}</div>`;
+   <div class="box"><h3>Mes dernières photos de stock</h3>${ph.length?`<div class="thumbs">${ph.map(p=>`<button data-photo="${p.id}" aria-label="Voir la photo">${urls[p.chemin]?`<img src="${esc(minis[p.chemin])}" alt="" loading="lazy">`:""}<span class="cap">${p.categorie==="conso_sortie"?"Sortie":"Retour"} · ${esc(p.chantier?jobShort(p.chantier):p.chantier_libre||"")} · ${esc(fmtTs(p.pris_le))}</span></button>`).join("")}</div>`:`<div class="sub">Aucune pour l'instant.</div>`}</div>`;
   v._photos=ph;v._urls=urls;
   $("stk-job").addEventListener("change",e=>{stkJob=e.target.value;$("stk-librew").hidden=stkJob!=="__libre";if(stkJob==="__libre")$("stk-libre").focus()});
   $("stk-libre").addEventListener("input",e=>{stkLibre=e.target.value});
@@ -364,17 +367,16 @@ async function renderSheet(){
      <button class="btn ghost" data-hadd="${today()}" data-hjob="${esc(id)}">Noter mes heures</button></div>
    <div class="box"><h3>Fiches du chantier</h3>${docs.length?`<div class="docs">${docs.map(d=>`<div style="display:flex;gap:8px"><button class="btn ghost big" style="text-align:left;flex:1" data-doc="${esc(d.id)}">${d.mt?"📐 Métré tablette : habillages, coloris et coupes":d.type==="Préparation"?"📋 Préparation du chantier":d.type==="Réception"?(d.recep?"✍️ Réception (signée)":"✍️ Faire la réception"):"📄 "+esc(FICHE_L[d.type]||d.type)}${d.mt?"":d.rempli?d.rempli.reste?` <span class="tag o">${d.rempli.reste} case${d.rempli.reste>1?"s":""} vide${d.rempli.reste>1?"s":""}</span>`:' <span class="tag">remplie</span>':""}</button>${!d.mt&&FILL_ON&&FILLABLE[d.type]&&(role==="poseur"||role==="editeur")?`<button class="btn" data-fill="${esc(d.id)}">✏️ Remplir</button>`:""}</div>`).join("")}</div>`:`<p class="sub">Les fiches ne sont pas encore disponibles pour ce chantier.</p>`}</div>
    ${CATS.map(([k,l,hint])=>{const list=ph.filter(p=>p.categorie===k);return`<div class="box"><h3>${l} ${list.length?`<span class="tag b">${list.length}</span>`:""}</h3><div class="sub">${hint}</div>
-     ${list.length?`<div class="thumbs">${list.map(p=>`<button data-photo="${p.id}" aria-label="Voir la photo">${urls[p.chemin]?`<img src="${esc(urls[p.chemin])}" alt="" loading="lazy">`:""}<span class="cap">${esc(fmtTs(p.pris_le))}</span></button>`).join("")}</div>`:""}
+     ${list.length?`<div class="thumbs">${list.map(p=>`<button data-photo="${p.id}" aria-label="Voir la photo">${urls[p.chemin]?`<img src="${esc(minis[p.chemin])}" alt="" loading="lazy">`:""}<span class="cap">${esc(fmtTs(p.pris_le))}</span></button>`).join("")}</div>`:""}
      ${k.startsWith("conso")?`<label class="fld">Ce que vous ${k==="conso_sortie"?"prenez":"rapportez"} (facultatif)<input type="text" id="note-${k}" placeholder="ex. 4 silicones blanc, 2 mousses"></label>`:""}
      <label class="btn big" style="display:block;text-align:center;margin-top:10px">📷 Prendre une photo<input type="file" accept="image/*" capture="environment" hidden data-up="${k}"></label>
      <label class="btn ghost small" style="display:block;text-align:center;margin-top:8px">ou choisir dans la galerie<input type="file" accept="image/*" multiple hidden data-up="${k}"></label></div>`}).join("")}`;
   body._photos=ph;body._urls=urls;
 }
 const fmtTs=t=>{const d=new Date(t);return d.getDate()+" "+MOIS[d.getMonth()]+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+let minis={}; // miniatures des photos affichées
 async function signed(paths){
-  if(!paths.length)return{};
-  const{data}=await sb.storage.from("photos").createSignedUrls(paths,3600);
-  return Object.fromEntries((data||[]).filter(x=>x.signedUrl).map(x=>[x.path,x.signedUrl]));
+  const{u,m}=await mgdsMem.photoUrls(sb,paths);minis={...minis,...m};return u;
 }
 // ouvrir une fiche en lecture dans l'appli (certains ordinateurs téléchargeaient le PDF au lieu de l'afficher)
 document.addEventListener("click",e=>{const b=e.target.closest("[data-doc]");if(!b)return;
@@ -418,10 +420,10 @@ async function envoiPhotos(inp,files){
     toast(`Envoi de la photo ${n+1} sur ${files.length}…`);
     const blob=await shrink(f);if(!blob){toast("Cette photo ne peut pas être lue.");continue}
     const path=`${me}/${id||"libre"}/${cat}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
-    const up=await sb.storage.from("photos").upload(path,blob,{contentType:"image/jpeg",upsert:false});
+    const up=await mgdsMem.photoEnvoie(sb,path,blob);
     if(up.error){toast("Envoi impossible. Vérifiez le réseau et réessayez.");continue}
     const ins=await sb.from("photos").insert({chantier:id,categorie:cat,chemin:path,note,...(C.lib?{chantier_libre:C.lib}:{})});
-    if(ins.error){await sb.storage.from("photos").remove([path]);toast("Envoi impossible. Réessayez.");continue}
+    if(ins.error){await mgdsMem.photoSuppr(sb,path);toast("Envoi impossible. Réessayez.");continue}
     ok++;
   }
   if(ok){toast(ok>1?ok+" photos enregistrées ✓":"Photo enregistrée ✓");if(openId&&openId===id)renderSheet();else render()}
@@ -441,7 +443,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-photo]");i
     const btn=ev.currentTarget;if(btn.dataset.sure!=="1"){btn.dataset.sure="1";btn.textContent="Confirmer la suppression";return}
     const{error}=await sb.from("photos").delete().eq("id",p.id);
     if(error){toast("Suppression impossible.");return}
-    await sb.storage.from("photos").remove([p.chemin]);toast("Photo supprimée.");history.back();
+    await mgdsMem.photoSuppr(sb,p.chemin);toast("Photo supprimée.");history.back();
     setTimeout(()=>openId?renderSheet():render(),50);
   });
 });
@@ -1030,7 +1032,7 @@ async function vGPhotos(v){
   v.innerHTML=`<h2>Photos des chantiers</h2>
    <label class="fld">Chantier<select id="gjob"><option value="">Tous les chantiers</option>${ids.map(i=>`<option value="${esc(i)}" ${i===gJob?"selected":""}>${esc(jobName(i))}</option>`).join("")}</select></label>
    <div class="chips"><button class="chip" data-gcat="" aria-pressed="${!gCat}">Toutes</button>${CATS.map(([k,l])=>`<button class="chip" data-gcat="${k}" aria-pressed="${gCat===k}">${l.replace("Photos ","")}</button>`).join("")}</div>
-   <div data-photos-scope>${ph.length?`<div class="thumbs" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))">${ph.map(p=>`<button data-photo="${p.id}">${urls[p.chemin]?`<img src="${esc(urls[p.chemin])}" alt="" loading="lazy">`:""}<span class="cap">${esc(jobShort(p.chantier))} · ${esc(nameOf(p.poseur))} · ${esc(fmtTs(p.pris_le))}</span></button>`).join("")}</div>`:`<div class="empty">Aucune photo pour le moment.</div>`}</div>`;
+   <div data-photos-scope>${ph.length?`<div class="thumbs" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))">${ph.map(p=>`<button data-photo="${p.id}">${urls[p.chemin]?`<img src="${esc(minis[p.chemin])}" alt="" loading="lazy">`:""}<span class="cap">${esc(jobShort(p.chantier))} · ${esc(nameOf(p.poseur))} · ${esc(fmtTs(p.pris_le))}</span></button>`).join("")}</div>`:`<div class="empty">Aucune photo pour le moment.</div>`}</div>`;
   const sc=v.querySelector("[data-photos-scope]");sc._photos=ph;sc._urls=urls;
   $("gjob").onchange=e=>{gJob=e.target.value;render()};
 }

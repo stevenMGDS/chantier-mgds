@@ -251,7 +251,7 @@ def purge(essai=False):
     le = now.date().isoformat()
     for i in range(0, len(out), 100):
         lot = out[i:i + 100]
-        req("DELETE", "/storage/v1/object/photos", {"prefixes": [p["chemin"] for p, _ in lot]})
+        req("DELETE", "/storage/v1/object/photos", {"prefixes": [c for p, _ in lot for c in (p["chemin"], p["chemin"] + ".m.jpg")]})
         for p, r in lot:
             req("PATCH", f"/rest/v1/photos?id=eq.{int(p['id'])}", {"releve": json.dumps({**r, "photo_supprimee": le}, ensure_ascii=False)},
                 {"Prefer": "return=minimal"})

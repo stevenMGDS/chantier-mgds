@@ -128,7 +128,7 @@ async function recepTel(d,j){const id=openId;let R;
   const garde=()=>{try{localStorage.setItem(cleBrouillon(id,d),JSON.stringify(R))}catch(_){}};
   const urls={};const signe=async ch=>{if(urls[ch])return urls[ch];const r=await sb.storage.from("photos").createSignedUrl(ch,3600);return urls[ch]=r.data&&r.data.signedUrl};
   async function photos(onDone,note){const traiter=async fs=>{for(const f of fs){try{const b=await shrink(f);const ch=`${me}/${id}/fin/${Date.now()}-${Math.random().toString(36).slice(2,7)}.jpg`;
-      const up=await sb.storage.from("photos").upload(ch,b,{contentType:"image/jpeg",upsert:false});if(up.error)throw up.error;
+      const up=await mgdsMem.photoEnvoie(sb,ch,b);if(up.error)throw up.error;
       await sb.from("photos").insert({chantier:id,categorie:"fin",chemin:ch,note:note||null});onDone(ch)}catch(_){toast("Photo non envoyée (réseau ?)")}}garde();dessine()};
     appCam(traiter,{titre:"Photo",repli:()=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.multiple=true;i.onchange=()=>traiter([...i.files]);i.click()}})}
   function dessine(){const c=$f("ftrc");if(!c)return;garde();
@@ -161,7 +161,7 @@ async function recepTel(d,j){const id=openId;let R;
     if(R[k]){const im=new Image();im.onload=()=>x.drawImage(im,0,0,cv.width/dp,180);im.src=R[k]}let on=false;
     const pos=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
     cv.onpointerdown=e=>{on=true;cv.setPointerCapture(e.pointerId);const[a,b]=pos(e);x.beginPath();x.moveTo(a,b)};
-    cv.onpointermove=e=>{if(on){const[a,b]=pos(e);x.lineTo(a,b);x.stroke()}};cv.onpointerup=()=>{on=false;R[k]=cv.toDataURL("image/png");garde()}}
+    cv.onpointermove=e=>{if(on){const[a,b]=pos(e);x.lineTo(a,b);x.stroke()}};cv.onpointerup=()=>{on=false;R[k]=mgdsMem.signature(cv);garde()}}
   let reco=null;
   function lierDictee(){const b=$f("ftmic");if(!b)return;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
     b.onclick=()=>{if(reco){reco.stop();return}reco=new SR();reco.lang="fr-FR";reco.continuous=true;reco.interimResults=true;b.textContent="⏹ Arrêter la dictée";b.classList.add("rec");
