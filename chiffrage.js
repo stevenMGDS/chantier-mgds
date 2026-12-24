@@ -107,7 +107,10 @@ function chfRender(){const el=$("tab-chiffrage");if(!el)return;
 // après la frappe : le curseur a le temps de passer à la case suivante, et un bouton touché juste après une saisie n'est pas remplacé sous le doigt
 let chfDoigt=false,chfAttend=0;
 const chfBientot=()=>{clearTimeout(chfAttend);chfAttend=setTimeout(()=>{if(chfDoigt){chfAttend=setTimeout(chfBientot,30);return}const el=$("tab-chiffrage");if(el&&!el.hidden)chfRender()},0)};
-let chfDoigtT=0;document.addEventListener("pointerdown",()=>{chfDoigt=true;clearTimeout(chfDoigtT);chfDoigtT=setTimeout(()=>{chfDoigt=false},4000)},true);["pointerup","pointercancel"].forEach(k=>document.addEventListener(k,()=>setTimeout(()=>{chfDoigt=false},20),true));
+// une liste déroulante garde le « doigt levé » pour elle : sans ces deux règles il fallait cliquer une 2e fois pour voir le choix pris (Steven, 24/12)
+let chfDoigtT=0;const chfLeve=ms=>{clearTimeout(chfDoigtT);chfDoigtT=setTimeout(()=>{chfDoigt=false},ms)};
+document.addEventListener("pointerdown",e=>{const t=e.target;if(t&&t.closest&&t.closest("select,option,input[type=date],input[type=file]"))return;chfDoigt=true;chfLeve(1500)},true);["pointerup","pointercancel"].forEach(k=>document.addEventListener(k,()=>chfLeve(k==="pointerup"?250:20),true));
+document.addEventListener("click",()=>chfLeve(0),true);document.addEventListener("change",e=>{if(e.target.tagName==="SELECT")chfDoigt=false},true);
 function chfMaj(){if(CHF.open&&DV_BR.has(CHF.open)&&window.fiBrouillon&&chfEtape(PLN.devis.get(CHF.open)||{})==="fiche")fiBrouillon();const el=$("tab-chiffrage");if(el&&!el.hidden)chfBientot()}
 function chfOuvrir(id,sub){const d=PLN.devis.get(id);if(!d)return;CHF.open=id;CHF.form=null;CHF.sub=sub||(chfEtape(d)==="fiche"?"fiche":"prix");const el=$("tab-chiffrage");if(el.hidden)showTab("chiffrage");else chfRender();window.scrollTo(0,0)}
 window.chfRender=chfRender;window.chfMaj=chfMaj;window.chfOuvrir=chfOuvrir;

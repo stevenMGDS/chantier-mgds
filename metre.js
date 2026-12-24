@@ -649,7 +649,7 @@ function imprimer(){const j=jobs.get(S.jid)||{};$m("mtprint").innerHTML=ficheDoc
 // redessin après une cote : attendu jusqu'à la fin du toucher en cours (sinon le bouton touché disparaît sous le doigt)
 let doigt=false,aRedessiner=false;
 function redraw(){if(!S)return;if(doigt){aRedessiner=true;return}majVisuels()}
-addEventListener("pointerdown",()=>{doigt=true},true);
+addEventListener("pointerdown",e=>{const t=e.target;if(t&&t.closest&&t.closest("select,input[type=date],input[type=file]"))return;doigt=true},true);addEventListener("change",e=>{if(e.target.tagName==="SELECT")lache()},true);
 const lache=()=>setTimeout(()=>{doigt=false;if(aRedessiner&&S){aRedessiner=false;majVisuels()}},0);
 addEventListener("click",lache,true);addEventListener("pointercancel",lache,true);addEventListener("pointerup",()=>setTimeout(lache,350),true);
 function majVisuels(){if(!S||!S.mt.prod[S.cur])return;const p=S.mt.prod[S.cur],f=$m("mtfiche");
