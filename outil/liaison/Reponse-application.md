@@ -1,98 +1,97 @@
-# Réponse application — liaison des factures de Marine
+# Réponse application : liaison avec les données de Marine
 
-Rédigé le 23/12/2026 par le Claude de l'application Chantiers MGDS, à la demande de Steven.
-À déposer dans COMPTABILITE > CLAUDEDIRECTION > LIAISON APPLICATION.
+Version 2, 26/12/2026. Remplace celle du 23/12/2026. Répond à la demande de Marine du 23/12.
+À déposer dans COMPTABILITE > CLAUDEDIRECTION > LIAISON APPLICATION, avec `chantiers-application.csv`.
 
-## À savoir d'abord : l'application lit déjà les factures du serveur
+**État : l'import et la prévision de trésorerie ne sont pas encore construits.** Les noms de colonnes ci-dessous sont proposés, à confirmer par Steven et par l'essai des 24 factures. Ce qui existe déjà est décrit aux points A, B et D.
 
-L'application lit déjà toute seule les factures que Marine enregistre dans CLAUDEDIRECTION :
-- « 2026. Factures fournisseurs », avec un sous-dossier par fournisseur ;
-- « Factures de vente prodevis ».
+## A) Adresse et écrans que le compte de Marine peut modifier
 
-Pour chaque PDF, elle lit le fournisseur, le n° de facture, la date, la TVA, le TTC, l'échéance, le mode de paiement et le chantier cité. Elle le range ensuite dans Direction > Trésorerie > À payer.
+Adresse : https://chantiers-mgds.netlify.app
 
-**La liaison la plus simple ne demande donc aucun fichier de données.** Il suffit que le Claude de Marine enregistre chaque facture reçue sur service.comptabilite (le PDF) dans « 2026. Factures fournisseurs/<FOURNISSEUR>/ ». L'application fait le reste au passage suivant.
+| Écran | Ce que Marine peut modifier |
+|---|---|
+| Direction > Trésorerie > À payer | échéance, fournisseur, nature (Facture / Proforma / Traite), chantier, TTC, payée le, payée par, note, Calcul 1, Calcul 2 |
+| Direction > Trésorerie > À encaisser | échéance, réglée le, note, Calcul 1, Calcul 2 |
+| Direction > Trésorerie > Charges fixes | montants, montants par mois, jour, case « passé », import Excel ou CSV |
+| Direction > Trésorerie > Banque | solde et date du solde, import d'un relevé CSV ou OFX, classement et rapprochement |
+| Direction > Achats | affectation d'un achat à un chantier, achats prévus |
+| Direction > Rentabilité | prix de vente, s'il n'a pas été lu dans le devis |
+| Chantiers, planning, alertes | comme toute l'équipe |
 
-Le fichier de données proposé (Temps 1) ne sert qu'à apporter ce que le PDF ne dit pas : chantier choisi par Marine, « à vérifier », répartition sur plusieurs chantiers, déjà payé.
+La HT et la TVA d'une facture sont affichées mais pas modifiables aujourd'hui.
 
-## A) Adresse et écrans modifiables par le compte de Marine
+## B) Champs d'une facture fournisseur
 
-- Adresse : https://chantiers-mgds.netlify.app (connexion avec son compte de l'application).
-- L'onglet **Direction** est ouvert à Steven, Marine et Stéphanie seulement.
-  - **Trésorerie** : Prévision, À payer, À encaisser, Charges fixes, Banque.
-    - En vue tableur, Marine peut modifier : échéance, fournisseur, nature (Facture / Proforma / Traite), chantier, TTC, payée le, payée par, note, Calcul 1 et Calcul 2.
-    - Elle peut aussi importer un relevé bancaire (CSV / OFX) et les charges fixes (Excel).
-  - **Achats** : À affecter (affecter une ligne d'achat à un chantier, au stock ou aux frais généraux), Déboursés (achats prévus modifiables), Prix d'achat, Analyses.
-  - **Rentabilité** : prix de vente d'un chantier, s'il n'a pas été lu dans le devis.
-- Les autres onglets (chantiers, planning, alertes) sont communs à l'équipe.
+Table `treso_echeances` : une ligne par facture, un identifiant `id` et une fiche `data`.
 
-## B) Champs d'une facture fournisseur (nom exact dans l'application)
-
-Les factures sont stockées une par ligne : table `treso_echeances`, colonne `data`.
-
-| Champ | Contenu | Rempli par |
+| Champ | Contenu | Qui le remplit |
 |---|---|---|
-| `sens` | `sortie` (fournisseur) ou `entree` (client) | lecture |
-| `tiers` | fournisseur lu (nom du dossier fournisseur, sinon en-tête de la facture) | lecture |
-| `tiers_m` | fournisseur corrigé par Marine, qui passe avant `tiers` | Marine |
+| `sens` | `sortie` pour un fournisseur, `entree` pour un client | lecture du PDF |
+| `source` | `facture` quand la ligne vient d'un PDF | lecture |
+| `tiers` | fournisseur lu | lecture |
+| `tiers_devine` | vrai si le fournisseur a été déduit : à contrôler | lecture |
+| `tiers_m` | fournisseur corrigé, qui passe avant `tiers` | Marine |
 | `ref` | n° de facture | lecture |
-| `date` | date de facture (AAAA-MM-JJ) | lecture |
-| `echeance` | date d'échéance (AAAA-MM-JJ) ; `echeance_estimee` = true si calculée | lecture / Marine |
-| `ttc`, `tva` | montants (HT = TTC − TVA). Avoir = montants négatifs | lecture / Marine |
-| `mode` | mode de paiement prévu : LCR, Virement, Prélèvement, Traite, Chèque… | lecture |
+| `date` | date de facture, AAAA-MM-JJ | lecture |
+| `echeance` | date d'échéance, AAAA-MM-JJ | lecture, Marine |
+| `echeance_estimee` | vrai si l'échéance n'était pas écrite (30 jours fin de mois) | lecture |
+| `ttc`, `tva` | montants. Le HT n'est pas enregistré : HT = TTC - TVA. Avoir = montants négatifs | lecture ; Marine pour le TTC |
 | `type` | `facture` ou `avoir` | lecture |
-| `nature` | Facture, Proforma ou Traite | Marine |
-| `chantier` | code chantier (colonne `code_chantier` du point C), ou `-` pour frais généraux | lecture des références / Marine |
-| `devis_cites` | n° de devis trouvés dans la facture | lecture |
-| `statut` | `payee` quand Marine a noté le paiement ; vide = en attente | Marine uniquement |
-| `paye_le`, `mode_paye`, `paye_par` | date, mode et auteur du paiement | Marine uniquement |
-| `note`, `calc1`, `calc2` | colonnes libres du tableur | Marine |
-| `doc`, `taille` | chemin du PDF sur le serveur et taille (sert à éviter les doublons) | lecture |
+| `nature` | `Facture`, `Proforma`, `Traite` ; vide = facture | Marine |
+| `mode` | mode prévu : LCR, Traite, Virement, Prélèvement, Chèque, Carte | lecture |
+| `refs`, `devis_cites` | références et n° de devis trouvés dans le PDF | lecture |
+| `chantier` | code du point C, ou `-` = aucun chantier | Marine ; sinon proposé d'après les références |
+| `statut` | vide = en attente, `payee`, `annulee` | Marine pour `payee` |
+| `paye_le`, `mode_paye`, `paye_par` | date, mode et auteur du paiement | Marine |
+| `note`, `calc1`, `calc2` | colonnes libres | Marine |
+| `manuel` | vrai si l'échéance ou le TTC a été corrigé : la lecture ne l'écrase plus | application |
+| `ok`, `etat` | facture lue en entier ou non ; raison (par exemple `scan`) | lecture |
+| `doc`, `taille`, `v`, `lu_le` | PDF, taille, version et date de lecture | lecture |
+| `doublon`, `hors_direction` | ligne écartée de la prévision | lecture |
+
+Il n'existe pas encore de champ pour : n° de commande, « à vérifier », répartition sur plusieurs chantiers, « déjà payé inconnu », lien entre une pro forma et sa facture.
 
 ## C) Liste des chantiers
 
-Voir le fichier joint **chantiers-application.csv** (67 chantiers, colonnes `code_chantier ; nom ; numero_devis ; statut`).
-- Le `code_chantier` est en général le n° de devis (D + 9 chiffres). Quelques chantiers ont un code en lettres (SMBL-CHEVRE, SCI-HOURY…).
-- Tous sont « en cours » : un chantier rangé dans Z.TERMINÉS sur le serveur sort de l'application.
-- La liste change chaque jour : elle sera redonnée à chaque compte rendu.
+Fichier joint `chantiers-application.csv`, contrôlé le 26/12/2026 : 67 chantiers, tous « en cours ».
+Colonnes : `code_chantier ; nom ; numero_devis ; statut`. Six chantiers n'ont pas de n° de devis.
+Un chantier rangé dans Z.TERMINÉS sort de l'application. La liste change : la reprendre avant chaque préparation.
 
-## D) Dossiers du serveur lus, horaires, doublons
+## D) Dossiers lus et doublons
 
-- **Dossiers lus** : dans CLAUDEDIRECTION, seulement les sous-dossiers « …Factures fournisseurs » et « …Factures de vente… ». Les autres dossiers de CLAUDEDIRECTION ne sont pas lus, y compris LIAISON APPLICATION pour l'instant.
-- **Horaires** : du lundi au vendredi.
-  - L'iMac recopie les PDF nouveaux ou modifiés à 7 h 37, 12 h 37 et 19 h 37.
-  - L'application les lit à 12 h 27 et 18 h 27.
-  - Une facture enregistrée le matin apparaît donc en général dans l'après-midi.
-- **Doublons**, à trois niveaux :
-  1. l'iMac ne recopie jamais un fichier déjà envoyé (registre : chemin, taille, date) ;
-  2. chaque PDF a un identifiant fixe tiré de son chemin, si bien qu'une relecture met à jour la même ligne sans en créer une autre. Une facture déplacée garde sa ligne (même sens, même nom, même taille) ;
-  3. la même facture sous deux noms est marquée « doublon », sortie de la prévision et signalée à Marine.
-- Ce que Marine a corrigé ou noté à la main (payée, chantier, fournisseur, montant) n'est jamais écrasé par une relecture.
+- Dossiers de CLAUDEDIRECTION : seulement ceux dont le nom contient « Factures fournisseurs » ou « Factures de vente ». LIAISON APPLICATION n'est pas encore recopié.
+- Recopie par l'iMac en semaine à 8 h 37, 12 h 37 et 19 h 37. Lecture par l'application vers 12 h 27 et 18 h 27. Les deux tâches sont en pause pendant les congés, jusqu'au 4 janvier 2027.
+- Un PDF déjà envoyé et non modifié n'est pas renvoyé. Un PDF garde toujours la même ligne.
+- Une même facture de vente sous deux noms est signalée en doublon. Ce contrôle n'existe pas encore pour les fournisseurs : l'import l'apportera (même fournisseur et même numéro).
 
-## E) Où l'application enregistre, et import
+## E) Import : proposition
 
-- Données : base Supabase de l'application, table `treso_echeances` (une ligne par facture ou échéance). Les PDF recopiés sont dans le stockage `compta`.
-- Il n'existe pas aujourd'hui d'import de fichier de données pour les factures : l'application lit les PDF. Il existe déjà un import Excel ou CSV pour les charges fixes et pour les relevés bancaires.
-- **Proposition (Temps 1), qui reprend vos règles :**
-  - Le Claude de Marine dépose dans LIAISON APPLICATION/a-importer/ un fichier daté `factures-AAAA-MM-JJ-HHMM.csv`, séparateur `;`, encodage UTF-8, une ligne par facture, ou une ligne par chantier en cas de répartition.
-  - Colonnes : `fournisseur ; numero_facture ; date_facture ; echeance ; ht ; tva ; ttc ; type (facture/avoir) ; nature ; mode_paiement ; numero_devis ; montant_ht_chantier ; a_verifier ; deja_paye ; date_paiement ; fichier_pdf ; commentaire`.
-  - L'iMac le recopie avec les factures.
-  - Au passage suivant, l'application :
-    - rapproche chaque ligne de la facture PDF (même fournisseur + même n° = une seule ligne) ;
-    - complète seulement ce qui est vide ;
-    - met « à vérifier » en évidence dans le tableur, et ne compte pas la ligne dans la marge du chantier tant que Marine ne l'a pas validée ;
-    - traite `deja_paye` vide comme inconnu ;
-    - quand `numero_devis` est vide, propose le chantier lu, à confirmer ;
-    - répartit le HT entre plusieurs chantiers.
-  - L'application ne supprime rien et ne note jamais « payé » : le paiement reste à Marine.
-  - Elle dépose un compte rendu `compte-rendu-AAAA-MM-JJ-HHMM.csv` (ligne, résultat : importée / complétée / refusée, raison) dans le stockage, que l'iMac ramène dans LIAISON APPLICATION/comptes-rendus/.
-- **Temps 2 (écriture directe)** : pas recommandé pour l'instant. Il faudrait donner une clé au Claude de Marine, ce qui va contre la règle « aucun mot de passe ni clé ». Le Temps 1 couvre le besoin sans clé, avec une trace et sans risque.
+**Aucun import de factures n'existe aujourd'hui.** Il existe seulement pour les relevés bancaires et les charges fixes.
 
-## Essai sur les 24 factures
+Fonctionnement proposé :
+1. Le Claude de Marine dépose un fichier dans LIAISON APPLICATION.
+2. Marine ouvre ce fichier depuis Direction > Trésorerie > Importer. Elle n'attend pas l'iMac.
+3. L'application montre d'abord un aperçu, sans rien écrire : nouvelle, complétée, déjà connue, à vérifier, refusée avec la raison.
+4. Marine valide. Chaque ligne laisse une trace et l'import entier peut être annulé.
 
-**Pas encore fait.** Le fichier d'essai est sur le serveur, dans LIAISON APPLICATION, un dossier que l'iMac ne recopie pas. L'application ne l'a donc pas reçu.
+Règles : même fournisseur et même numéro = une seule ligne ; seules les cases vides sont complétées ; un écart avec une valeur déjà présente est montré, jamais remplacé tout seul ; `deja_paye` ne marque jamais une facture payée ; `a_verifier` = oui tient la ligne hors de la marge du chantier ; plusieurs chantiers = une ligne par chantier avec son montant HT.
 
-Pour le faire :
-1. Steven ajoute une ligne à la consigne de l'iMac : il recopie aussi le dossier LIAISON APPLICATION (CSV, XLSX et PDF, nouveaux seulement) et ramène les comptes rendus.
-2. L'essai se fait sur une copie : lecture du fichier, rapprochement avec les factures déjà connues, compte rendu ligne par ligne, **sans rien écrire dans les données réelles**.
-3. Le résultat est ajouté à ce document.
+### Format commun
+CSV en UTF-8, séparateur `;`, dates AAAA-MM-JJ, montants avec une virgule et sans symbole €. Case inconnue = vide, jamais 0. Oui / non en toutes lettres.
+Chaque fichier se termine par `a_verifier ; question`.
+
+| Fichier | Colonnes |
+|---|---|
+| `factures-AAAA-MM-JJ.csv` | `fournisseur ; numero_facture ; numero_commande ; numero_devis ; code_chantier ; type (facture, acompte, avoir) ; date_facture ; echeance ; ht ; tva ; ttc ; mode_paiement ; montant_ht_chantier ; deja_paye ; date_paiement ; fichier_pdf` |
+| `proformas-AAAA-MM-JJ.csv` | `fournisseur ; numero_proforma ; numero_commande ; numero_devis ; code_chantier ; ht ; tva ; ttc ; date_a_payer ; date_paiement ; date_livraison ; facture_recue ; numero_facture ; date_facture ; fichier_pdf` |
+| `echeancier-clients-AAAA-MM-JJ.csv`, une ligne par échéance | `numero_devis ; code_chantier ; libelle ; evenement (commande, livraison, pose, situation, reception, date) ; date_prevue ; pourcentage ; ttc ; taux_tva ; numero_facture ; montant_regle ; date_reglement ; sous_traitance ; retenue_garantie` |
+| `fournisseurs-AAAA-MM-JJ.csv` | `fournisseur ; condition (commande, livraison, 30 jours, traite) ; tva (France, hors taxe) ; delai_facture_jours` |
+| `charges-AAAA-MM-JJ.csv` | `mois (AAAA-MM) ; total` : un seul total par mois, aucun salaire, aucun nom |
+
+Écriture directe (temps 2) : non retenue pour l'instant, car il faudrait confier une clé.
+
+## Essai des 24 factures
+
+**Pas fait.** Le fichier est sur le serveur, dans un dossier que l'application ne reçoit pas, et il n'était pas joint au mail du 23/12.
+Dès que Steven l'a transmis, l'essai se fait sur une copie : aperçu ligne par ligne, rapprochement avec les factures déjà connues, aucune écriture dans les données réelles. Le résultat sera ajouté ici.
