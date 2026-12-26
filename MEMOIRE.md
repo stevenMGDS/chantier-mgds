@@ -43,7 +43,7 @@ le 09/11 par une fusion à trois voies (commit « Fusion des travaux des autres 
 - Publication : `npx netlify-cli deploy` échoue (« Project not found ») ; publier par l'API :
   `POST /api/v1/sites/72a370ca-216f-42d6-9af6-905d2842708d/deploys?title=…` avec un zip (`Content-Type: application/zip`).
   Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html memoire.js recherche.js chiffrage.js chiffrage-fiche.js chiffrage-dossier.js mgds-logo.png mgds-showroom.jpg metre.js fiches-tel.js
-  fiches-bureau.js rs.js cond.js sav.js tresorerie.js treso-achats.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
+  fiches-bureau.js rs.js cond.js sav.js tresorerie.js treso-achats.js treso-plans.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
   outil/shim.js et le dossier croquis/ (A0…N4.png de la réception de support).
   Dossier publié : index.html, memoire.js (SANS LUI l'appli ne démarre pas, poseurs compris), recherche.js, chiffrage.js, chiffrage-fiche.js (SANS EUX l'onglet Chiffrage reste vide) et chiffrage-dossier.js (dossier client), mgds-logo.png, mgds-showroom.jpg, poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
   manifest.json, manifest-poseurs.json, icon.svg, icon-180.png, icon-512.png, outil/shim.js (rien d'autre de outil/).
@@ -166,6 +166,12 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   du chantier se coche à la confirmation. Les charges fixes restent pointées « passé » toutes seules. 
 - **26/12/2026 (charges fixes, règle de Steven « Oui mais il faut avoir le détail si on clique dessus », PAS PUBLIÉ)** — Un seul total par mois dans la prévision et dans « Charges fixes », le détail au clic
   (lignes conservées : montant du mois et « passé » modifiables dans le détail ; ajout, renommage et import repliés dessous). Salaires toujours en une ligne globale.
+- **26/12/2026 (Trésorerie prévisionnelle, étape 2, PAS PUBLIÉE)** — Nouveau fichier treso-plans.js (à mettre dans le zip) : vue « Échéancier clients ». Échéancier calculé tout seul pour chaque
+  chantier signé (40 % commande / 60 % livraison = pose + 7 j ; ou les conditions du devis : 10/40/30/20, virement 30 j) ; suit le planning ; les factures lues remplacent les échéances ; une étape cochée au suivi
+  couvre une facture non lue. treso_plans ne garde que ce qui est changé à la main (parts, situations, taux, sous-traitance, retenue libérée un an après réception). Posé non facturé ou sans date = affiché, hors prévision.
+  Taux de TVA et conditions lus sur le devis signé : direction.vente_<id>.data.tva [[taux, ht, tva]] et .regl (58 chantiers remplis le 26/12, HT juste au centime ; outil/rentabilite.py recap_devis, déposé,
+  le fait pour les nouveaux ; mémoire « recap|… » dans outil/cache/rentabilite.json). Solde bancaire : bouton « toujours exact aujourd'hui », historique dans treso_comptes.data.histo.
+  L'ancien calcul « TTC ≈ HT × 1,1 » est supprimé. Reste : import de l'échéancier, des conditions fournisseurs et des charges (CSV de Marine), étape 3 (12 semaines, TVA au mois), étape 4 (simulation).
 - **26/12/2026 (Archivage, Steven : « pas besoin de validation pour la suppression, ne pas nous ajouter de tâches »)** — outil/archivage.py (déposé) lancé par la tâche cloud « Archivage appli MGDS »
   (mardi et vendredi 13 h 41). Preuve exigée : même md5 que l'original sur le serveur (documents/serveur/_empreintes.json, fait par l'iMac avec outil/empreintes.py, moins de 4 jours).
   Photos de plus de 500 Ko ramenées à 1600 px (une photo témoin d'abord) ; transit vers-serveur-fait de plus de 14 jours et documents que l'appli ne cite plus (chantier terminé) retirés.

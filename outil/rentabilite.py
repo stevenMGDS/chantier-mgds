@@ -89,11 +89,48 @@ def memo(genre, chemin, calcul):
     return r
 
 
+def recap_devis(t):
+    """TVA par taux et conditions de règlement du récapitulatif du devis (échéancier client, Steven 26/12/2026) :
+    {"tva": [[taux, ht, tva], …], "regl": "40 % à la commande, le solde…"} ; None si le HT ne se retrouve pas (jamais deviné)"""
+    t = t.replace("\xa0", " ").replace("\u202f", " ")
+    ht, M = total_devis(t), r"(-?\d[\d ]*,\d\d)"
+    if ht is None: return None
+    B = [(float(a.replace(",", ".")) / 100, nombre(m)) for a, m in re.findall(r"Total TVA\s*\d+\s*\(\s*([\d.,]+)\s*%?\s*\)\s*=\s*" + M, t)]
+    B = [(a, m) for a, m in B if m and a]
+    L = [[a, round(m / a, 2), m] for a, m in B]
+    if len(L) == 1: L[0][1] = ht if abs(L[0][1] - ht) <= max(2, abs(ht) * .001) else L[0][1]
+    ecart = round(ht - sum(x[1] for x in L), 2)
+    if not L:
+        ttc = re.findall(M + r"\s*€?\s*Total TTC|Total TTC\s*:?\s*" + M, t)
+        if not ttc or abs(nombre(ttc[-1][0] or ttc[-1][1]) - ht) > 1: return None
+        L = [[0, ht, 0]]
+    elif abs(ecart) > max(2, abs(ht) * .001): return None
+    elif ecart: L[-1][1] = round(L[-1][1] + ecart, 2)
+    m = re.findall(r"R[ée]glement\s*:\s*([\s\S]{0,130})", t)
+    regl = re.split(r"Acompte demand|Montant HT|Total TVA", m[-1])[0] if m else ""
+    return {"tva": L, "regl": " ".join(regl.split())}
+
+
 def devis_ht(chemin):
     def calc():
-        try: return total_devis(texte(chemin))
+        try: t = texte(chemin)
         except Exception: return None
+        try: CACHE["recap|" + chemin] = {"s": taille(chemin), "r": recap_devis(t)}
+        except Exception: pass
+        return total_devis(t)
     return memo("devis", chemin, calc)
+
+
+def recap_vente(ids, vente):
+    """récapitulatif de tous les devis du chantier, s'ils se lisent tous (sans rien télécharger de plus)"""
+    R = [(CACHE.get("recap|" + i) or {}).get("r") for i in ids]
+    if not R or None in R: return {}
+    T = {}
+    for x in R:
+        for a, h, m in x["tva"]: o = T.setdefault(a, [a, 0, 0]); o[1] = round(o[1] + h, 2); o[2] = round(o[2] + m, 2)
+    if abs(sum(o[1] for o in T.values()) - vente) > 1: return {}
+    gros = max(R, key=lambda x: sum(y[1] for y in x["tva"]))
+    return {"tva": sorted(T.values()), "regl": gros["regl"]}
 
 
 def texte(doc_id):
@@ -323,11 +360,11 @@ def main(essai):
         par_num = {}
         for d in docs:
             if d.get("type") == "Devis": par_num[num_devis(d.get("name")) or d["id"]] = d
-        vente, srcs, rates = 0.0, [], []
+        vente, srcs, rates, lus = 0.0, [], [], []
         for k, d in par_num.items():
             v = devis_ht(d["id"])
             if v is None: rates.append(d.get("name") or k)
-            else: vente += v; srcs.append({"doc": d.get("name") or k, "ht": round(v, 2)})
+            else: vente += v; srcs.append({"doc": d.get("name") or k, "ht": round(v, 2)}); lus.append(d["id"])
         c = LIENS.get(r["id"]) or {}; dos = c.get("chemin") or c.get("dossier") or ""
         # devis signé scanné (illisible) : on lit le dernier devis PDF des dossiers OFFRE MGDS / DEVIS SIGNÉ de l'affaire, recopiés
         # par l'iMac dans documents/serveur/<dossier>/… (Steven, 30/11/2026 : « autant d'alertes ») ; le plus récent qui se lit
@@ -355,7 +392,7 @@ def main(essai):
             illis.append({"chantier": r["id"], "client": r["data"].get("client", ""), "fichiers": rates, "partiel": bool(srcs)})
         if essai: continue
         if srcs and not old.get("man"):
-            req("POST", "/rest/v1/direction", {"id": "vente_" + r["id"], "data": {"kind": "vente", "ht": round(vente, 2), "devis": srcs, "illisibles": rates, "le": le}},
+            req("POST", "/rest/v1/direction", {"id": "vente_" + r["id"], "data": {"kind": "vente", "ht": round(vente, 2), "devis": srcs, "illisibles": rates, "le": le, **(recap_vente(lus, vente) if len(lus) == len(srcs) else {})}},
                 {"Prefer": "resolution=merge-duplicates"})
         if arcs:
             req("POST", "/rest/v1/direction", {"id": "achat_" + r["id"], "data": {"kind": "arcs", "arcs": arcs, "le": le}},
