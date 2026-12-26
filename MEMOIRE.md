@@ -43,7 +43,7 @@ le 09/11 par une fusion à trois voies (commit « Fusion des travaux des autres 
 - Publication : `npx netlify-cli deploy` échoue (« Project not found ») ; publier par l'API :
   `POST /api/v1/sites/72a370ca-216f-42d6-9af6-905d2842708d/deploys?title=…` avec un zip (`Content-Type: application/zip`).
   Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html memoire.js recherche.js chiffrage.js chiffrage-fiche.js chiffrage-dossier.js mgds-logo.png mgds-showroom.jpg metre.js fiches-tel.js
-  fiches-bureau.js rs.js cond.js sav.js tresorerie.js treso-achats.js treso-plans.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
+  fiches-bureau.js rs.js cond.js sav.js tresorerie.js treso-achats.js treso-plans.js treso-prev.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
   outil/shim.js et le dossier croquis/ (A0…N4.png de la réception de support).
   Dossier publié : index.html, memoire.js (SANS LUI l'appli ne démarre pas, poseurs compris), recherche.js, chiffrage.js, chiffrage-fiche.js (SANS EUX l'onglet Chiffrage reste vide) et chiffrage-dossier.js (dossier client), mgds-logo.png, mgds-showroom.jpg, poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
   manifest.json, manifest-poseurs.json, icon.svg, icon-180.png, icon-512.png, outil/shim.js (rien d'autre de outil/).
@@ -166,6 +166,14 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   du chantier se coche à la confirmation. Les charges fixes restent pointées « passé » toutes seules. 
 - **26/12/2026 (charges fixes, règle de Steven « Oui mais il faut avoir le détail si on clique dessus », PAS PUBLIÉ)** — Un seul total par mois dans la prévision et dans « Charges fixes », le détail au clic
   (lignes conservées : montant du mois et « passé » modifiables dans le détail ; ajout, renommage et import repliés dessous). Salaires toujours en une ligne globale.
+- **26/12/2026 (Trésorerie prévisionnelle, étapes 3 et 4, PAS PUBLIÉES)** — Nouveau fichier treso-prev.js (à mettre dans le zip) : une seule liste de mouvements à venir (tresoPrev.tout), dont partent la courbe de
+  12 semaines, la TVA et la simulation. En haut de la prévision : semaines sous zéro, point bas, solde à 12 semaines, et la liste de ce qui n'est PAS compté. TVA (vue « TVA », réglages treso_reglages id « tva ») :
+  collectée à l'encaissement au taux du chantier, déductible sur vraie facture seulement (sinon 14 j après livraison), acompte puis finale comptés une fois ; 4e trimestre 2026 puis au mois dès janvier 2027
+  (acceptation des impôts à cocher), paiement le 20, crédit reporté ; le crédit estimé du 4e trimestre n'est JAMAIS reporté (factures incomplètes) : Marine saisit le crédit au 1er janvier.
+  ARC validés : condition de chaque fournisseur (vue Pro forma, « Conditions des fournisseurs », treso_reglages « four_<NOM> » {nom, condition, jours, tva, plafond, note}) : réglée, sinon délai constaté sur ses
+  factures, sinon à la commande ; fournisseur inconnu 45 j ; Keller et Ceyssens payés HT. Déjà facturé ou en pro forma = déduit. Plafond d'encours (K-Line, montant en base) : factures ouvertes + livraisons à venir ;
+  le dépassement est compté payé à la commande (à confirmer par Steven) ; Technal : sans limite. Livraison dépassée de plus de 14 j et pas cochée = hors prévision, signalée.
+  Simulation (vue « Simulation ») : acompte %, solde avant la pose, fournisseurs plus tard, clients en retard ; n'écrit rien. Acompte conseillé par devis en attente = achats TTC ÷ devis TTC. Remplace tvaTrimestres, tvaPrev, arcPrev.
 - **26/12/2026 (Trésorerie prévisionnelle, étape 2, PAS PUBLIÉE)** — Nouveau fichier treso-plans.js (à mettre dans le zip) : vue « Échéancier clients ». Échéancier calculé tout seul pour chaque
   chantier signé (40 % commande / 60 % livraison = pose + 7 j ; ou les conditions du devis : 10/40/30/20, virement 30 j) ; suit le planning ; les factures lues remplacent les échéances ; une étape cochée au suivi
   couvre une facture non lue. treso_plans ne garde que ce qui est changé à la main (parts, situations, taux, sous-traitance, retenue libérée un an après réception). Posé non facturé ou sans date = affiché, hors prévision.

@@ -166,4 +166,4 @@ document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.c
   if(D.ta==="repris"){const a=T.achats.get(D.id);await putAchat(D.id,{...a,acompte_repris:D.v==="1"})}
   if(D.ta==="delier"){const a=T.achats.get(D.id);if(await putAchat(D.id,{...a,factures:[],acompte_repris:null}))for(const f of a.factures||[]){const z={...T.ech.get(f)};delete z.achat;await C().putEch(f,z)}}
   C().draw()});
-return{du,horsMarge,nb,alertes,html:v=>v==="import"?htmlImport():htmlPro(),analyse,csv,_:A,annuler}})();
+return{four,memeF,du,horsMarge,nb,alertes,html:v=>v==="import"?htmlImport():htmlPro(),analyse,csv,_:A,annuler}})();

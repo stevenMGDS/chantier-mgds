@@ -68,13 +68,17 @@ function calc(id){const j=jobs.get(id),s=T().plans.get(id)||{},L=(index().M.get(
     else{let p="",o="";if(j.fourniture){p=vu("livre")||vu("livprev");o="livraison"}else if(poseF){p=poseF;o="pose faite"}else{try{const P=posePrevue(id,j);p=P&&P.d||"";o=P?"pose "+P.src:""}catch(_){}}
       if(e==="retenue"){const x=vu("recep")||p;if(x){d=C().plusJ(x,365);w="un an après la réception"}else w="date de pose inconnue"}
       else if(!p)w=j.fourniture?"date de livraison inconnue":"date de pose inconnue";else if(poseF&&e!=="retenue"){w="posé : à facturer"}else{d=C().plusJ(e==="reception"&&vu("recep")||p,+l.delai||7);w=o+` + ${+l.delai||7} jours`}}
-    l.d=d&&d<t0?C().plusJ(t0,7):d;l.pourquoi=w+(d&&d<t0?", dépassée : comptée la semaine prochaine":"")}
+    l.base=e==="livraison"&&!l.date?(j.fourniture?vu("livre")||vu("livprev"):(()=>{try{const P=posePrevue(id,j);return P&&P.d||""}catch(_){return""}})()):"";l.d=d&&d<t0?C().plusJ(t0,7):d;l.pourquoi=w+(d&&d<t0?", dépassée : comptée la semaine prochaine":"")}
   // avancé par MGDS : réglé par le client moins payé aux fournisseurs
   const pf=payes().get(id)||0;
   const suiviR=out.some(l=>l.suivi==="réglé"),prevu=ttc==null?null:r2(out.reduce((t,l)=>t+(l.prevu||0),0));
   return{id,j,s,bases,oT,oH,ht,ttc,L,lignes:out,fact,reg,prevu,suiviR,pf:r2(pf),solde:suiviR&&!reg?null:r2(reg-pf),pq,propre:!!s.lignes}}
 const actifs=()=>[...jobs].filter(([id,j])=>!done(j)&&!sd(j,"paye")).map(([id])=>id);
-function prev(){const O=[];for(const id of actifs()){const c=calc(id);for(const l of c.lignes)if(l.prevu>0&&l.d)O.push({id:"plan_"+id+"_"+l.id,date:l.d,sens:"entree",montant:l.prevu,tiers:c.j.client,type:l.libelle.toLowerCase()+" à facturer",estime:1,chantier:id})}return O}
+function prev(o){const O=[],t0=today();for(const id of actifs()){const c=calc(id),L=c.lignes.map(l=>({...l}));
+  // simulation : autre acompte (chantiers dont l'acompte n'est pas facturé), solde payé avant la pose
+  if(o&&o.ac!=null&&o.ac!==""&&c.ttc!=null){const a=L.find(l=>l.evenement==="commande"&&l.prevu&&!l.fact),b=[...L].reverse().find(l=>l!==a&&l.id!=="ret"&&l.prevu);if(a&&b){const n=Math.min(a.prevu+b.prevu,r2(c.ttc*o.ac/100));b.prevu=r2(b.prevu+a.prevu-n);a.prevu=n}}
+  if(o&&o.av!=null&&o.av!=="")for(const l of L)if(l.base&&l.d){const x=C().plusJ(l.base,-o.av);l.d=x<t0?t0:x}
+  for(const l of L)if(l.prevu>0&&l.d)O.push({id:"plan_"+id+"_"+l.id,date:l.d,sens:"entree",montant:l.prevu,tiers:c.j.client,type:l.libelle.toLowerCase()+" à facturer",estime:1,chantier:id,tx:(c.ttc-c.ht)/c.ttc})}return O}
 async function put(id,data){data={...data,maj:today(),par:me||""};const{error}=await window.sbClient.from("treso_plans").upsert({id,data,maj_le:new Date().toISOString()});if(error){toast("Non enregistré : "+error.message);return false}T().plans.set(id,data);return true}
 // ---- écran ----
 const court=j=>String(j.client||"").split(" - ")[0],TX=[["0.055","5,5 %"],["0.1","10 %"],["0.2","20 %"],["0","0 %"]];
@@ -111,4 +115,4 @@ document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.c
   if(a==="oter")s.lignes=nv(c).filter(l=>l.id!==D.l);if(a==="defaut"){if(!confirm("Remettre l'échéancier habituel pour ce chantier ?")){b.disabled=false;return}delete s.lignes}
   if(a==="taux")s.bases=[...(c.bases.length?c.bases.map(({tva,...b})=>b):[{taux:.1,ht:""}]),{taux:.055,ht:0}];if(a==="otaux")s.bases=c.bases.filter((_,i)=>i!==+D.i);if(a==="bon")s.confirme=true;
   await put(D.id,s);C().draw()});
-return{calc,prev,html,nb,alertes,index}})();
+return{actifs,calc,prev,html,nb,alertes,index}})();
