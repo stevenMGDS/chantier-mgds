@@ -1,0 +1,40 @@
+Ajoute ce point 7 à la consigne de la tâche planifiée « Synchronisation serveur ↔ appli Chantiers » (sans rien changer d'autre), puis réactive la tâche si elle est en pause.
+
+7. Empreintes pour l'archivage (Steven, 26/12/2026), au passage de 12 h 37 seulement et après le point 1. Si /Users/stevengallais/Documents/Claude privé/empreintes.py n'existe pas, crée-le avec exactement le programme ci-dessous. Puis :
+T="$(ls -d "$HOME"/mnt/Claude*priv* | head -1)"; timeout 170 python3 -I "$T/empreintes.py" "$HOME/mnt/MGDS/CLIENTS/3. CHANTIERS" "$T/empreintes-registre.json" "$T/_empreintes.json"
+Envoie ensuite _empreintes.json dans le stockage « documents », à l'adresse serveur/_empreintes.json, en remplaçant l'ancien (même méthode que les recopies du point 2 ; pas de ligne dans recopies.tsv). Il ne contient que des empreintes, ni nom ni chemin. Ce point lit seulement le serveur. Rien à écrire à Steven, sauf une ligne en cas d'échec.
+
+--- programme empreintes.py ---
+"""iMac : empreintes (md5) des PDF et photos des dossiers chantiers du serveur, preuve que l'original y est (Steven, 26/12/2026).
+python3 -I empreintes.py <dossier CLIENTS/3. CHANTIERS> <registre.json> <sortie.json>
+Lit seulement. Un fichier déjà vu (même taille, même date) n'est pas relu. 140 s au plus, reprend au passage suivant.
+La sortie ne contient que des empreintes : ni nom de client, ni chemin."""
+import hashlib, json, os, sys, time
+racine, reg, sortie = sys.argv[1:4]
+t0 = time.time()
+if not os.path.isdir(racine): sys.exit("serveur non branché")
+try: vu = json.load(open(reg, encoding="utf-8"))
+except (OSError, ValueError): vu = {}
+L = []
+for d, _, fs in os.walk(racine):
+    for f in fs:
+        if f.startswith(".") or not f.lower().endswith((".pdf", ".jpg", ".jpeg", ".png", ".heic")): continue
+        p = os.path.join(d, f)
+        try: s = os.stat(p)
+        except OSError: continue
+        if 0 < s.st_size < 60e6 and s.st_mtime > 1735689600: L.append((("PHOTOS APPLI" in d), s.st_mtime, s.st_size, p))
+neuf, reste = {}, 0
+for _, m, t, p in sorted(L, reverse=True):
+    k = os.path.relpath(p, racine); o = vu.get(k)
+    if o and o[0] == t and o[1] == int(m): neuf[k] = o; continue
+    if time.time() - t0 > 140: reste += 1; continue
+    h = hashlib.md5()
+    try:
+        with open(p, "rb") as x:
+            for b in iter(lambda: x.read(1 << 20), b""): h.update(b)
+    except OSError: continue
+    neuf[k] = [t, int(m), h.hexdigest()]
+json.dump(neuf, open(reg + ".tmp", "w", encoding="utf-8")); os.replace(reg + ".tmp", reg)
+json.dump({"maj": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "reste": reste, "md5": sorted({v[2] for v in neuf.values()})}, open(sortie, "w"))
+print(len(neuf), "fichiers connus,", reste, "à lire au prochain passage")
+--- fin du programme ---
