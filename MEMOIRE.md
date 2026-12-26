@@ -43,7 +43,7 @@ le 09/11 par une fusion à trois voies (commit « Fusion des travaux des autres 
 - Publication : `npx netlify-cli deploy` échoue (« Project not found ») ; publier par l'API :
   `POST /api/v1/sites/72a370ca-216f-42d6-9af6-905d2842708d/deploys?title=…` avec un zip (`Content-Type: application/zip`).
   Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html memoire.js recherche.js chiffrage.js chiffrage-fiche.js chiffrage-dossier.js mgds-logo.png mgds-showroom.jpg metre.js fiches-tel.js
-  fiches-bureau.js rs.js cond.js sav.js tresorerie.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
+  fiches-bureau.js rs.js cond.js sav.js tresorerie.js treso-achats.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
   outil/shim.js et le dossier croquis/ (A0…N4.png de la réception de support).
   Dossier publié : index.html, memoire.js (SANS LUI l'appli ne démarre pas, poseurs compris), recherche.js, chiffrage.js, chiffrage-fiche.js (SANS EUX l'onglet Chiffrage reste vide) et chiffrage-dossier.js (dossier client), mgds-logo.png, mgds-showroom.jpg, poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
   manifest.json, manifest-poseurs.json, icon.svg, icon-180.png, icon-512.png, outil/shim.js (rien d'autre de outil/).

@@ -10,7 +10,7 @@
 (()=>{
 const TR_MODES=["Virement","LCR","Traite","Prélèvement","Chèque","Carte"];
 let trGridPref=true;try{trGridPref=localStorage.getItem("treso.vue")!=="liste"}catch(_){}
-const TR={grid:trGridPref,etat:"att",prevCh:false,prevArc:true,ok:null,comptes:new Map(),lignes:[],ech:new Map(),edit:null,imp:null,vue:"prev"};
+const TR={grid:trGridPref,etat:"att",prevCh:false,prevArc:true,ok:null,comptes:new Map(),lignes:[],ech:new Map(),achats:new Map(),edit:null,imp:null,vue:"prev"};
 const eur=n=>(Math.round(n||0)).toLocaleString("fr-FR")+" €",eur2=n=>(+n||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 const lundi=d=>{const x=new Date(d+"T12:00");const k=(x.getDay()+6)%7;x.setDate(x.getDate()-k);return x.toISOString().slice(0,10)};
 const plusJ=(d,n)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)};
@@ -19,7 +19,8 @@ async function load(){const sb=window.sbClient;if(!sb)return;
   try{const[c,e,l]=await Promise.all([sb.from("treso_comptes").select("id,data"),sb.from("treso_echeances").select("id,data"),
       sb.from("treso_lignes").select("id,compte,jour,montant,libelle,data").gte("jour",plusJ(today(),-200)).order("jour",{ascending:false}).limit(3000)]);
     if(c.error||e.error||l.error)throw c.error||e.error||l.error;
-    TR.comptes=new Map((c.data||[]).map(r=>[r.id,r.data||{}]));TR.ech=new Map((e.data||[]).map(r=>[r.id,r.data||{}]));TR.lignes=l.data||[];TR.ok=true}
+    TR.comptes=new Map((c.data||[]).map(r=>[r.id,r.data||{}]));TR.ech=new Map((e.data||[]).map(r=>[r.id,r.data||{}]));TR.lignes=l.data||[];
+    const A=await sb.from("treso_achats").select("id,data");TR.achats=new Map(A.error?[]:(A.data||[]).map(r=>[r.id,r.data||{}]));TR.ok=true}
   catch(err){TR.ok=false;TR.err=String(err&&err.message||err)}}
 async function putEch(id,d){const{error}=await window.sbClient.from("treso_echeances").upsert({id,data:d,maj_le:new Date().toISOString()});if(error){toast("Non enregistré : "+error.message);return false}TR.ech.set(id,d);return true}
 async function putCompte(id,d){const{error}=await window.sbClient.from("treso_comptes").upsert({id,data:d,maj_le:new Date().toISOString()});if(error){toast("Non enregistré : "+error.message);return false}TR.comptes.set(id,d);return true}
@@ -45,10 +46,13 @@ function chantierAuto(d){if(d.sens!=="sortie")return{id:"",cands:[]};const W=mot
   S.sort((a,b)=>b[1]-a[1]);if(S.length===1||(S.length>1&&S[0][1]>S[1][1]&&S[0][1]>=10))return{id:S[0][0],cands:S.map(x=>x[0])};return{id:"",cands:S.map(x=>x[0])}}
 const chantierOf=d=>d.chantier==="-"?"":d.chantier&&jobs.has(d.chantier)?d.chantier:chantierAuto(d).id;
 const htOf=d=>d.ttc==null?0:d.tva!=null?(+d.ttc)-(+d.tva):(+d.ttc)/1.2;
+// une pro forma n'est ni une facture ni un achat (26/12/2026) ; une ligne « à vérifier » attend Marine ; un acompte repris dans la facture finale ne compte pas deux fois
+const compteMarge=(id,d)=>d.sens==="sortie"&&d.kind!=="fixe"&&d.statut!=="annulee"&&d.nature!=="Proforma"&&!d.a_verifier&&!(window.tresoAchat&&tresoAchat.horsMarge(id));
 // achats réels HT par chantier, d'après les factures fournisseurs de Marine (pour Rentabilité et Déboursés)
-window.tresoAchatsChantier=()=>{const o={};if(TR.ok!==true)return o;for(const d of TR.ech.values()){if(d.sens!=="sortie"||d.kind==="fixe"||d.statut==="annulee")continue;const c=chantierOf(d);if(c)o[c]=(o[c]||0)+htOf(d)}return o};
-window.tresoFacturesChantier=id=>TR.ok!==true?[]:[...TR.ech.values()].filter(d=>d.sens==="sortie"&&d.kind!=="fixe"&&d.statut!=="annulee"&&chantierOf(d)===id);
-const montantDu=d=>d.sens==="entree"?(d.reste!=null?+d.reste:+d.ttc||0):(+d.ttc||0)-(+d.paye||0);
+window.tresoAchatsChantier=()=>{const o={};if(TR.ok!==true)return o;for(const[id,d]of TR.ech){if(!compteMarge(id,d))continue;const R=(d.repartition||[]).filter(x=>x.chantier&&x.ht!=null);
+  if(R.length){for(const x of R)o[x.chantier]=(o[x.chantier]||0)+(+x.ht);continue}const c=chantierOf(d);if(c)o[c]=(o[c]||0)+htOf(d)}return o};
+window.tresoFacturesChantier=id=>TR.ok!==true?[]:[...TR.ech].filter(([i,d])=>compteMarge(i,d)&&((d.repartition||[]).length?d.repartition.some(x=>x.chantier===id):chantierOf(d)===id)).map(x=>x[1]);
+const montantDu=d=>window.tresoAchat&&d.sens==="sortie"&&d.achat?tresoAchat.du(d):d.sens==="entree"?(d.reste!=null?+d.reste:+d.ttc||0):(+d.ttc||0)-(+d.paye||0);
 // Marine (10/12/2026) : « certains montants varient en fonction des mois (ENERGEO, ULYS, URSSAF, CIBTP…) » et « une case
 // que je note quand le prélèvement est passé ». d.montants = {"2026-12": 1234} (montant du mois, sinon le montant habituel),
 // d.passes = {"2026-12": "2026-12-05"} (passé : déjà dans le solde de la banque, plus dans la prévision).
@@ -80,7 +84,7 @@ function chantiersPrev(){const out=[];if(!TR.prevCh||typeof rtData!=="function")
 // trimestre de la date de facture, à payer le mois suivant le trimestre (jour de la ligne « TVA » des charges fixes, sinon le 24).
 // Si Marine a saisi un montant sur la ligne « TVA » des charges fixes, c'est lui qui compte (pas de double).
 const tvaFixe=()=>[...TR.ech].find(([,d])=>d.kind==="fixe"&&/^TVA/i.test(d.libelle||""));
-function tvaTrimestres(){const Q=new Map();for(const d of TR.ech.values()){if(d.kind==="fixe"||d.tva==null||!d.date)continue;const y=+d.date.slice(0,4),q=Math.floor((+d.date.slice(5,7)-1)/3);const k=y+"-T"+(q+1);
+function tvaTrimestres(){const Q=new Map();for(const d of TR.ech.values()){if(d.kind==="fixe"||d.tva==null||!d.date||d.nature==="Proforma"||d.statut==="annulee")continue;const y=+d.date.slice(0,4),q=Math.floor((+d.date.slice(5,7)-1)/3);const k=y+"-T"+(q+1);
     const o=Q.get(k)||{k,y,q,coll:0,ded:0,n:0};if(d.sens==="entree")o.coll+=+d.tva;else o.ded+=+d.tva;o.n++;Q.set(k,o)}
   const f=tvaFixe(),jour=Math.min(+((f&&f[1].jour)||24),28);
   return[...Q.values()].map(o=>{const m=o.q*3+3,y=m>11?o.y+1:o.y,mm=m>11?m-11:m+1;return{...o,du:Math.round((o.coll-o.ded)*100)/100,date:`${y}-${String(mm).padStart(2,"0")}-${String(jour).padStart(2,"0")}`}}).sort((a,b)=>a.k.localeCompare(b.k))}
@@ -242,7 +246,7 @@ function html(){
   const pdf=d=>`<button type="button" class="btn ghost small" data-trdoc="${esc(d.doc||"")}" ${d.doc?"":"disabled"}>PDF</button>`;
   // fournisseur : date de paiement (ou de passage en LCR) + mode, chantier (déboursés)
   const ligneA=(id,d)=>`<tr class="${d.statut!=="payee"&&d.echeance&&d.echeance<t0?"trlate":""}"><td>${ech(id,d)}</td><td>${!d.tiers||d.tiers_m?`<input type="text" class="trtiers" data-trset="${esc(id)}|tiers_m" value="${esc(tiersOf(d)||"")}" placeholder="Fournisseur ?" aria-label="Fournisseur" title="Nom du fournisseur (modifiable)">`:`<b>${esc(tiersOf(d))}</b> <button type="button" class="trmod" data-trtiers="${esc(id)}" aria-label="Modifier le fournisseur" title="Modifier le fournisseur">✎</button>`}<br><small>${esc(d.ref||"")}${d.type==="avoir"?" · avoir":""}</small>
-    <br><select class="trnat ${d.nature==="Proforma"?"trurg":d.nature==="Traite"?"trtr":""}" data-trset="${esc(id)}|nature" aria-label="Nature">${["Facture","Proforma","Traite"].map(n=>`<option ${(d.nature||"Facture")===n?"selected":""}>${n}</option>`).join("")}</select>${d.refs?`<br><small class="sub" title="Références lues sur la facture">réf. ${esc(d.refs.length>38?d.refs.slice(0,36)+"…":d.refs)}</small>`:""}</td><td>${selCh(id,d)}</td><td class="n">${mt(id,d)}<br><small class="sub">${esc(d.mode||"")}</small></td>
+    <br><select class="trnat ${d.nature==="Proforma"?"trurg":d.nature==="Traite"?"trtr":""}" data-trset="${esc(id)}|nature" aria-label="Nature">${["Facture","Facture d'acompte","Proforma","Traite"].map(n=>`<option ${(d.nature||"Facture")===n?"selected":""}>${n}</option>`).join("")}</select>${d.refs?`<br><small class="sub" title="Références lues sur la facture">réf. ${esc(d.refs.length>38?d.refs.slice(0,36)+"…":d.refs)}</small>`:""}</td><td>${selCh(id,d)}</td><td class="n">${mt(id,d)}<br><small class="sub">${esc(d.mode||"")}</small></td>
     <td><label class="trpay">Payée le <input type="date" min="2000-01-01" max="2099-12-31" data-trpayele="${esc(id)}" value="${esc(d.statut==="payee"?d.paye_le||"":"")}"></label><select data-trset="${esc(id)}|mode_paye" aria-label="Payée par"><option value="">par…</option>${MODES.map(m=>`<option ${(d.mode_paye||"")===m?"selected":""}>${m}</option>`).join("")}</select></td><td>${pdf(d)}</td></tr>`;
   // client : case « réglée »
   const ligneV=(id,d)=>`<tr class="${d.statut!=="payee"&&d.echeance&&d.echeance<t0?"trlate":""}"><td>${ech(id,d)}</td><td><b>${esc(tiersOf(d)||"?")}</b><br><small>${esc(d.ref||"")}${d.type&&d.type!=="facture"?" · "+esc(d.type):""}</small></td><td class="n">${mt(id,d)}</td>
@@ -254,13 +258,14 @@ function html(){
   return`<div class="trtop">${C}</div>
    <div class="trk"><span>Solde MGDS <b>${eur(S)}</b></span><span>Court terme autorisé <b>${eur(P)}</b></span><span>Disponible aujourd'hui <b class="${S+P<0?"afr":""}">${eur(S+P)}</b></span>
      ${alerte?`<span class="trwarn">⚠ Dépassement des autorisations prévu semaine du ${fr(alerte.a)} (${eur(alerte.dispo)})</span>`:`<span class="trok">Pas de dépassement prévu sur 13 semaines</span>`}</div>
-   <div class="chips">${[["prev","Prévision"],["payer","À payer ("+pay.length+")"],["encaisser","À encaisser ("+enc.length+")"],["fixes","Charges fixes"],["banque","Banque"+(nonR.length?" ("+nonR.length+" à classer)":"")]].map(([k,l])=>`<button class="chip" data-trvue="${k}" aria-pressed="${TR.vue===k}">${l}</button>`).join("")}${!TR.grid&&(TR.vue==="payer"||TR.vue==="encaisser")?`<button type="button" class="btn ghost small" data-trgvue="tableur">Vue tableur</button>`:""}</div>
+   <div class="chips">${[["prev","Prévision"],["payer","À payer ("+pay.length+")"],["proforma","Pro forma"+(window.tresoAchat&&tresoAchat.nb()?" ("+tresoAchat.nb()+")":"")],["encaisser","À encaisser ("+enc.length+")"],["fixes","Charges fixes"],["banque","Banque"+(nonR.length?" ("+nonR.length+" à classer)":"")],["import","Importer"]].map(([k,l])=>`<button class="chip" data-trvue="${k}" aria-pressed="${TR.vue===k}">${l}</button>`).join("")}${!TR.grid&&(TR.vue==="payer"||TR.vue==="encaisser")?`<button type="button" class="btn ghost small" data-trgvue="tableur">Vue tableur</button>`:""}</div>
    ${TR.vue==="prev"?`<label class="trchk"><input type="checkbox" data-trprevarc ${TR.prevArc?"checked":""}> Anticiper les factures fournisseurs à venir (ARC des chantiers pas encore livrés, payées à la livraison + 45 j)</label>
      <label class="trchk"><input type="checkbox" data-trprevch ${TR.prevCh?"checked":""}> Ajouter les acomptes et soldes à facturer des chantiers à venir (estimés, TTC ≈ HT × 1,1 : à manier avec prudence)</label><h3>13 semaines</h3>${barres(W)}
      <div class="tbl"><table class="trtab"><thead><tr><th>Semaine du</th><th class="n">Début</th><th class="n">Encaissements</th><th class="n">Décaissements</th><th class="n">Fin</th><th class="n">Disponible</th></tr></thead><tbody>
      ${W.map((w,i)=>`<tr class="${w.dispo<0?"trlate":""}"><td><details><summary>${fr(w.a)}</summary>${w.X.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<div class="sub">${frc(x.date)} ${x.sens==="entree"?"+":"−"}${eur(x.montant)} · ${esc(x.tiers||"")} ${esc(x.type||"")}${x.retard?" (en retard)":""}${x.estime?" (estimé)":""}</div>`).join("")||`<div class="sub">rien de prévu</div>`}</details></td><td class="n">${eur(w.deb)}</td><td class="n">${eur(w.e)}</td><td class="n">${eur(w.o)}</td><td class="n"><b>${eur(w.fin)}</b></td><td class="n">${eur(w.dispo)}</td></tr>`).join("")}</tbody></table></div>
      <h3>6 mois</h3><div class="tbl"><table class="trtab"><thead><tr><th>Mois</th><th class="n">Encaissements</th><th class="n">Décaissements</th><th class="n">Fin de mois</th><th class="n">Disponible</th></tr></thead><tbody>${Mo.map(m=>`<tr class="${m.dispo<0?"trlate":""}"><td>${m.m}</td><td class="n">${eur(m.e)}</td><td class="n">${eur(m.o)}</td><td class="n"><b>${eur(m.fin)}</b></td><td class="n">${eur(m.dispo)}</td></tr>`).join("")}</tbody></table></div>
      <p class="sub">Encaissements : factures de vente non réglées (à leur échéance ; en retard = cette semaine), acomptes à facturer (40 % des chantiers signés sans facture d'acompte) et soldes après la pose (estimés, TTC ≈ HT × 1,1). Décaissements : factures fournisseurs à leur échéance (traites, LCR, virements, prélèvements) et charges fixes.</p>`:""}
+   ${(TR.vue==="proforma"||TR.vue==="import")&&window.tresoAchat?tresoAchat.html(TR.vue):""}
    ${G?gridHtml(TR.vue==="payer"?"sortie":"entree",pay,enc,payees,etat):""}
    ${TR.vue==="payer"&&!G?`${etat(pay.length,pay.reduce((t,[,d])=>t+montantDu(d),0),payees("sortie").length,"Payées")}${TR.etat!=="ok"?recapHtml().replace(/<p class="sub">(Cliquez|Tableau filtré)[\s\S]*?<\/p><\/div>$/,"</div>"):""}<p class="sub">Factures du dossier « Factures fournisseurs » du serveur. Notez la date de paiement (ou de passage en LCR) : la facture sort de l'attente. Le chantier reconnu dans les références de la facture alimente ses déboursés (Rentabilité) ; corrigez-le au besoin.</p>
      ${TR.etat==="ok"?`<div class="tbl"><table class="trtab"><thead><tr><th>Échéance</th><th>Fournisseur</th><th>Chantier</th><th class="n">TTC</th><th>Paiement</th><th></th></tr></thead><tbody>${payees("sortie").map(([id,d])=>ligneA(id,d)).join("")}</tbody></table></div>`:
@@ -332,7 +337,7 @@ function trGridCols(sens){const jl=[...jobs].sort((a,b)=>String(a[1].client||a[0
   const C=sens==="sortie"?[
     {k:"echeance",title:"Échéance",type:"calendar",options:{format:"DD/MM/YYYY"},width:105,ed:1},{k:"ret",title:"Retard (j)",type:"numeric",width:70,readOnly:true},
     {k:"tiers",title:"Fournisseur",type:"text",width:150,ed:1},{k:"ref",title:"N° facture",type:"text",width:150,readOnly:true},
-    {k:"nature",title:"Nature",type:"dropdown",source:["Facture","Proforma","Traite"],width:95,ed:1},{k:"date",title:"Date facture",type:"calendar",options:{format:"DD/MM/YYYY"},width:100,readOnly:true},
+    {k:"nature",title:"Nature",type:"dropdown",source:["Facture","Facture d'acompte","Proforma","Traite"],width:95,ed:1},{k:"date",title:"Date facture",type:"calendar",options:{format:"DD/MM/YYYY"},width:100,readOnly:true},
     {k:"chantier",title:"Chantier",type:"dropdown",source:[{id:"-",name:"Frais généraux"},...jl],autocomplete:true,width:170,ed:1},
     {k:"ht",title:"HT",...num,readOnly:true},{k:"tva",title:"TVA",...num,readOnly:true},{k:"ttc",title:"TTC",...num,ed:1},{k:"du",title:"Reste à payer",...num,readOnly:true},
     {k:"mode",title:"Mode prévu",type:"text",width:90,readOnly:true},{k:"paye_le",title:"Payée le",type:"calendar",options:{format:"DD/MM/YYYY"},width:100,ed:1},
@@ -515,6 +520,7 @@ window.tresoAlertes=()=>{if(TR.ok!==true)return[];const A=[],t0=today(),ech=[...
   if(ech5.length)A.push({t:`${ech5.length} facture${ech5.length>1?"s":""} fournisseur échue${ech5.length>1?"s":""} sans paiement noté (${eur(ech5.reduce((t,d)=>t+montantDu(d),0))}) : « Payée » si réglée, sinon à payer`,v:"payer"});
   const cl=ech.filter(d=>d.sens==="entree"&&ouverte(d)&&montantDu(d)>0.5&&d.echeance&&days(d.echeance)>15);
   if(cl.length)A.push({t:`${cl.length} facture${cl.length>1?"s":""} client en retard de plus de 15 jours (${eur(cl.reduce((t,d)=>t+montantDu(d),0))}) : relancer, ou « Encaissée » si réglée`,v:"encaisser"});
+  if(window.tresoAchat)A.push(...tresoAchat.alertes());
   const nonR=TR.lignes.filter(l=>!(l.data&&l.data.rapp)&&!(l.data&&l.data.categorie));
   if(nonR.length)A.push({t:`${nonR.length} mouvement${nonR.length>1?"s":""} de banque à classer`,v:"banque"});
   const tq=tvaTrimestres().find(q=>q.du>0&&q.date>=t0&&days(q.date)>=-30);if(tq&&!(tvaFixe()&&+tvaFixe()[1].montant))A.push({t:`TVA ${tq.k.replace("-"," ")} estimée ${eur(tq.du)} à payer vers le ${fr(tq.date)} : à confirmer avec la déclaration`,v:"fixes"});
@@ -526,6 +532,7 @@ window.tresoOuvrir=v=>{TR.vue=v||"prev";if(typeof dirTab!=="undefined")dirTab="t
 // chargement au démarrage pour la Direction (alertes de l'Accueil)
 (function go(n){if(!window.sbClient||!window.dirDb||typeof jobs==="undefined"||!jobs.size){if(n<40)setTimeout(()=>go(n+1),700);return}if(!dirDb.ok())return;
   load().then(()=>{if(window.acRender&&!document.getElementById("tab-accueil").hidden)acRender()})})(0);
+window.tresoCore={TR,putEch,draw:()=>draw(),eur,eur2,plainU,ouverte,tiersOf,plusJ};
 window.tresoDebug=()=>semaines(13);
 window.tresoReload=()=>{TR.ok=null;draw()};
 })();

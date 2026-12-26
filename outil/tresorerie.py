@@ -325,6 +325,17 @@ def fournisseur_devine(nom, o, connus, conn):
 GARDE = ("statut", "paye_le", "paye_par", "paye", "ligne", "note", "manuel", "chantier", "mode_paye", "tiers_m", "nature")   # + fournisseur corrigé et proforma / traite (Marine, 22/12/2026)   # ce que Marine a noté dans l'appli
 
 
+# champs écrits par la lecture du PDF ; tout le reste vient de l'appli ou d'un import et n'est jamais effacé (26/12/2026)
+LUS = {"v", "refs", "devis_cites", "sens", "ref", "tiers", "tiers_devine", "tva", "type", "date", "echeance", "echeance_estimee", "ttc", "mode", "ok", "etat",
+       "devis", "recu", "reste", "doc", "taille", "source", "lu_le", "doublon", "hors_direction"}
+
+
+def cle(tiers, ref):
+    """même fournisseur + même n° de facture (comme treso-achats.js)"""
+    f = re.sub(r"\b(SAS|SARL|SASU|EURL|SA|GROUPE|FRANCE)\b", " ", _plat(tiers)); n = re.sub(r"[^A-Z0-9]", "", _plat(ref))
+    return re.sub(r"\s", "", f), n
+
+
 def existantes():
     out, i = {}, 0
     while True:
@@ -339,16 +350,23 @@ def ecrire(L):
     le = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
     old = existantes(); rows = []
     pris = set()
+    imp = {cle(o.get("tiers_m") or o.get("tiers"), o.get("ref")): i for i, o in old.items()
+           if o.get("source") == "import" and o.get("nature") != "Proforma" and o.get("statut") != "annulee" and o.get("ref")}
     for e in L:
-        e = dict(e); id_ = e.pop("_id", None) or "f_" + hashlib.sha1(e["doc"].encode()).hexdigest()[:16]
+        e = dict(e); id_ = e.pop("_id", None)
+        if not id_ and e["sens"] == "sortie" and e.get("ref"): id_ = imp.pop(cle(e.get("tiers"), e["ref"]), None)   # le PDF d'une ligne importée arrive : même ligne
+        id_ = id_ or "f_" + hashlib.sha1(e["doc"].encode()).hexdigest()[:16]
         pris.add(id_)
         o = old.get(id_) or {}
-        d = {**e, "source": "facture", "lu_le": le}
+        d = {**{k: v for k, v in o.items() if k not in LUS and k not in GARDE}, **e, "source": "facture", "lu_le": le}
         for k in GARDE:
             if k in o and not (k == "statut" and e.get("doublon") and o.get(k) != "payee"): d[k] = o[k]
         if o.get("manuel"):                      # corrigée à la main : on garde ses valeurs
             for k in ("echeance", "ttc", "reste", "tiers", "mode"):
                 if k in o: d[k] = o[k]
+        for k in o.get("importe") or []:         # complété par un import validé par Marine : gardé à chaque relecture
+            if o.get(k) is not None: d[k] = o[k]
+        if o.get("importe"): d["ok"] = d.get("ttc") is not None and bool(d.get("echeance"))
         rows.append({"id": id_, "data": d})
     # facture d'un ancien dossier absente de CLAUDEDIRECTION (« F261201176 - HEIB.pdf », copie mal nommée) : sortie de la
     # prévision sans alerte ; rien n'est effacé
