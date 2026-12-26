@@ -163,7 +163,9 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   Suite : échéancier clients et solde, prévision 12 semaines et TVA au mois, simulation. L'essai des 24 factures attend le fichier.
 - **26/12/2026 (relevé bancaire, règle de Steven « Oui », PAS PUBLIÉ)** — L'import d'un relevé ne marque plus une facture payée : il la propose (treso_lignes.data.prop), Marine confirme
   dans Trésorerie > Banque (« Payée » / « Réglée » ou « Ce n'est pas ça », gardé dans data.non, jamais reproposé). Tant que ce n'est pas confirmé, la prévision compte encore la facture. L'étape « Payé »
-  du chantier se coche à la confirmation. Les charges fixes restent pointées « passé » toutes seules. En attente : total mensuel de charges à la place des 16 lignes (Steven n'a pas répondu).
+  du chantier se coche à la confirmation. Les charges fixes restent pointées « passé » toutes seules. 
+- **26/12/2026 (charges fixes, règle de Steven « Oui mais il faut avoir le détail si on clique dessus », PAS PUBLIÉ)** — Un seul total par mois dans la prévision et dans « Charges fixes », le détail au clic
+  (lignes conservées : montant du mois et « passé » modifiables dans le détail ; ajout, renommage et import repliés dessous). Salaires toujours en une ligne globale.
 - **26/12/2026 (Archivage, Steven : « pas besoin de validation pour la suppression, ne pas nous ajouter de tâches »)** — outil/archivage.py (déposé) lancé par la tâche cloud « Archivage appli MGDS »
   (mardi et vendredi 13 h 41). Preuve exigée : même md5 que l'original sur le serveur (documents/serveur/_empreintes.json, fait par l'iMac avec outil/empreintes.py, moins de 4 jours).
   Photos de plus de 500 Ko ramenées à 1600 px (une photo témoin d'abord) ; transit vers-serveur-fait de plus de 14 jours et documents que l'appli ne cite plus (chantier terminé) retirés.
