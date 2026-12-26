@@ -141,13 +141,23 @@ async function importer(compte,file){const t=await file.text(),R=/<OFX>|<STMTTRN
   const{error}=await window.sbClient.from("treso_lignes").upsert(rows,{onConflict:"id",ignoreDuplicates:true});if(error){toast("Import refusé : "+error.message);return}
   const c={...(TR.comptes.get(compte)||{})};if(R.solde&&R.solde.v!=null){c.solde=R.solde.v;c.solde_le=R.solde.le}c.import_le=today();await putCompte(compte,c);
   await load();const n=await rapprocher();
-  toast(`${R.L.length} mouvements lus${sal.size?" · salaires regroupés":""}${n?" · "+n+" rapprochés":""}${R.solde?"":" · indiquez le solde du relevé"}.`);draw()}
+  toast(`${R.L.length} mouvements lus${sal.size?" · salaires regroupés":""}${n?" · "+n+" reconnus (paiements à confirmer dans « Banque »)":""}${R.solde?"":" · indiquez le solde du relevé"}.`);draw()}
 // rapprochement : un crédit = une facture client du même montant ; un débit = une facture fournisseur, ou un lot de traites
 // du même fournisseur à la même échéance
-async function rapprocher(){let n=0;const libres=TR.lignes.filter(l=>!(l.data&&l.data.rapp));const ouv=[...TR.ech].filter(([,d])=>d.kind!=="fixe"&&ouverte(d));
+// Steven, 26/12/2026 : l'import ne marque plus une facture payée, il le PROPOSE (ligne.data.prop) ; Marine confirme ou refuse
+// (data.non : factures refusées, jamais reproposées pour ce mouvement). Les charges fixes restent pointées « passé » toutes seules.
+const propDe=l=>{const P=l.data&&!l.data.rapp&&l.data.prop;if(!P||!P.length)return null;const H=P.map(id=>[id,TR.ech.get(id)]);return H.every(([,d])=>d&&ouverte(d))?H:null};
+const majLigne=async(l,data)=>{const{error}=await window.sbClient.from("treso_lignes").update({data}).eq("id",l.id);if(error){toast("Non enregistré : "+error.message);return false}l.data=data;return true};
+async function propValide(l,oui){const H=propDe(l);if(!H)return;const x={...l.data};delete x.prop;
+  if(!oui){x.non=[...new Set([...(x.non||[]),...H.map(h=>h[0])])];await majLigne(l,x);return}
+  for(const[id,d]of H)if(!await putEch(id,{...d,statut:"payee",paye_le:l.jour,paye_par:me||"",ligne:l.id}))return;
+  if(!await majLigne(l,{...x,rapp:H.map(h=>h[0])}))return;
+  // facture client réglée : l'étape « Payé » du chantier se coche si c'est le solde
+  for(const[,d]of H)if(d.sens==="entree"&&d.type==="facture"&&d.devis){for(const[cid,j]of jobs)if(cid.includes(d.devis.slice(0,10))&&!(j.steps||{}).paye){const v={d:l.jour,by:me||""};jobs.set(cid,{...j,steps:{...(j.steps||{}),paye:v}});save(cid,{steps:{paye:v}})}}}
+async function rapprocher(){let n=0;const libres=TR.lignes.filter(l=>!(l.data&&l.data.rapp)&&!propDe(l)),pris=new Set(TR.lignes.flatMap(l=>(propDe(l)||[]).map(x=>x[0])));const ouv=[...TR.ech].filter(([id,d])=>d.kind!=="fixe"&&ouverte(d)&&!pris.has(id));
   const plain=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase();
   for(const l of libres){const m=Math.abs(+l.montant),sens=l.montant>0?"entree":"sortie",lib=plain(l.libelle);let hit=null;
-    const cand=ouv.filter(([,d])=>d.sens===sens&&Math.abs(montantDu(d)-m)<0.02);
+    const non=new Set((l.data&&l.data.non)||[]),cand=ouv.filter(([id,d])=>!non.has(id)&&d.sens===sens&&Math.abs(montantDu(d)-m)<0.02);
     // priorité au nom : facture du même fournisseur, puis charge fixe du même nom (ENERGEO, ULYS, URSSAF…, à 7 jours de sa
     // date du mois -> pointée « passée » avec le montant réel), le montant seul en dernier (un prélèvement ULYS de 176,40 €
     // n'est pas la facture d'hôtel de 176,42 €)
@@ -158,14 +168,11 @@ async function rapprocher(){let n=0;const libres=TR.lignes.filter(l=>!(l.data&&l
     if(fx){const[id,d]=fx,nd={...d,passes:{...(d.passes||{}),[ym]:l.jour}};if(Math.abs(montantMois(d,ym)-m)>0.01)nd.montants={...(d.montants||{}),[ym]:m};await putEch(id,nd);
       await window.sbClient.from("treso_lignes").update({data:{...(l.data||{}),rapp:["fx:"+id]}}).eq("id",l.id);l.data={...(l.data||{}),rapp:["fx:"+id]};n++;continue}
     if(!hit&&cand.length===1)hit=cand[0];
-    let lot=null;if(!hit&&sens==="sortie"){const g=new Map();ouv.filter(([,d])=>d.sens==="sortie"&&d.echeance&&Math.abs(new Date(d.echeance)-new Date(l.jour))<6*864e5).forEach(([id,d])=>{const k=d.tiers+"|"+d.echeance;if(!g.has(k))g.set(k,[]);g.get(k).push([id,d])});
+    let lot=null;if(!hit&&sens==="sortie"){const g=new Map();ouv.filter(([id,d])=>!non.has(id)&&d.sens==="sortie"&&d.echeance&&Math.abs(new Date(d.echeance)-new Date(l.jour))<6*864e5).forEach(([id,d])=>{const k=d.tiers+"|"+d.echeance;if(!g.has(k))g.set(k,[]);g.get(k).push([id,d])});
       for(const G of g.values()){const s=G.reduce((t,[,d])=>t+montantDu(d),0);if(Math.abs(s-m)<0.05){lot=G;break}}}
     const H=hit?[hit]:lot;
     if(!H)continue;
-    for(const[id,d]of H){await putEch(id,{...d,statut:"payee",paye_le:l.jour,ligne:l.id});const k=ouv.findIndex(x=>x[0]===id);if(k>=0)ouv.splice(k,1)}
-    await window.sbClient.from("treso_lignes").update({data:{...(l.data||{}),rapp:H.map(x=>x[0])}}).eq("id",l.id);l.data={...(l.data||{}),rapp:H.map(x=>x[0])};n++;
-    // facture client réglée : l'étape « Payé » du chantier se coche si c'est le solde
-    for(const[,d]of H)if(d.sens==="entree"&&d.type==="facture"&&d.devis){for(const[cid,j]of jobs)if(cid.includes(d.devis.slice(0,10))&&!(j.steps||{}).paye){const v={d:l.jour,by:me||""};jobs.set(cid,{...j,steps:{...(j.steps||{}),paye:v}});save(cid,{steps:{paye:v}})}}}
+    if(await majLigne(l,{...(l.data||{}),prop:H.map(x=>x[0])})){n++;for(const[id]of H){const k=ouv.findIndex(x=>x[0]===id);if(k>=0)ouv.splice(k,1)}}}
   return n}
 
 // ---- import de la liste des charges (Marine, 10/12/2026 : « j'ai une liste énorme, est-il possible de télécharger via un excel ? ») ----
@@ -254,11 +261,11 @@ function html(){
   const etat=(nAtt,tAtt,nOk,lab)=>`<div class="chips trsub"><button class="chip" data-tretat="att" aria-pressed="${TR.etat==="att"}">En attente · ${nAtt} · ${eur(tAtt)}</button><button class="chip" data-tretat="ok" aria-pressed="${TR.etat==="ok"}">${lab} (${nOk})</button></div>`;
   const sem=new Map();pay.forEach(([id,d])=>{const k=d.echeance&&d.echeance>=t0?lundi(d.echeance):(d.echeance?"retard":"sans");if(!sem.has(k))sem.set(k,[]);sem.get(k).push([id,d])});
   const fx=[...TR.ech].filter(([,d])=>d.kind==="fixe");
-  const nonR=TR.lignes.filter(l=>!(l.data&&l.data.rapp)&&!(l.data&&l.data.categorie)).slice(0,40);
+  const nonR=TR.lignes.filter(l=>!(l.data&&l.data.rapp)&&!(l.data&&l.data.categorie)&&!propDe(l)).slice(0,40),props=TR.lignes.map(l=>[l,propDe(l)]).filter(x=>x[1]);
   return`<div class="trtop">${C}</div>
    <div class="trk"><span>Solde MGDS <b>${eur(S)}</b></span><span>Court terme autorisé <b>${eur(P)}</b></span><span>Disponible aujourd'hui <b class="${S+P<0?"afr":""}">${eur(S+P)}</b></span>
      ${alerte?`<span class="trwarn">⚠ Dépassement des autorisations prévu semaine du ${fr(alerte.a)} (${eur(alerte.dispo)})</span>`:`<span class="trok">Pas de dépassement prévu sur 13 semaines</span>`}</div>
-   <div class="chips">${[["prev","Prévision"],["payer","À payer ("+pay.length+")"],["proforma","Pro forma"+(window.tresoAchat&&tresoAchat.nb()?" ("+tresoAchat.nb()+")":"")],["encaisser","À encaisser ("+enc.length+")"],["fixes","Charges fixes"],["banque","Banque"+(nonR.length?" ("+nonR.length+" à classer)":"")],["import","Importer"]].map(([k,l])=>`<button class="chip" data-trvue="${k}" aria-pressed="${TR.vue===k}">${l}</button>`).join("")}${!TR.grid&&(TR.vue==="payer"||TR.vue==="encaisser")?`<button type="button" class="btn ghost small" data-trgvue="tableur">Vue tableur</button>`:""}</div>
+   <div class="chips">${[["prev","Prévision"],["payer","À payer ("+pay.length+")"],["proforma","Pro forma"+(window.tresoAchat&&tresoAchat.nb()?" ("+tresoAchat.nb()+")":"")],["encaisser","À encaisser ("+enc.length+")"],["fixes","Charges fixes"],["banque","Banque"+(props.length||nonR.length?" ("+[props.length?props.length+" à confirmer":"",nonR.length?nonR.length+" à classer":""].filter(Boolean).join(", ")+")":"")],["import","Importer"]].map(([k,l])=>`<button class="chip" data-trvue="${k}" aria-pressed="${TR.vue===k}">${l}</button>`).join("")}${!TR.grid&&(TR.vue==="payer"||TR.vue==="encaisser")?`<button type="button" class="btn ghost small" data-trgvue="tableur">Vue tableur</button>`:""}</div>
    ${TR.vue==="prev"?`<label class="trchk"><input type="checkbox" data-trprevarc ${TR.prevArc?"checked":""}> Anticiper les factures fournisseurs à venir (ARC des chantiers pas encore livrés, payées à la livraison + 45 j)</label>
      <label class="trchk"><input type="checkbox" data-trprevch ${TR.prevCh?"checked":""}> Ajouter les acomptes et soldes à facturer des chantiers à venir (estimés, TTC ≈ HT × 1,1 : à manier avec prudence)</label><h3>13 semaines</h3>${barres(W)}
      <div class="tbl"><table class="trtab"><thead><tr><th>Semaine du</th><th class="n">Début</th><th class="n">Encaissements</th><th class="n">Décaissements</th><th class="n">Fin</th><th class="n">Disponible</th></tr></thead><tbody>
@@ -290,7 +297,8 @@ function html(){
          return`<td class="n ${late?"trlatec":""}"><input type="number" step="any" inputmode="decimal" data-trfxm="${esc(id)}|${ym}" value="${v??""}" placeholder="${d.montant?Math.round(+d.montant):""}" style="max-width:84px" aria-label="${esc(d.libelle||"")} ${ym}"><label class="trp" title="${p?"passé le "+fr(p):"le "+fr(dt)}"><input type="checkbox" data-trfxp="${esc(id)}|${ym}" ${p?"checked":""}> passé</label></td>`}).join("")}
        <td><button type="button" class="btn ghost small" data-trfxoff="${esc(id)}">${d.montant?"Retirer":""}</button></td></tr>`).join("")}</tbody></table></div>`})()}
      <button type="button" class="btn ghost" data-trfxadd="1">＋ Ajouter une charge</button> <button type="button" class="btn ${fx.length?"ghost":""}" data-trfxbase="1">${fx.length?"Compléter avec les lignes habituelles manquantes":"Proposer la liste habituelle"}</button>`:""}
-   ${TR.vue==="banque"?`<p class="sub">Mouvements importés non rapprochés d'une facture. Les salaires sont regroupés en une ligne, sans nom.</p>${nonR.length?`<div class="tbl"><table class="trtab"><tbody>${nonR.map(l=>`<tr><td>${fr(l.jour)}</td><td><small>${esc(TR.comptes.get(l.compte)?.banque||l.compte)}</small></td><td>${esc(l.libelle)}</td><td class="n ${l.montant<0?"":"trin"}">${eur2(l.montant)}</td>
+   ${TR.vue==="banque"?`${props.length?`<h3>Paiements reconnus, à confirmer (${props.length})</h3><p class="sub">Rien n'est marqué payé sans vous. Tant que ce n'est pas confirmé, la prévision compte encore ces factures.</p><div class="tbl"><table class="trtab"><tbody>${props.map(([l,H])=>`<tr><td>${fr(l.jour)}</td><td>${esc(l.libelle)}</td><td class="n ${l.montant<0?"":"trin"}">${eur2(l.montant)}</td><td>${H.map(([,d])=>`<b>${esc(tiersOf(d)||"?")}</b> <small>${esc(d.ref||"")} · ${eur2(montantDu(d))}</small>`).join("<br>")}</td>
+       <td><button type="button" class="btn small" data-trprop="${esc(l.id)}|1">${l.montant<0?"Payée":"Réglée"}</button> <button type="button" class="btn ghost small" data-trprop="${esc(l.id)}|0">Ce n'est pas ça</button></td></tr>`).join("")}</tbody></table></div>`:""}<p class="sub">Mouvements importés non rapprochés d'une facture. Les salaires sont regroupés en une ligne, sans nom.</p>${nonR.length?`<div class="tbl"><table class="trtab"><tbody>${nonR.map(l=>`<tr><td>${fr(l.jour)}</td><td><small>${esc(TR.comptes.get(l.compte)?.banque||l.compte)}</small></td><td>${esc(l.libelle)}</td><td class="n ${l.montant<0?"":"trin"}">${eur2(l.montant)}</td>
        <td><select data-trcat="${esc(l.id)}"><option value="">Classer…</option>${["Fournisseur","Client","Salaires","URSSAF / charges sociales","TVA / impôts","Loyer","Banque / agios","Emprunt","Leasing","Assurance","Carburant / véhicules","Autre"].map(c=>`<option>${c}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>`:`<p class="sub">Tout est rapproché ou classé.</p>`}`:""}`}
 window.tresoHtml=()=>`<div id="trBox">${html()}</div>`;
 let trRz=0;window.addEventListener("resize",()=>{clearTimeout(trRz);trRz=setTimeout(()=>{const b=document.getElementById("trBox");if(b&&TR.ok===true&&TR.vue==="prev")draw()},250)});
@@ -466,7 +474,8 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
 document.addEventListener("change",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.trrecapd!=null){TR.recapD=t.value||null;draw()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-trgvue]");if(!b)return;TR.grid=b.dataset.trgvue!=="liste";try{localStorage.setItem("treso.vue",TR.grid?"tableur":"liste")}catch(_){}draw()});
 const isoW=s=>{const d=new Date(s+"T12:00");d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)};
-document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-trsem],[data-trvue],[data-tretat],[data-trpaye],[data-trdoc],[data-trtiers],[data-trfxadd],[data-trfxbase],[data-trfxoff],[data-trfxmodele]");if(!t||!document.getElementById("trBox")||!document.getElementById("trBox").contains(t))return;
+document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-trprop],[data-trsem],[data-trvue],[data-tretat],[data-trpaye],[data-trdoc],[data-trtiers],[data-trfxadd],[data-trfxbase],[data-trfxoff],[data-trfxmodele]");if(!t||!document.getElementById("trBox")||!document.getElementById("trBox").contains(t))return;
+  if(t.dataset.trprop){if(t.disabled)return;t.disabled=true;const[id,v]=t.dataset.trprop.split("|"),l=TR.lignes.find(x=>x.id===id);if(l)await propValide(l,v==="1");draw();return}
   if(t.dataset.trsem!=null){const i=+t.dataset.trsem;TR.sem=TR.sem===i?null:i;draw();return}
   if(t.dataset.trvue){TR.vue=t.dataset.trvue;TR.etat="att";draw();return}
   if(t.dataset.tretat){TR.etat=t.dataset.tretat;draw();return}
@@ -521,7 +530,8 @@ window.tresoAlertes=()=>{if(TR.ok!==true)return[];const A=[],t0=today(),ech=[...
   const cl=ech.filter(d=>d.sens==="entree"&&ouverte(d)&&montantDu(d)>0.5&&d.echeance&&days(d.echeance)>15);
   if(cl.length)A.push({t:`${cl.length} facture${cl.length>1?"s":""} client en retard de plus de 15 jours (${eur(cl.reduce((t,d)=>t+montantDu(d),0))}) : relancer, ou « Encaissée » si réglée`,v:"encaisser"});
   if(window.tresoAchat)A.push(...tresoAchat.alertes());
-  const nonR=TR.lignes.filter(l=>!(l.data&&l.data.rapp)&&!(l.data&&l.data.categorie));
+  const nonR=TR.lignes.filter(l=>!(l.data&&l.data.rapp)&&!(l.data&&l.data.categorie)&&!propDe(l)),nP=TR.lignes.filter(propDe).length;
+  if(nP)A.push({t:`${nP} paiement${nP>1?"s":""} reconnu${nP>1?"s":""} sur le relevé, à confirmer`,v:"banque"});
   if(nonR.length)A.push({t:`${nonR.length} mouvement${nonR.length>1?"s":""} de banque à classer`,v:"banque"});
   const tq=tvaTrimestres().find(q=>q.du>0&&q.date>=t0&&days(q.date)>=-30);if(tq&&!(tvaFixe()&&+tvaFixe()[1].montant))A.push({t:`TVA ${tq.k.replace("-"," ")} estimée ${eur(tq.du)} à payer vers le ${fr(tq.date)} : à confirmer avec la déclaration`,v:"fixes"});
   const W=semaines(13),al=W.find(w=>w.dispo<0);if(al)A.push({t:`⚠ Dépassement des autorisations prévu semaine du ${fr(al.a)} (${eur(al.dispo)})`,v:"prev"});
