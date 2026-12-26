@@ -172,7 +172,7 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   (acceptation des impôts à cocher), paiement le 20, crédit reporté ; le crédit estimé du 4e trimestre n'est JAMAIS reporté (factures incomplètes) : Marine saisit le crédit au 1er janvier.
   ARC validés : condition de chaque fournisseur (vue Pro forma, « Conditions des fournisseurs », treso_reglages « four_<NOM> » {nom, condition, jours, tva, plafond, note}) : réglée, sinon délai constaté sur ses
   factures, sinon à la commande ; fournisseur inconnu 45 j ; Keller et Ceyssens payés HT. Déjà facturé ou en pro forma = déduit. Plafond d'encours (K-Line, montant en base) : factures ouvertes + livraisons à venir ;
-  le dépassement est compté payé à la commande (à confirmer par Steven) ; Technal : sans limite. Livraison dépassée de plus de 14 j et pas cochée = hors prévision, signalée.
+  le dépassement est compté payé à la commande (confirmé par Steven le 26/12/2026) ; Technal : sans limite. Livraison dépassée de plus de 14 j et pas cochée = hors prévision, signalée.
   Simulation (vue « Simulation ») : acompte %, solde avant la pose, fournisseurs plus tard, clients en retard ; n'écrit rien. Acompte conseillé par devis en attente = achats TTC ÷ devis TTC. Remplace tvaTrimestres, tvaPrev, arcPrev.
 - **26/12/2026 (Trésorerie prévisionnelle, étape 2, PAS PUBLIÉE)** — Nouveau fichier treso-plans.js (à mettre dans le zip) : vue « Échéancier clients ». Échéancier calculé tout seul pour chaque
   chantier signé (40 % commande / 60 % livraison = pose + 7 j ; ou les conditions du devis : 10/40/30/20, virement 30 j) ; suit le planning ; les factures lues remplacent les échéances ; une étape cochée au suivi
