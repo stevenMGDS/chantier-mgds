@@ -78,7 +78,9 @@ async function start(){
   w.innerHTML=`<span>${(profil.nom||profil.email||"").replace(/[<>&]/g,"")}${profil.role==="lecteur"?" · consultation":""}</span><button type="button" data-mdp>Mot de passe</button><button type="button" data-out>Déconnexion</button>`;
   w.querySelector("[data-mdp]").onclick=()=>gate("change");
   w.querySelector("[data-out]").onclick=async()=>{await mgdsMem.vide();await sb.auth.signOut();location.reload()};
-  document.body.appendChild(w);
+  // nom, mot de passe, déconnexion : dans le panneau « Aide » (aide.js) ; la pastille, qui cachait le bas des écrans, ne sert plus que de secours
+  window.mgdsCompte={nom:w.firstChild.textContent,mdp:()=>gate("change"),sortir:()=>w.querySelector("[data-out]").onclick()};
+  if(!window.mgdsAide)document.body.appendChild(w);
   readyRes(true);
 }
 

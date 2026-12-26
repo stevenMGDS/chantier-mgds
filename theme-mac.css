@@ -230,3 +230,21 @@ html.embed .tabs button[aria-pressed="true"]{background:var(--surface)!important
 html.embed .tabs button[aria-pressed="true"]::before{background:var(--accent)}
 html.embed .wrap{margin-left:0!important;padding:52px 0 16px!important;max-width:none!important}
 html.embed body{padding-bottom:0!important}
+
+/* ---- Tour de l'appli (26/12/2026) : un écran plus court et plus simple au téléphone ---- */
+.top[data-t] #sum,.top[data-t] #newBtn{display:none}.top[data-t="accueil"] #sum,.top[data-t="chantiers"] #sum{display:block}.top[data-t="accueil"] #newBtn:not([hidden]),.top[data-t="chantiers"] #newBtn:not([hidden]){display:inline-block}
+#tabPlus{display:none;--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E")}
+@media (max-width:760px){
+  body:has(#tabs:not([hidden])){padding-bottom:calc(136px + env(safe-area-inset-bottom,0px))}
+  #tabs #tabPlus:not([hidden]){display:flex}#tabs #tabPlus.ici{color:var(--accent)}#tabs #tabPlus.ici::before{background:var(--accent)}
+  #tabs:has(#tabPlus:not([hidden])){flex-wrap:wrap-reverse}#tabs:has(#tabPlus:not([hidden])) button{flex:0 0 20%}
+  body:has(#tabs.ouvert) .aidb{display:none}#tabs .enplus{display:none}#tabs.ouvert .enplus{display:flex;padding:10px 2px 12px}
+  .stats{grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+  .stat{grid-template-columns:auto 1fr auto;grid-template-areas:"ic lab nb";align-items:center;gap:8px;padding:9px 10px;min-height:48px}
+  .stat::before{width:24px;height:24px;background-size:14px}.stat b{font-size:20px}.stat span{font-size:13px}
+  #tabs #tabPlus{order:1}#tabs .enplus{order:2}#tabs button{position:relative}#tabs button .qcbadge,#tabs button .afb{position:absolute;top:-2px;left:52%;font-size:11px;padding:1px 6px}
+  .tools input[type="search"],.tools select{width:100%!important;flex:1 1 100%!important;max-width:none;min-height:42px}.tools>#chips{flex-wrap:nowrap!important;overflow-x:auto;width:100%}.tools>#chips .chip{flex:none}
+  header.top[data-t]{flex-wrap:nowrap;align-items:center}.top[data-t] h1{font-size:28px;min-width:0}.top[data-t] #sum{font-size:14px}.top #newBtn{white-space:nowrap;padding-left:12px;padding-right:12px}
+  .legend,.row .etp{display:none}.row>div:first-child .sub{display:none}
+  .btn,.chip,.shtabs button{min-height:42px}
+}

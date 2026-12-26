@@ -188,7 +188,7 @@ function sigBloc(k,lab){const s=S.rs.sig,w=document.createElement("div");w.class
   if(cv){const x=cv.getContext("2d");x.lineWidth=2.4;x.lineCap="round";x.strokeStyle="#10407e";let on=false,trace=false;const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
     cv.onpointerdown=e=>{on=true;cv.setPointerCapture(e.pointerId);x.beginPath();x.moveTo(...pt(e))};cv.onpointermove=e=>{if(!on)return;x.lineTo(...pt(e));x.stroke();trace=true};cv.onpointerup=()=>{on=false};
     w.querySelector("[data-raz]").onclick=()=>{x.clearRect(0,0,cv.width,cv.height);trace=false};
-    w.querySelector("[data-ok]").onclick=()=>{if(!trace){toast("Signez dans le cadre.");return}s[k]={img:cv.toDataURL("image/png"),le:today()};sched();draw()}}
+    w.querySelector("[data-ok]").onclick=()=>{if(!trace){toast("Signez dans le cadre.");return}s[k]={img:window.mgdsMem?mgdsMem.signature(cv):cv.toDataURL("image/png"),le:today()};sched();draw()}}
   else if(v&&v.img&&!ro())w.querySelector("button").onclick=()=>{if(confirm("Effacer cette signature ?")){delete s[k];sched();draw()}};
   return w}
 

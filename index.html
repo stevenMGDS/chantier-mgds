@@ -370,6 +370,10 @@ textarea{min-height:64px;resize:vertical}
 .afc input{width:22px;height:22px}.afb{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--s-rouge,#b83a3a);color:#fff;font:700 13px/1 sans-serif}.afr{color:var(--s-rouge,#b83a3a);font-weight:600}
 .plv{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:6px 0 12px;display:grid;gap:6px;background:var(--surface)}
 .plvh{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}.plvok{color:var(--s-vert,#2f7d4a);font-weight:600}.plverr{color:var(--s-rouge,#b83a3a);font-weight:600}
+.afaire li.afg{display:grid;grid-template-columns:1fr;gap:0;background:none;padding:6px 2px 0}.afaire li.afg b{text-decoration:none}
+.regch{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:14px 0 6px;background:var(--surface)}.regch summary{cursor:pointer;font-weight:600;min-height:26px}.regch summary .sub{margin-left:10px;font-weight:400}.regch[open] .fields{margin-top:10px}
+.prevc input{border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:4px 6px}
+.stksuite{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
 </style>
 <link rel="stylesheet" href="theme-mac.css">
 
@@ -404,6 +408,7 @@ textarea{min-height:64px;resize:vertical}
 <aside class="sheet" id="sheet" hidden aria-label="Fiche chantier"></aside>
 <div class="viewer" id="viewer" hidden><div class="vbar"><b id="vname"></b><span class="vtools"><span id="vfill" role="status"></span><button class="btn miss" id="vmiss" hidden>📋 Ce qui manque</button><span class="zoom" id="vzoomg" hidden><button class="btn ghost" id="vzout" aria-label="Rétrécir la page">−</button><span id="vzoom">100 %</span><button class="btn ghost" id="vzin" aria-label="Agrandir la page">+</button></span><button class="btn ghost" id="vnext" hidden>Case vide suivante</button><button class="btn ghost" id="vconso" hidden>🧰 Consommables</button><button class="btn ghost" id="vdraw" hidden>✏️ Dessiner</button><span class="pens" id="vpens" hidden><button class="pen on" data-pen="#D0021B" style="background:#D0021B" aria-label="Crayon rouge"></button><button class="pen" data-pen="#1F5FBF" style="background:#1F5FBF" aria-label="Crayon bleu"></button><button class="pen" data-pen="#111111" style="background:#111" aria-label="Crayon noir"></button><button class="btn ghost" id="vundo">↶ Effacer le dernier trait</button></span><button class="btn ghost" id="vphoto" hidden>📷 Photo</button><input type="file" accept="image/*" multiple hidden id="vphotoin"><button class="btn" id="vedit" hidden>Remplir la fiche</button><button class="btn" id="vsave" hidden>Enregistrer</button><button class="btn ghost" id="vdl" hidden>Télécharger</button><button class="btn" id="vclose">Fermer</button></span></div><div class="pages" id="vpages"></div><div class="vnav" id="vnav" hidden><button type="button" class="btn ghost" id="vpgprev" aria-label="Feuille précédente">◀</button><span id="vpgpos"></span><button type="button" class="btn ghost" id="vpgnext" aria-label="Feuille suivante">▶</button><button type="button" class="btn ghost" id="vpgall">Toutes les feuilles</button></div><div class="cam" id="cam" hidden role="dialog" aria-label="Appareil photo"><video id="camv" playsinline muted autoplay></video><div class="camb"><button class="btn ghost" id="camx">Annuler</button><button class="shot" id="camshot" aria-label="Prendre la photo"></button><button class="btn ghost" id="camfile">Photo existante</button></div></div><div class="cpanel" id="npanel" hidden role="dialog" aria-label="Cases à remplir"><div class="cbar"><b>📋 À remplir pour valider</b><button class="btn" id="ndone">Fermer</button></div><p class="sub" style="margin:0;padding:8px 16px">Ces cases bloquent la validation de la fiche. Touchez une ligne pour y aller. Les remarques et les consommables ne bloquent pas.</p><div class="clist" id="nlist"></div></div><div class="cpanel" id="cpanel" hidden role="dialog" aria-label="Consommables"><div class="cbar"><b>🧰 Consommables</b><button class="btn" id="cdone">Terminé</button></div><p class="sub" style="margin:0;padding:8px 16px">Indiquez les quantités avec − et +. Tout est facultatif : ne remplissez que ce qui sert.</p><div class="clist" id="clist"></div></div></div>
 <div class="toast" id="toast" hidden></div>
+<script src="aide.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="memoire.js"></script>
 <script>
@@ -510,7 +515,9 @@ async function start(){
   w.innerHTML=`<span>${(profil.nom||profil.email||"").replace(/[<>&]/g,"")}${profil.role==="lecteur"?" · consultation":""}</span><button type="button" data-mdp>Mot de passe</button><button type="button" data-out>Déconnexion</button>`;
   w.querySelector("[data-mdp]").onclick=()=>gate("change");
   w.querySelector("[data-out]").onclick=async()=>{await mgdsMem.vide();await sb.auth.signOut();location.reload()};
-  document.body.appendChild(w);
+  // nom, mot de passe, déconnexion : dans le panneau « Aide » (aide.js) ; la pastille, qui cachait le bas des écrans, ne sert plus que de secours
+  window.mgdsCompte={nom:w.firstChild.textContent,mdp:()=>gate("change"),sortir:()=>w.querySelector("[data-out]").onclick()};
+  if(!window.mgdsAide)document.body.appendChild(w);
   readyRes(true);
 }
 
@@ -884,14 +891,17 @@ function ayTaches(){const T=[],t=today();
       detail:[x.t,"chantier le "+fr(logiPour(j,x))].filter(Boolean).join(" · "),lim:n<0?"limite dépassée de "+(-n)+" j":n===0?"à réserver aujourd'hui":"à réserver avant le "+fr(av)+" (dans "+n+" j)",
       action:"Marine réserve ; vérifier avec elle si la ligne est toujours là. Elle disparaît quand « Commandé » est coché dans la fiche."})})}
   return T.sort((a,b)=>b.urg-a.urg||String(a.j.client).localeCompare(String(b.j.client)))}
+// même consigne = un seul titre et une seule explication, puis les chantiers dessous (26/12/2026 : l'explication était répétée à chaque ligne)
+function afGroupes(T,ligne){const G=new Map();T.forEach(t=>{const k=t.action+(t.fait?"|fait":"");if(!G.has(k))G.set(k,[]);G.get(k).push(t)});
+  return[...G.values()].map(L=>{const un=L.every(t=>t.quoi===L[0].quoi);return`<li class="afg"><b>${un?esc(L[0].quoi):"À réserver"}${L.length>1?` (${L.length})`:""}</b><span class="sub">${esc(L[0].action)}</span></li>`+L.map(t=>ligne({...t,seul:un})).join("")}).join("")}
 let ayOuvert=null;
 function ayRender(){const el=$("afaireY");if(!el)return;const P=window.mgdsProfil||{};if(!(P.role==="terrain"||(canWrite&&P.role==="editeur"))){el.innerHTML="";return}
   const T=ayTaches(),ret=T.filter(t=>t.urg===2).length,yan=/yannick/i.test(P.nom||P.email||"");
   if(!T.length){el.innerHTML="";return}
   const ouvert=ayOuvert??(yan||ret>0);
   el.innerHTML=`<details class="afaire afy" ${ouvert?"open":""}><summary><b>À faire – Yannick</b><span class="afb">${T.length}</span>${ret?`<span class="afr">${ret} en retard</span>`:""}<span class="sub">commandes à passer et ARC à faire valider (5 jours ouvrés après le métré)</span></summary>
-   <ul>${T.map(t=>`<li class="${t.urg===2?"late":t.urg===1?"soon":""}"><span class="afi">${t.urg===2?"⚠":t.urg===1?"⏳":"•"}</span><div><b>${esc(t.quoi)}</b> · <button class="lnk" data-open="${esc(t.id)}">${esc(String(t.j.client||t.id))}</button>${t.lim?` · <span class="${t.urg===2?"afr":""}">${esc(t.lim)}</span>`:""}
-     ${t.detail?`<br><span class="sub">${esc(t.detail)}</span>`:""}<br><span class="sub">➜ ${esc(t.action)}</span></div></li>`).join("")}</ul></details>`}
+   <ul>${afGroupes(T,t=>`<li class="${t.urg===2?"late":t.urg===1?"soon":""}"><span class="afi">${t.urg===2?"⚠":t.urg===1?"⏳":"•"}</span><div>${t.seul?"":`<b>${esc(t.quoi)}</b> · `}<button class="lnk" data-open="${esc(t.id)}">${esc(String(t.j.client||t.id))}</button>${t.lim?` · <span class="${t.urg===2?"afr":""}">${esc(t.lim)}</span>`:""}
+     ${t.detail?`<br><span class="sub">${esc(t.detail)}</span>`:""}</div></li>`)}</ul></details>`}
 document.addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList.contains("afy"))ayOuvert=e.target.open},true);
 // ---- Accueil (Steven, 01/12/2026, architecture B, étape 3) : ce que chacun a à faire, au même endroit : tâches de Marine,
 // de Yannick, et toutes les alertes des chantiers (retards, blocages), chantier par chantier ; un clic ouvre la fiche ----
@@ -923,8 +933,9 @@ function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")re
    ${!AC.tout&&cache?`<p class="sub">${cache} autre${cache>1?"s":""} alerte${cache>1?"s":""} pour le reste de l'équipe : « Tout voir ».</p>`:""}
    ${TA.length?`<ul><li><button type="button" class="lnk" data-trouvre="prev">Trésorerie</button>${TA.map(a=>`<div class="acrow"><span>${esc(a.t)}</span><button type="button" class="btn ghost small" data-trouvre="${a.v}">Ouvrir</button></div>`).join("")}</li></ul>`:""}
    ${SA.length?`<ul>${SA.map(a=>`<li><button type="button" class="lnk" data-savopen="${esc(a.id)}">SAV · ${esc(a.c)}</button><div class="acrow"><span>${esc(a.t)}</span></div></li>`).join("")}</ul>`:""}
-   ${L.length?`<ul>${L.map(x=>`<li><button type="button" class="lnk" data-acopen="${esc(x.id)}">${esc(x.j.client||x.id)}</button>${x.A.map(a=>item(x,a)).join("")}</li>`).join("")}</ul>`:`<p class="sub">Aucune alerte : tout est à jour.</p>`}</section>`}
-document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-actout],[data-acdone]");if(!b)return;
+   ${L.length?`<ul>${(AC.long?L:L.slice(0,8)).map(x=>`<li><button type="button" class="lnk" data-acopen="${esc(x.id)}">${esc(x.j.client||x.id)}</button>${x.A.map(a=>item(x,a)).join("")}</li>`).join("")}</ul>${L.length>8&&!AC.long?`<button type="button" class="btn ghost" data-aclong style="margin-top:8px">Voir les ${L.length-8} autres chantiers</button>`:""}`:`<p class="sub">Aucune alerte : tout est à jour.</p>`}</section>`}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-actout],[data-acdone],[data-aclong]");if(!b)return;
+  if(b.dataset.aclong!=null){AC.long=true;acRender();return}
   if(b.dataset.actout!=null){AC.tout=b.dataset.actout==="1";acRender();return}
   AC.edit=b.dataset.acdone||null;acRender()});
 document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset||!f.dataset.aclivr)return;e.preventDefault();
@@ -945,9 +956,9 @@ function afRender(){ayRender();const el=$("afaire");if(!el)return;if(!canWrite||
   if(!T.length){el.innerHTML="";return}
   const S=(window.REG||{}).synchro||{},ouvert=afOuvert??(marine||ouv.length>0);
   el.innerHTML=`<details class="afaire" ${ouvert?"open":""}><summary><b>À faire – Marine</b>${ouv.length?`<span class="afb">${ouv.length}</span>`:`<span class="sub">tout est fait</span>`}<span class="sub">${S.le?"dernier passage de la synchro : "+new Date(S.le).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(" "," à "):""}</span></summary>
-   <ul>${T.map(t=>{const n=t.depuis?days(t.depuis):null;return`<li class="${t.fait?"ok":""}"><label class="afc"><input type="checkbox" data-afk="${esc(t.k)}" ${t.fait?"checked":""} aria-label="Marquer fait : ${esc(t.quoi)} ${esc(t.nom)}"></label>
-     <div><b>${esc(t.quoi)}</b> · ${t.id?`<button class="lnk" data-open="${esc(t.id)}">${esc(t.nom)}</button>`:esc(t.nom)} <span class="mono">${esc(t.ref)}</span>${n!=null?` · <span class="${n>=3&&!t.fait?"afr":""}">${n>0?"depuis "+n+" jour"+(n>1?"s":""):"depuis aujourd'hui"}</span>`:""}${t.rouvert&&!t.fait?` · <span class="afr">rouverte : toujours là au dernier passage</span>`:""}
-     ${t.detail?`<br><span class="sub">${esc(t.detail)}</span>`:""}<br><span class="sub">➜ ${esc(t.action)}</span>${t.fait?`<br><span class="sub">fait le ${fr(String(t.faitLe).slice(0,10))} : vérifié au prochain passage de la synchro</span>`:""}</div></li>`}).join("")}</ul></details>`}
+   <ul>${afGroupes(T,t=>{const n=t.depuis?days(t.depuis):null;return`<li class="${t.fait?"ok":""}"><label class="afc"><input type="checkbox" data-afk="${esc(t.k)}" ${t.fait?"checked":""} aria-label="Marquer fait : ${esc(t.quoi)} ${esc(t.nom)}"></label>
+     <div>${t.seul?"":`<b>${esc(t.quoi)}</b> · `}${t.id?`<button class="lnk" data-open="${esc(t.id)}">${esc(t.nom)}</button>`:esc(t.nom)} <span class="mono">${esc(t.ref)}</span>${n!=null?` · <span class="${n>=3&&!t.fait?"afr":""}">${n>0?"depuis "+n+" jour"+(n>1?"s":""):"depuis aujourd'hui"}</span>`:""}${t.rouvert&&!t.fait?` · <span class="afr">rouverte : toujours là au dernier passage</span>`:""}
+     ${t.detail?`<br><span class="sub">${esc(t.detail)}</span>`:""}${t.fait?`<br><span class="sub">fait le ${fr(String(t.faitLe).slice(0,10))} : vérifié au prochain passage de la synchro</span>`:""}</div></li>`})}</ul></details>`}
 let afOuvert=null;
 document.addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList.contains("afaire"))afOuvert=e.target.open},true);
 document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||t.dataset.afk===undefined)return;const k=t.dataset.afk;
@@ -961,7 +972,7 @@ function render(){
   const live=all.filter(j=>!done(j));
   const cnt={encours:live.length,bloque:live.filter(j=>j.bloque).length,retard:live.filter(j=>late(j)).length,mails:live.filter(j=>mailsDue(j)).length,logi:live.filter(j=>logiDue(j).length).length,termines:all.length-live.length};
   $("sum").textContent=jobs.size?`${cnt.encours} chantier${cnt.encours>1?"s":""} en cours · mis à jour en direct`:"Aucun chantier pour l'instant";
-  const S=[["encours","En cours",""],["bloque","Bloqués","r"],["retard","En retard","o"],["logi","Location / voirie / transport à commander","o"],["mails","Emails client à envoyer","bl"],["termines","Terminés",""]];
+  const S=[["encours","En cours",""],["bloque","Bloqués","r"],["retard","En retard","o"],["logi","Location, transport","o"],["mails","Emails client","bl"],["termines","Terminés",""]];
   $("stats").innerHTML=S.map(([k,l,c])=>`<button class="stat ${c}" data-filter="${k}" aria-pressed="${filter===k}"><b>${cnt[k]}</b><span>${l}</span></button>`).join("");
   $("chips").innerHTML=["Tous","Stéphanie","Steven","Yannick"].map(x=>`<button class="chip" data-who="${x}" aria-pressed="${who===x}">${x}</button>`).join("");
   let vis=all.filter(j=>filter==="termines"?done(j):!done(j));
@@ -1000,9 +1011,9 @@ function row(j){
   const flags=[j.bloque?`<span class="flag r">Bloqué : ${esc(j.bloque)}</span>`:"",...phasesOf(j).filter(phAtt).map(x=>`<span class="flag b">En attente : ${esc(x.t||"une pose")}</span>`),lt?`<span class="flag o">${esc(lt)}</span>`:"",...logiDue(j).map(x=>{const n=-days(logiPour(j,x));return `<span class="flag ${n<0?"r":"o"}">À commander : ${esc(LOGI[x.type]?LOGI[x.type][0]:x.type)}${x.t?" ("+esc(x.t)+")":""} · ${n<0?"date dépassée":n===0?"aujourd'hui":"besoin dans "+n+" j"}</span>`}),md?`<span class="flag b">${md} email${md>1?"s":""} client</span>`:"",nd?`<span class="flag b">${nd} document${nd>1?"s":""} à traiter par Claude</span>`:"",partial(j)&&!sd(j,"pose")?`<span class="flag o">Pose partielle ${nPosed(j)}/${phasesOf(j).length}</span>`:"",phasesOf(j).some(x=>x.motif==="manque"&&!(x.pose&&x.pose.d))?`<span class="flag r">Matériel manquant</span>`:"",sd(j,"pose")||partial(j)?"":poseOk(j)?`<span class="flag g">Pose validée le ${fr(poseOk(j))}</span>`:poseDates(j).length?`<span class="flag b">Pose proposée : ${poseDates(j).sort().map(fr).join(" ou ")}</span>`:""].join("");
   const typ=j.type==="neuf"?"Neuf":"Rénovation";
   return `<button class="row ${j.bloque?"blocked":lt||anyPart(j)?"late":""}" data-open="${esc(j.id)}">
-    <div><div class="client">${esc(j.client)}</div><div class="mono">${esc(j.id)}${j.ville?" · "+esc(j.ville):""}</div><div class="sub">${typ}${j.plans?" · plans d'exé":""}${hasArcs(j)?" · "+arcsOf(j).length+" ARC":""}${LIEUX[j.livraison]?" · livraison "+LIEUX[j.livraison]:""} · ${esc(j.commercial||"?")} / suivi ${esc(j.suivi||"à désigner")}</div></div>
+    <div><div class="client">${esc(j.client)}</div><div class="mono">${esc([String(j.client).includes(j.id)?"":j.id,j.ville].filter(Boolean).join(" · "))}</div><div class="sub">${typ}${j.plans?" · plans d'exé":""}${hasArcs(j)?" · "+arcsOf(j).length+" ARC":""}${LIEUX[j.livraison]?" · livraison "+LIEUX[j.livraison]:""} · ${esc(j.commercial||"?")} / suivi ${esc(j.suivi||"à désigner")}</div></div>
     <div class="prog"><div class="bar" style="grid-template-columns:repeat(${ss.length},1fr)" aria-label="${nDone(j)} étapes sur ${ss.length}">${bar}</div>
-      <div class="phase"><span class="pill ${j.bloque?"rouge":lt||partStep(j,c)?"orange":""}">${c?SK[c].ph:"Terminé"}</span><span>${c?"Étape : "+esc(lab(j,SK[c]))+(partStep(j,c)?" (partiel)":""):"Chantier terminé"}</span>${(()=>{const C=c&&poseCible(j.id,j);return C&&!C.fait?`<span class="pvis" title="${esc(C.why)}">Pose visée ${sem(C.d)}</span>`:""})()}</div></div>
+      <div class="phase"><span class="pill ${j.bloque?"rouge":lt||partStep(j,c)?"orange":""}">${c?SK[c].ph:"Terminé"}</span><span class="etp">${c?"Étape : "+esc(lab(j,SK[c]))+(partStep(j,c)?" (partiel)":""):"Chantier terminé"}</span>${(()=>{const C=c&&poseCible(j.id,j);return C&&!C.fait?`<span class="pvis" title="${esc(C.why)}">Pose visée ${sem(C.d)}</span>`:""})()}</div></div>
     <div class="next">${c?`Prochaine action : <strong>${esc(nextOf(j,c))}</strong>`:"Payé"}${flags?`<div class="flags">${flags}</div>`:""}</div>
   </button>`;
 }
@@ -1028,7 +1039,7 @@ function openSheet(id){openId=id;renderSheet();$("sheet").hidden=false;$("scrim"
 // adresses cliquables (Steven, 03/12/2026) : ouvre l'adresse dans l'appli de cartes (Plans sur iPhone / iPad, Google Maps ailleurs)
 const mapUrl=a=>/iPad|iPhone|Macintosh/.test(navigator.userAgent)?"https://maps.apple.com/?q="+encodeURIComponent(a):"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);
 const wazeUrl=a=>"https://waze.com/ul?q="+encodeURIComponent(a)+"&navigate=yes";
-function closeSheet(){if(openId==="__new")window.newFromDv=null;openId=null;if(typeof shTab!=="undefined")shTab="resume";$("sheet").hidden=true;$("scrim").hidden=true}
+function closeSheet(){regchOuv=null;if(openId==="__new")window.newFromDv=null;openId=null;if(typeof shTab!=="undefined")shTab="resume";$("sheet").hidden=true;$("scrim").hidden=true}
 // pose : 2 dates proposées (steps.poseprop.d et pose2), date retenue = steps.posevalid.d
 function poseDates(j){return[sd(j,"poseprop"),j.pose2||""].filter(Boolean)}
 function poseOk(j){return sd(j,"posevalid")||""}
@@ -1056,7 +1067,8 @@ function fillMail(s,j){const pd=poseDates(j);const prop=pd.length>1?"Nous vous p
 async function renderSheet(){try{await renderSheet0()}catch(e){
   const msg=String(e&&e.message||e),pile=String(e&&e.stack||"").split("\n").slice(0,3).join(" | "),P=window.mgdsProfil||{};
   const el=$("sheet");if(el)el.innerHTML=`<div class="head"><h2>Fiche indisponible</h2><button class="btn ghost" id="close">Fermer</button></div><p>Cette fiche n'a pas pu s'afficher. Faites une capture d'écran de ce message pour Steven :</p><pre class="dvannexp">${esc(openId+" · "+msg+" · "+pile)}</pre>`;
-  try{await window.sbClient.rpc("note_erreur",{texte:(P.nom||"?")+" · fiche "+openId+" · "+msg+" · "+pile+" · "+navigator.userAgent})}catch(_){}}}
+  if(window.aideErreur)aideErreur("fiche "+openId+" : "+msg,String(e&&e.stack||""));try{await window.sbClient.rpc("note_erreur",{texte:(P.nom||"?")+" · fiche "+openId+" · "+msg+" · "+pile+" · "+navigator.userAgent})}catch(_){}}}
+let regchOuv=null;document.addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList.contains("regch"))regchOuv=e.target.open},true);
 async function renderSheet0(){
   if(!openId)return;
   if(openId==="__new"){renderNew();return}
@@ -1162,7 +1174,7 @@ async function renderSheet0(){
    </div>
    </div>
    <div class="shp" data-shp="suivi" ${shTab==="suivi"?"":"hidden"}>
-   <h3>Réglages du chantier</h3>
+   <details class="regch" ${regchOuv??(!j.commercial||!j.suivi)?"open":""}><summary>Réglages du chantier<span class="sub">${esc([j.type==="neuf"?"Neuf":"Rénovation",j.commercial||"commercial à préciser",j.suivi?"suivi "+j.suivi:"suivi à désigner",j.fourniture?"fourniture seule":"",j.sansAcompte?"sans acompte":""].filter(Boolean).join(" · "))}</span></summary>
    <div class="fields">
     <label>Formule de politesse<input type="text" id="f-civ" data-field="civilite" value="${esc(j.civilite)}" placeholder="Madame, Monsieur ${esc(j.client)}" ${ro}></label>
     <label>Commercial<select id="f-com" data-field="commercial" ${ro}>${["","Stéphanie","Steven"].map(x=>`<option ${x===(j.commercial||"")?"selected":""}>${x}</option>`).join("")}</select></label>
@@ -1173,6 +1185,8 @@ async function renderSheet0(){
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="f-plans" data-flag="plans" ${j.plans?"checked":""} ${ro} style="width:18px;height:18px">Plans d'exé à faire valider par le MOE</label>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="f-sansac" data-flag="sansAcompte" ${j.sansAcompte?"checked":""} ${ro} style="width:18px;height:18px">Pas d'acompte sur ce chantier</label>
     <label>Suivi<select id="f-suivi" data-field="suivi" ${ro}>${["","Yannick","Steven"].map(x=>`<option ${x===(j.suivi||"")?"selected":""}>${x}</option>`).join("")}</select></label>
+   </div></details>
+   <div class="fields">
     <label class="wide">Bloqué (le motif fait passer le chantier en rouge)<input type="text" id="f-bloque" data-field="bloque" value="${esc(j.bloque)}" ${ro}></label>
     <label class="wide">Remarques<textarea id="f-notes" data-field="notes" ${ro}>${esc(j.notes)}</textarea></label>
    </div>
@@ -1254,12 +1268,20 @@ document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.c
     if(ok){toast("Devis relié au chantier.");await chifMiroir(k)}renderSheet();return}
   if(t.dataset.chifnew){const k=await chifEnsure(openId);if(k)toast("Chiffrage créé : complétez-le ici.");renderSheet()}});
 // ---- onglets (version en ligne seulement) ----
+// téléphone : 4 onglets et « Plus » dès qu'il y en a plus de 5 (les derniers étaient coupés au bord de l'écran, 26/12/2026)
+function tabsTel(ferme){const N=$("tabs"),B=[...N.querySelectorAll("[data-tab]")].filter(b=>!b.hidden);let p=$("tabPlus");if(ferme)N.classList.remove("ouvert");
+  const trop=B.length>5,G=["accueil","chantiers","planning","stock"];if(trop&&!p){p=document.createElement("button");p.id="tabPlus";p.type="button";p.textContent="Plus";p.onclick=()=>{N.classList.toggle("ouvert");p.setAttribute("aria-expanded",N.classList.contains("ouvert"))};N.appendChild(p)}
+  if(p&&p.hidden===trop)p.hidden=!trop;let ex=false;B.forEach(b=>{const x=trop&&!G.includes(b.dataset.tab);b.classList.toggle("enplus",x);if(x&&b.getAttribute("aria-selected")==="true")ex=true});
+  if(p){p.setAttribute("aria-expanded",N.classList.contains("ouvert"));p.classList.toggle("ici",ex)}}
+new MutationObserver(()=>tabsTel()).observe($("tabs"),{subtree:true,attributes:true,attributeFilter:["hidden"]});
 function showTab(t){if(window.navTab)navTab(t);
   // Christophe (atelier, reserve_stock) voit aussi le Planning : charge de l'atelier et de la pose, devis en attente (Steven, 11/11/2026)
   if(window.mgdsProfil&&mgdsProfil.role==="atelier"&&t!=="stock"&&!(t==="heures"&&!$("tabHeures").hidden)&&!((t==="planning"||t==="chiffrage")&&mgdsProfil.reserve_stock===true))t="atelier";
   if(!["accueil","chantiers","sav","chiffrage","planning","stock","atelier","direction","heures","reglages"].includes(t)||(t==="direction"&&$("tabDir").hidden)||(t==="reglages"&&$("tabReg").hidden)||(t==="atelier"&&$("tabAtl").hidden)||(t==="heures"&&$("tabHeures").hidden))t="accueil";
   document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
   for(const k of ["accueil","chantiers","sav","chiffrage","planning","stock","atelier","direction","heures","reglages"])$("tab-"+k).hidden=k!==t;
+  // titre de l'écran ouvert ; le compteur et « Nouveau chantier » seulement là où ils servent (tour de l'appli, 26/12/2026)
+  document.querySelector(".top h1").firstChild.textContent=(window.mgdsAide&&mgdsAide.LAB[t])||"Chantiers MGDS";document.querySelector(".top").dataset.t=t;tabsTel(true);
   if(t==="sav"&&window.savRender)savRender();
   if(t==="accueil"&&window.acRender)acRender();
   if(t==="reglages")regRender();
@@ -2273,7 +2295,7 @@ async function loadStock(){
   $("stk-ch").onchange=e=>{stockSel=e.target.value};
   $("stk-cam").appendChild(consoCamera(()=>$("stk-ch").value,()=>{loadStockList(nameOf);stkRefresh()},$("stk-note"),canWrite||stkTer()?CONSO_BTN_BUREAU:CONSO_BTN));
   $("stk-acam").appendChild(consoCamera(()=>null,()=>stkAtlPhotos(nameOf),$("stk-anote"),ATL_PHOTO_BTN));
-  loadStockList(nameOf);stkRefresh();stkDirs();stkAtlPhotos(nameOf);qcRender(nameOf);
+  loadStockList(nameOf);stkRefresh(true);stkDirs();stkAtlPhotos(nameOf);qcRender(nameOf);
   {let n=0;const go=()=>{if(stk.ok&&window.mgdsProfil){if(stkMv()){stkManuel("pose");stkManuel("atelier");which()}}else if(n++<60)setTimeout(()=>{if($("stk-man-pose"))go()},500)};go()}
 }
 // ---------- Saisie à la main des entrées / sorties (Steven, 24/12/2026 : « pas uniquement les photos ») ----------
@@ -2362,7 +2384,9 @@ function stkManuel(w){const box=$("stk-man-"+w);if(!box)return;const arts=stk.al
 // Claude lit la réponse au passage suivant (12 h 27 / 18 h 27) et fait les mouvements de stock (outil/releve_conso.py).
 // Sans réponse, rien ne bouge. La base ne montre à chacun que les questions qui le concernent.
 const QC_PASSAGE="au prochain passage de Claude (12 h 27 ou 18 h 27, lundi au vendredi)";
-async function qcLoad(){
+// lue trois fois à l'ouverture du stock : une seule lecture partagée pendant 3 secondes
+function qcLoad(neuf){if(neuf||!qcLoad.p||Date.now()-qcLoad.t>3000){qcLoad.t=Date.now();qcLoad.p=qcLoad0()}return qcLoad.p}
+async function qcLoad0(){
   const sb=window.sbClient;if(!sb)return null;
   const{data,error}=await sb.from("questions_claude").select("id,cree_le,photo,chantier,question,detail,choix,libre,statut,reponse,reponse_txt,repondu_le,suite,applique_le").in("statut",["ouverte","repondue","appliquee"]).order("id",{ascending:false}).limit(60);
   if(error)return null; // table pas encore créée : on n'affiche rien
@@ -2387,8 +2411,8 @@ async function qcRender(nameOf){
   const rep=q=>q.reponse===-1?"Autre : « "+(q.reponse_txt||"")+" »":((q.choix||[])[q.reponse]||{}).t||"";
   box.hidden=false;
   box.innerHTML=`<h3>❓ Questions de Claude${nO?` <span class="qcbadge">${nO} à répondre</span>`:""}</h3>
-    ${open.length?`<p class="sub" style="margin:0">Claude n'a enregistré que ce qui était sûr. Pour le reste, il attend votre réponse : sans réponse, rien ne bouge dans le stock. Vous pouvez changer d'avis tant qu'il ne l'a pas traitée.</p>`:""}
-    ${open.map(q=>`<div class="qcq" data-qc="${q.id}">
+    ${open.length?`<p class="sub" style="margin:0">Sans votre réponse, rien ne bouge dans le stock. Vous pouvez changer d'avis tant que Claude ne l'a pas traitée.</p>`:""}
+    ${open.map((q,i)=>`<div class="qcq" data-qc="${q.id}" ${i>=4&&!qcRender.tout?"hidden":""}>
       ${q.photo&&urls[q.photo]?`<a href="${esc(urls[q.photo])}" target="_blank" rel="noopener" title="Voir la photo"><img src="${esc(minis[q.photo])}" alt="Photo n° ${q.photo}" loading="lazy"></a>`:""}
       <div class="qcb"><div class="sub">${q.photo?"Photo n° "+q.photo+" · ":""}${fr(String(q.cree_le).slice(0,10))}${q.chantier&&nameOf?" · "+esc(nameOf(q.chantier)):""}</div>
         <p class="qct">${esc(q.question)}</p>${q.detail?`<p class="sub" style="margin:0">${esc(q.detail)}</p>`:""}
@@ -2396,11 +2420,13 @@ async function qcRender(nameOf){
         <div class="qcr"${q.statut==="repondue"?" hidden":""}>${(q.choix||[]).map((c,i)=>`<button class="btn ghost" data-qci="${i}">${esc(c.t)}</button>`).join("")}${q.libre?`<button class="btn ghost" data-qcautre>Autre…</button>`:""}</div>
         ${q.libre?`<div class="qcl" hidden><input type="text" maxlength="500" placeholder="Votre réponse (ex. c'est TPA2108)" aria-label="Votre réponse"><button class="btn" data-qcsend>Envoyer</button></div>`:""}
       </div></div>`).join("")}
+    ${open.length>4&&!qcRender.tout?`<button class="btn ghost" id="qc-tout">Voir les ${open.length-4} autres questions</button>`:""}
     ${old.length?`<details><summary class="sub">Déjà traitées par Claude (${old.length})</summary>${old.map(q=>`<p class="sub" style="margin:6px 0">n° ${q.id} · ${esc(q.question)}<br>→ ${esc(rep(q))}${q.suite?" · "+esc(q.suite):""}</p>`).join("")}</details>`:""}`;
+  if($("qc-tout"))$("qc-tout").onclick=e=>{qcRender.tout=true;box.querySelectorAll(".qcq").forEach(x=>x.hidden=false);e.target.remove()};
   const send=async(id,i,t,btn)=>{if(btn)btn.disabled=true;
     const{error}=await sb.rpc("repondre_question",{p_id:id,p_reponse:i,p_txt:t||null});
     if(error){toast("Réponse non enregistrée : "+error.message);if(btn)btn.disabled=false;return}
-    toast("Réponse enregistrée : Claude la traitera "+QC_PASSAGE+".");qcRender(nameOf)};
+    toast("Réponse enregistrée : Claude la traitera "+QC_PASSAGE+".");qcLoad(true);qcRender(nameOf)};
   box.querySelectorAll("[data-qc]").forEach(el=>{const id=+el.dataset.qc;
     el.querySelectorAll("[data-qci]").forEach(b=>b.onclick=()=>send(id,+b.dataset.qci,null,b));
     const l=el.querySelector(".qcl"),a=el.querySelector("[data-qcautre]");
@@ -2424,8 +2450,9 @@ async function stkAtlPhotos(nameOf){
       <td><span class="mono">${fr(p.pris_le.slice(0,10))}</span> · <b style="color:${e?"#15803D":"#C2410C"}">${e?"Entrée":"Sortie"}</b>${p.chantier||p.note?`<br><small class="sub">${esc([p.chantier?nameOf(p.chantier):"",p.note||""].filter(Boolean).join(" · "))}</small>`:""}</td>
       <td>${!p.traite?`<span class="sub">en attente</span>`:R&&R.articles.length?R.articles.map(x=>`${e?"+":"−"}${nb(+String(x.q).replace(",",".")||0)} ${esc([x.a,x.l?nb(+x.l)+" m":"",x.c].filter(Boolean).join(" "))}`).join("<br>"):`<span class="sub">${esc(R&&R.txt||"rien de lisible")}</span>`}</td></tr>`}).join("")}</table>`;
 }
-async function stkRefresh(){
-  try{await stkLoad()}catch(e){$("stk-top").innerHTML=`<div class="stkcard"><h3>Niveau du stock</h3><span class="sub">Le stock n'est pas encore installé dans la base. Les photos de sorties et de retours fonctionnent déjà ci-dessous.</span></div>`;$("stk-cmd").hidden=$("stk-mv").hidden=true;return}
+async function stkRefresh(garde){
+  // revenir sur l'onglet dans les 2 minutes : rien n'est relu ; toute saisie faite ici relit le stock
+  try{if(!(garde&&stk.ok&&Date.now()-(stk.lu||0)<120000)){await stkLoad();stk.lu=Date.now()}}catch(e){$("stk-top").innerHTML=`<div class="stkcard"><h3>Niveau du stock</h3><span class="sub">Le stock n'est pas encore installé dans la base. Les photos de sorties et de retours fonctionnent déjà ci-dessous.</span></div>`;$("stk-cmd").hidden=$("stk-mv").hidden=true;return}
   stkDraw();
 }
 function stkDraw(){
@@ -2465,12 +2492,15 @@ function stkDraw(){
   h+=`<div class="stkcard stkniv"><h3>${STK_WHICH[stk.which]} : niveau</h3>`;
   if(!vis.length)h+=`<span class="sub">${A.length?"Aucun article ne correspond.":stk.which==="atelier"?"Aucun article dans le stock atelier pour l'instant (barres, accessoires de fabrication, consommables atelier). Ajoutez-les avec « Nouvel article », ou envoyez l'inventaire atelier à Claude.":"Aucun article pour l'instant."}</span>`;
   let fam=null;
-  vis.forEach(a=>{if(a.famille!==fam){if(fam!==null)h+=`</div>`;fam=a.famille;h+=`<h4 class="stkfh">${esc(fam)}</h4><div class="stkrows">`}
+  // 60 lignes à la fois : la liste complète (plus de 1 900 articles à l'atelier) faisait près de 100 écrans
+  const clef=[stk.which,stk.fam,stk.et||"",q].join("|");if(stk.clef!==clef){stk.clef=clef;stk.max=60}
+  vis.slice(0,stk.max).forEach(a=>{if(a.famille!==fam){if(fam!==null)h+=`</div>`;fam=a.famille;h+=`<h4 class="stkfh">${esc(fam)}</h4><div class="stkrows">`}
     const e=stkEtat(a),n=stkLvl(a);
     h+=`<button class="stkrow" data-art="${a.id}"><span class="dot ${e}" title="${STK_ETAT[e]}"></span><span class="stkn">${stkName(a)}${a.ref||a.fournisseur?`<small>${esc([a.ref,a.fournisseur].filter(Boolean).join(" · "))}</small>`:""}</span><span class="stkq ${e}">${stkQ(a,n)}${stkResQ(a)?`<small>dont ${nb(stkResQ(a))} réservé${stkResQ(a)>1?"s":""}</small>`:""}${a.seuil!=null?`<small>seuil ${nb(a.seuil)}</small>`:""}</span></button>`});
   if(fam!==null)h+=`</div>`;
+  if(vis.length>stk.max)h+=`<div class="stksuite"><span class="sub">${stk.max} articles affichés sur ${vis.length}. Cherchez un nom ou une référence, ou choisissez une famille.</span><button class="btn ghost" id="stk-suite">Afficher la suite</button></div>`;
   h+=`</div>`;
-  $("stk-liste").innerHTML=h;
+  $("stk-liste").innerHTML=h;if($("stk-suite"))$("stk-suite").onclick=()=>{stk.max+=150;stkDraw()};
   document.querySelectorAll("#stk-liste [data-sf],#stk-liste [data-se]").forEach(b=>b.onclick=()=>{
     if(b.dataset.sseg!==undefined){const same=stk.fam===b.dataset.sseg&&stk.et===b.dataset.se;stk.fam=same?"":b.dataset.sseg;stk.et=same?"":b.dataset.se}
     else if(b.dataset.se!==undefined&&b.dataset.sf===undefined){stk.et=stk.et===b.dataset.se&&!stk.fam?"":b.dataset.se;stk.fam=""}
@@ -5385,7 +5415,7 @@ button.plc{cursor:pointer}
 .dbg{color:#1d6b33;font-weight:600}.dbl{color:#a11d1d;font-weight:600}.dbn{color:var(--muted,#566070)}.dbk{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:8px 0}.dbkc{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line,#d3dae4);border-radius:10px;background:var(--card,#fff)}.dbkc b{font-size:22px}.dbkc small{color:var(--muted,#566070)}.dbkc.g b{color:#1d6b33}.dbkc.l b{color:#a11d1d}.dbx{margin:6px 0}.dbt td{vertical-align:top}.dbc{min-width:140px}.dbbar{position:relative;height:14px;background:var(--sunk,#eef1f5);border-radius:7px;margin-top:4px}.dbbar:before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;border-left:1px solid #8995a5}.dbbar i{position:absolute;top:0;bottom:0;border-radius:7px}.dbbar i.g{left:50%;background:#2f9a4f}.dbbar i.l{right:50%;background:#c0392b}.pvr{border:1px solid var(--line,#d3dae4);border-radius:10px;padding:10px 12px;margin:10px 0}.pvrh{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-bottom:6px}.pvrbad{padding:2px 10px;border-radius:999px;font-weight:600;font-size:14px;background:var(--sunk,#eef1f5)}.pvrbad.g{background:#dff3e4;color:#1d6b33}.pvrbad.o{background:#fdecd2;color:#8a4b00}.pvrbad.r{background:#fbdcdc;color:#a11d1d}.pvrl{display:grid;grid-template-columns:70px minmax(80px,1fr) auto;gap:8px;align-items:center;margin:4px 0}.pvrb{height:10px;border-radius:5px;background:var(--sunk,#eef1f5);overflow:hidden}.pvrb i{display:block;height:100%;background:#7a8ca3}.pvrb i.g{background:#3a9a55}.pvrb i.o{background:#e39a2d}.pvrb i.r{background:#d04545}.pvrv{font-size:14px}.pvrr{color:#a11d1d}@media(max-width:560px){.pvrl{grid-template-columns:60px 1fr}.pvrv{grid-column:1/-1}}
 .thsum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin:4px 0 10px}.thtab{width:100%;border-collapse:collapse;font-size:14px}.thtab td,.thtab th{padding:6px 8px;border-bottom:1px solid var(--line,#d3dae4);text-align:left;vertical-align:top}.thtab .n{text-align:right;white-space:nowrap}.thtab tr.thval td{opacity:.7}.thatl{background:#e08a52;color:#1d2633;border-radius:4px;padding:1px 6px;font-size:13px}.thform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;background:var(--sunk,#e8eff8);border-radius:10px;padding:10px 12px;margin:6px 0 12px}.thform label{display:flex;flex-direction:column;font-size:13px}.thform label.wide{flex:1 1 220px}
 .acalh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}.acalh h3{margin:0}.acrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted)}.acdone{display:flex;gap:6px;align-items:end;flex-wrap:wrap}.acdone label{display:flex;flex-direction:column;font-size:12px}
-.rchl{display:block;font-weight:700;margin:14px 0 6px}#rchq{width:100%;font-size:17px;padding:12px 14px}#rchr ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}#rchr button{display:flex;gap:12px;align-items:center;width:100%;min-height:48px;text-align:left;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:inherit;cursor:pointer}#rchr .rchk{flex:0 0 76px;font-size:13px;font-weight:700;opacity:.75}#rchr .rchn{min-width:0}#rchr small{display:block;opacity:.75;overflow-wrap:anywhere}
+.rchl{display:block;font-weight:700;margin:14px 0 6px}#rchq{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-family:inherit;font-size:17px;padding:12px 14px}#rchr ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}#rchr button{display:flex;gap:12px;align-items:center;width:100%;min-height:48px;text-align:left;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:inherit;cursor:pointer}#rchr .rchk{flex:0 0 76px;font-size:13px;font-weight:700;opacity:.75}#rchr .rchn{min-width:0}#rchr small{display:block;opacity:.75;overflow-wrap:anywhere}
 .acal{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0 4px;background:var(--surface)}.acal ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.acal li{display:grid;gap:2px;padding:8px 10px;border-radius:8px;background:var(--sunk)}.acal li .lnk{justify-self:start;font-weight:700}
 .stkdem .crow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between}.stkdem .crow>div:first-child{flex:1 1 320px}.stkdem .crow select{width:auto;max-width:200px}
 .demcmd{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--sunk);border-radius:8px;padding:8px;margin-top:6px}.demcmd label{display:flex;flex-direction:column;font-size:13px}

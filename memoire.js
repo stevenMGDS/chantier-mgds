@@ -60,8 +60,11 @@ const photoSuppr=(sb,chemin)=>sb.storage.from("photos").remove([chemin,chemin+MI
 async function photoUrls(sb,chemins){const C=[...new Set((chemins||[]).filter(Boolean))],u={},m={};if(!C.length)return{u,m};
   const{data}=await sb.storage.from("photos").createSignedUrls(C.flatMap(c=>[c,c+MINI]),3600);const S=new Map((data||[]).filter(x=>x.signedUrl).map(x=>[x.path,x.signedUrl]));
   for(const c of C){if(S.has(c)){u[c]=S.get(c);m[c]=S.get(c+MINI)||S.get(c)}}return{u,m}}
-// signature dessinée au doigt : 45 Ko sur une tablette récente, environ 10 Ko à 700 points, même rendu dans le PV
-function signature(cv,max=700){if(cv.width<=max)return cv.toDataURL("image/png");const c=document.createElement("canvas");c.width=max;c.height=Math.round(cv.height*max/cv.width);
-  const x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(cv,0,0,c.width,c.height);return c.toDataURL("image/png")}
+// signature dessinée au doigt : 460 points et 4 niveaux de trait (au lieu de 256) : quelques Ko au lieu de 30 à 70, même rendu dans le PV
+function signature(cv,max=460){const c=document.createElement("canvas"),k=Math.min(1,max/cv.width);c.width=Math.round(cv.width*k);c.height=Math.round(cv.height*k);
+  const x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(cv,0,0,c.width,c.height);
+  const I=x.getImageData(0,0,c.width,c.height),d=I.data;let m=-1,r=0,g=0,b=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>m){m=d[i+3];r=d[i];g=d[i+1];b=d[i+2]}
+  for(let i=0;i<d.length;i+=4){const a=Math.round(d[i+3]/85)*85;d[i]=a?r:0;d[i+1]=a?g:0;d[i+2]=a?b:0;d[i+3]=a}
+  x.putImageData(I,0,0);return c.toDataURL("image/png")}
 return{pour,vide,table,photoEnvoie,photoSuppr,photoUrls,signature,_lit:lit};
 })();

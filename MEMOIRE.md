@@ -42,7 +42,7 @@ le 09/11 par une fusion à trois voies (commit « Fusion des travaux des autres 
   Supabase > SQL Editor (marche à suivre : SQL Editor > New query > coller > Run).
 - Publication : `npx netlify-cli deploy` échoue (« Project not found ») ; publier par l'API :
   `POST /api/v1/sites/72a370ca-216f-42d6-9af6-905d2842708d/deploys?title=…` avec un zip (`Content-Type: application/zip`).
-  Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html memoire.js recherche.js chiffrage.js chiffrage-fiche.js chiffrage-dossier.js mgds-logo.png mgds-showroom.jpg metre.js fiches-tel.js
+  Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html aide.js memoire.js recherche.js chiffrage.js chiffrage-fiche.js chiffrage-dossier.js mgds-logo.png mgds-showroom.jpg metre.js fiches-tel.js
   fiches-bureau.js rs.js cond.js sav.js tresorerie.js treso-achats.js treso-plans.js treso-prev.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
   outil/shim.js et le dossier croquis/ (A0…N4.png de la réception de support).
   Dossier publié : index.html, memoire.js (SANS LUI l'appli ne démarre pas, poseurs compris), recherche.js, chiffrage.js, chiffrage-fiche.js (SANS EUX l'onglet Chiffrage reste vide) et chiffrage-dossier.js (dossier client), mgds-logo.png, mgds-showroom.jpg, poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
@@ -115,6 +115,20 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   après Annuler / Enregistrer.
 
 ## Journal (le plus récent en haut)
+- 26/12 (Tour complet de l'appli + bouton Aide ; PRÊT, NON PUBLIÉ, futur v133) :
+  - Bouton « Aide » partout (aide.js, 41e fichier du zip) : explication de l'écran, « Je suis bloqué », « J'ai une idée », texte plus gros,
+    et le compte (nom, mot de passe, déconnexion) à la place de la pastille qui cachait le bas des écrans (window.mgdsCompte).
+    Table aide_messages : outil/aide.sql, à coller par Steven AVANT la publication. Erreurs de l'appli notées seules, sans doublon.
+  - Surveillant : outil/surveillant.py (liste / repond / classe) + contrôle de santé des données. À brancher dans la tâche cloud
+    trig_01G4HL7FzfB8ZwDYjnYPCVmc (partie H) après le SQL et le « publie ». Il prépare des corrections, il ne publie jamais.
+  - Téléphone : 4 onglets + « Plus », compteurs sur une ligne, recherche pleine largeur, boutons d'au moins 42 px, listes plus courtes.
+  - Partout : titre = écran ouvert ; « Nouveau chantier » seulement sur Accueil et Chantiers ; « À faire » : consigne écrite une fois par type
+    de tâche (afGroupes) ; alertes : 8 chantiers puis « Voir les autres » ; fiche › Suivi : réglages repliés, étapes tout de suite visibles ;
+    Chiffrage : 12 devis envoyés puis « Voir les autres » ; Stock : 60 articles à la fois, 4 questions puis « Voir les autres ».
+  - Économie : revenir sur Stock dans les 2 minutes ne relit pas les articles (stkRefresh(true)) ; questions lues une fois au lieu de trois ;
+    signatures 3 fois plus légères (mgdsMem.signature : 460 points, 4 niveaux), aussi pour le contrôle support.
+  - Constat : 15 signatures déjà enregistrées pèsent la moitié de la lecture des chantiers (622 Ko) ; allégement possible à 196 Ko, non fait :
+    données signées par des clients, accord de Steven attendu.
 
 - **24/12/2026 : scan général, économies Supabase et recherche partout** (v127 publiée ; bundle outil/depot/chantier-mgds-v132-2026-12-26.bundle.part0/.part1/.part2, avec le Chiffrage étapes 1 et 2).
   - `memoire.js` (à charger AVANT le shim, dans index.html et poseurs.html) : chantiers gardés sur l'appareil (IndexedDB) ; à l'ouverture et à
