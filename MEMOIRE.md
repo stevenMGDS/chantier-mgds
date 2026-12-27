@@ -127,8 +127,9 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     Chiffrage : 12 devis envoyés puis « Voir les autres » ; Stock : 60 articles à la fois, 4 questions puis « Voir les autres ».
   - Économie : revenir sur Stock dans les 2 minutes ne relit pas les articles (stkRefresh(true)) ; questions lues une fois au lieu de trois ;
     signatures 3 fois plus légères (mgdsMem.signature : 460 points, 4 niveaux), aussi pour le contrôle support.
-  - Constat : 15 signatures déjà enregistrées pèsent la moitié de la lecture des chantiers (622 Ko) ; allégement possible à 196 Ko, non fait :
-    données signées par des clients, accord de Steven attendu.
+  - 27/12, accord de Steven : les 15 signatures déjà enregistrées (8 chantiers) allégées, 622 -> 196 Ko ; première lecture des chantiers
+    614 -> 323 Ko transmis. Originaux gardés : bucket sauvegardes, signatures/originaux-2026-12-27.json (données complètes des 8 chantiers) ;
+    les PV signés (PDF) n'ont pas été touchés.
 
 - **24/12/2026 : scan général, économies Supabase et recherche partout** (v127 publiée ; bundle outil/depot/chantier-mgds-v132-2026-12-26.bundle.part0/.part1/.part2, avec le Chiffrage étapes 1 et 2).
   - `memoire.js` (à charger AVANT le shim, dans index.html et poseurs.html) : chantiers gardés sur l'appareil (IndexedDB) ; à l'ouverture et à
