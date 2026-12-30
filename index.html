@@ -920,7 +920,9 @@ function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")re
   L.sort((a,b)=>(b.j.bloque?1:0)-(a.j.bloque?1:0)||b.A.length-a.A.length||String(a.j.client).localeCompare(String(b.j.client)));
   const SA=window.savAlertes&&(AC.tout||!nom||nom==="Yannick"||nom==="Marine")?savAlertes():[];
   const TA=window.tresoAlertes&&(AC.tout||!nom||nom==="Marine")?tresoAlertes():[];
-  const n=L.reduce((t,x)=>t+x.A.length,0)+SA.length+TA.length,w=canWrite||canFill;
+  const st=(window.mgdsProfil||{}).identifiant==="steven";if(st&&PLN.devisOk==null&&!acRender.ch){acRender.ch=1;plLoad().then(()=>{if(!$("tab-accueil").hidden)acRender()})} // compteur d'équilibre : une seule lecture
+  const EA=st&&window.eqNegatif&&eqNegatif();
+  const n=L.reduce((t,x)=>t+x.A.length,0)+SA.length+TA.length+(EA?1:0),w=canWrite||canFill;
   // livraison en retard (Marine, 22/12/2026 : « décalé en S2, qui le notifie ? ») : « Reçue le… » ou « Décalée au… », sans ouvrir la fiche
   const livBtns=(x,a)=>{const k=x.id+"|liv",ed=String(AC.edit||"").startsWith(k+"|")?AC.edit.split("|")[2]:"";
     return ed?`<form class="acdone" data-aclivr="${esc(x.id)}|${ed}"><label>${ed==="recu"?"Reçue le":"Nouvelle date prévue"}<input type="date" name="d" min="2000-01-01" max="2099-12-31" value="${ed==="recu"?today():""}" required></label><button class="btn small">Valider</button><button type="button" class="btn ghost small" data-acdone="">Annuler</button></form>`
@@ -932,6 +934,7 @@ function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")re
      ${nom?`<div class="chips"><button class="chip" data-actout="0" aria-pressed="${!AC.tout}">Mes alertes</button><button class="chip" data-actout="1" aria-pressed="${!!AC.tout}">Tout voir</button></div>`:""}</div>
    ${!AC.tout&&cache?`<p class="sub">${cache} autre${cache>1?"s":""} alerte${cache>1?"s":""} pour le reste de l'équipe : « Tout voir ».</p>`:""}
    ${TA.length?`<ul><li><button type="button" class="lnk" data-trouvre="prev">Trésorerie</button>${TA.map(a=>`<div class="acrow"><span>${esc(a.t)}</span><button type="button" class="btn ghost small" data-trouvre="${a.v}">Ouvrir</button></div>`).join("")}</li></ul>`:""}
+   ${EA?`<ul><li><b>Compteur d'équilibre</b><div class="acrow"><span>Réserve négative sur 3 mois : les devis signés ne paient pas toutes leurs heures.</span><button type="button" class="btn ghost small" data-eqouvre>Ouvrir</button></div></li></ul>`:""}
    ${SA.length?`<ul>${SA.map(a=>`<li><button type="button" class="lnk" data-savopen="${esc(a.id)}">SAV · ${esc(a.c)}</button><div class="acrow"><span>${esc(a.t)}</span></div></li>`).join("")}</ul>`:""}
    ${L.length?`<ul>${(AC.long?L:L.slice(0,8)).map(x=>`<li><button type="button" class="lnk" data-acopen="${esc(x.id)}">${esc(x.j.client||x.id)}</button>${x.A.map(a=>item(x,a)).join("")}</li>`).join("")}</ul>${L.length>8&&!AC.long?`<button type="button" class="btn ghost" data-aclong style="margin-top:8px">Voir les ${L.length-8} autres chantiers</button>`:""}`:`<p class="sub">Aucune alerte : tout est à jour.</p>`}</section>`}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-actout],[data-acdone],[data-aclong]");if(!b)return;
@@ -4169,7 +4172,7 @@ function dirHeuresHtml(){
 // rtObj() sert aussi à la Charge (devis à venir) : les autres comptes ne lisent pas direction/objectif, ils ont RT_DEF.
 // Steven, 18/11/2026 : 7 % du temps (10 % proposés, ramenés à 7 % en attendant la mesure réelle), qui tient lieu de sécurité (secu 0) n'est payé par aucun chantier (glissements, trous de planning, SAV, gestes
 // commerciaux) et une marge de sécurité de 5 % : heures vendables = heures × (1 − nonTrav) ; objectif × (1 + secu).
-const RT_DEF={charges:1104000,resultat:100000,poseurs:4,atelierN:2,jours:18,mois:11,hPose:8.75,hAtl:7.8,nonTrav:7,secu:0,tauxAtl:60,moJour:1000};
+const RT_DEF={charges:1104000,resultat:100000,poseurs:4,atelierN:2,jours:18,mois:11,hPose:8.75,hAtl:7.8,nonTrav:7,secu:0,tauxAtl:60,moJour:1000,refEq:126};
 // Steven, 18/11/2026 : pour un produit fabriqué chez nous, le prix de Christophe (l'« achat » du chiffrage) comprend la
 // main-d'œuvre d'atelier à tauxAtl ; elle est déjà payée par les charges, comme la pose : on la rajoute à la marge
 // (achats − heures d'atelier × tauxAtl = la matière seule) et ses heures comptent dans les journées.
@@ -4375,6 +4378,7 @@ function rtHtml(){
       return`<div class="kpi ${p!=null&&p<O.obj?"r":""}"><b>${p!=null?eur(p):"–"}</b><span>Marge jour pose (frais compris)</span></div><div class="kpi ${a!=null&&a<O.obj?"r":""}"><b>${a!=null?eur(a):"–"}</b><span>Marge jour atelier (production)</span></div>`})()}
     <div class="kpi ${sous.length?"r":""}"><b>${sous.length}</b><span>Chantier${sous.length>1?"s":""} sous l'objectif</span></div>
     <div class="kpi ${L.some(o=>o.manque.length)?"o":""}"><b>${L.filter(o=>o.manque.length).length}</b><span>Chantier${L.filter(o=>o.manque.length).length>1?"s":""} incomplet${L.filter(o=>o.manque.length).length>1?"s":""}</span></div></div>
+   ${window.eqHtml?eqHtml():""}
    ${rtChart(O,L)}
    <div class="chart"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h3>Marge jour par chantier</h3>
      <div class="dhleg"><span><i class="sw rtok"></i>Au-dessus de l'objectif</span><span><i class="sw rtr0"></i>En dessous</span><span><i class="sw prev"></i>Prévu au devis</span><span><i class="sw rtobj"></i>Objectif ${eur(O.obj)}</span></div></div>
@@ -4536,7 +4540,7 @@ function regRender(){const el=$("tab-reglages");if(!el||el.hidden)return;
     <div class="regobj"><b>${eur(O.obj)}</b> de marge par journée d'équipe de 2 · <b>${eur(O.taux)}</b> par heure de production</div>
     <div class="regg">${num("charges","Charges annuelles visées","€")}${num("resultat","Résultat visé","€")}${num("poseurs","Poseurs","personnes",1)}${num("atelierN","Productifs à l'atelier","personnes",1)}${num("jours","Jours travaillés","par mois",1)}${num("mois","Mois travaillés","par an",1)}${num("hPose","Heures par jour, poseur","h",.25)}${num("hAtl","Heures par jour, atelier","h",.1)}${num("nonTrav","Temps non vendu (pose)","% (SAV, trous, intempéries) ; pas sur l'atelier",1)}</div>
     <p class="sub">(charges + résultat) ÷ heures vendables (mois × jours × (poseurs × h + atelier × h), moins le temps non vendu) = ${eur(O.taux)} par heure.</p></section>
-   <section class="regs"><h3>Règles de chiffrage</h3><div class="regg">${num("moJour","Main-d'œuvre d'une journée de pose","€ par jour d'équipe (jours de pose = main-d'œuvre ÷ ce montant)",50)}${num("tauxAtl","Main-d'œuvre d'atelier dans le prix de Christophe","€ par heure (rajoutée à la marge)",1)}</div>
+   <section class="regs"><h3>Règles de chiffrage</h3><div class="regg">${num("moJour","Main-d'œuvre d'une journée de pose","€ par jour d'équipe (jours de pose = main-d'œuvre ÷ ce montant)",50)}${num("tauxAtl","Main-d'œuvre d'atelier dans le prix de Christophe","€ par heure (rajoutée à la marge)",1)}${num("refEq","Compteur d'équilibre, coût d'une heure","€ par heure, pose et atelier")}</div>
     <p class="sub">Ces valeurs servent à la page Rentabilité. Les prix de vente des devis suivent les tarifs ci-dessous.</p></section>
    ${window.chdReglages?chdReglages():""}
    <section class="regs"><h3>Horaires de l'atelier</h3><p class="sub">Pré-remplis chaque jour dans « Mes heures » de Manu et du futur opérateur.</p><div class="regg">${hor("lj","Du lundi au jeudi")}${hor("ven","Le vendredi")}</div></section>

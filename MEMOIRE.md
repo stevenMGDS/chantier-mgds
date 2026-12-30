@@ -131,6 +131,15 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     614 -> 323 Ko transmis. Originaux gardés : bucket sauvegardes, signatures/originaux-2026-12-27.json (données complètes des 8 chantiers) ;
     les PV signés (PDF) n'ont pas été touchés.
 
+- **30/12/2026 (v135, CODÉE ET TESTÉE, PAS PUBLIÉE : attend « publie »)** — **Compteur d'équilibre** (Direction > Rentabilité ; code à la fin de
+  `chiffrage-devis.js`, `eqHtml`, `eqCalc`). Aucun SQL, aucun nouveau fichier.
+  - Réserve = pour chaque devis signé : vente − achats − frais au coût − (jours pose et route × 17,5 + heures atelier) × coût d'une heure. Sur 3 et 12 mois.
+  - Coût d'une heure : réglage fixe `objectif.refEq` (Réglages > Règles de chiffrage), et non rtObj().taux, qui baisserait à 2,5 personnes à l'atelier.
+  - Date = étape « signé » du chantier, sinon `clos` du devis (en italique). Les `clos` de début décembre sont des saisies en bloc.
+  - Écartés et affichés : doublons (carte sans chantier, même nom et même montant à 1 % près), devis sans montant, achats ou temps, chantiers signés sans
+    chiffrage. Heures d'atelier vides = « non renseigné ». Si une affaire pèse plus de la moitié de la réserve, la réserve sans elle est affichée.
+  - Volumes vendus / prévu : à partir du 01/11/2026 seulement (`EQ.debut`), avant les signatures sont incomplètes. Prévu tiré des Réglages.
+  - Réserve négative sur 3 mois : message dans Direction et ligne sur l'Accueil de Steven seul, sans montant.
 - **30/12/2026 (v134 publiée, déploiement 6b34eac06f8a813620036fa7 ; bundle outil/depot/chantier-mgds-v134-2026-12-30.bundle.part0/…)** — **Chiffrage : une affaire sur un écran, prix visé / plancher, devis
   rédigé par l'appli.** Go de Steven : « On est go. Tu peux coder. » Nouveau fichier `chiffrage-devis.js` (zip : 42 fichiers), SQL
   `outil/devis-emis.sql` (testé sur PostgreSQL 16 : droits, numéros, figeage).
@@ -144,7 +153,7 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     puis indice a, b, c. Version figée dans `devis_emis` ; PDF dans le stockage privé `devis`. Le devis validé remplace le PDF Prodevis dans le dossier client.
   - **À faire par Steven avant le premier vrai devis** : mention TVA réduite (vide = devis à 5,5 ou 10 % bloqué), nom du médiateur, attestation décennale
     2027 (fin saisie : 31/12/2026, devis bloqués ensuite), prix de la ligne déchets, relecture juridique.
-  - Direction > Rentabilité garde son ancienne règle (marge par jour). Compteur d'équilibre, file d'attente et PC de chiffrage : pas encore faits.
+  - Direction > Rentabilité garde son ancienne règle (marge par jour). Compteur d'équilibre : v135. File d'attente et PC de chiffrage : pas encore faits.
   - SQL passé le 30/12, lignes `tarifs` et `modele` créées, logos et CGV déposés dans `devis/modele/`.
   - PIÈGE : la liste des fichiers donnée par Netlify est en minuscules (croquis/a0.png) alors que les nôtres sont en majuscules (croquis/A0.png) : faire le
     zip depuis le dossier local, pas depuis cette liste (un premier envoi sans les croquis a été en ligne quelques minutes, puis corrigé).
