@@ -284,5 +284,7 @@ async function dosPdf(d,f){const{PDFDocument,StandardFonts,rgb}=PDFLib,doc=await
     y-=16;pg.drawRectangle({x:M,y:y-92,width:W-2*M,height:92,color:FON});T(pg,"Une question ?",M+18,y-12,{b:1,t:15,c:MAR});T(pg,[((window.mgdsProfil||{}).nom||"")+", votre interlocuteur chez MGDS Menuiserie","02 38 56 24 82 · contact@mgds.fr","Showroom : rue des Balletières, P.A. Les Montées, 45100 Orléans"].join("\n").replace(/^, v/,"V"),M+18,y-34,{t:11.5,w:W-2*M-36,i:17})}
   // 6 · devis validé dans l'appli, sinon devis Prodevis joint, tel quel
   if(dv){const s=await PDFDocument.load(dv.b,{ignoreEncryption:true});(await doc.copyPages(s,s.getPageIndices())).forEach(z=>doc.addPage(z))}
+  // le devis de l'appli porte déjà ses fiches produits ; un devis Prodevis, non
+  if(!(dv&&dv.num))await chpAjoute(doc,f.m.filter(chpSuite).map(m=>({m,g:m.gam||gam||"",r:String(f.m.indexOf(m)+1)})),f.g);
   doc.setTitle("Dossier "+pr(d.client||""));doc.setAuthor("MGDS Menuiserie");doc.setLanguage("fr-FR");return doc.save()}
 window.dosPdf=dosPdf;
