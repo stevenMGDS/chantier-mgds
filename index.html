@@ -4537,7 +4537,8 @@ function regRender(){const el=$("tab-reglages");if(!el||el.hidden)return;
     <div class="regg">${num("charges","Charges annuelles visées","€")}${num("resultat","Résultat visé","€")}${num("poseurs","Poseurs","personnes",1)}${num("atelierN","Productifs à l'atelier","personnes",1)}${num("jours","Jours travaillés","par mois",1)}${num("mois","Mois travaillés","par an",1)}${num("hPose","Heures par jour, poseur","h",.25)}${num("hAtl","Heures par jour, atelier","h",.1)}${num("nonTrav","Temps non vendu (pose)","% (SAV, trous, intempéries) ; pas sur l'atelier",1)}</div>
     <p class="sub">(charges + résultat) ÷ heures vendables (mois × jours × (poseurs × h + atelier × h), moins le temps non vendu) = ${eur(O.taux)} par heure.</p></section>
    <section class="regs"><h3>Règles de chiffrage</h3><div class="regg">${num("moJour","Main-d'œuvre d'une journée de pose","€ par jour d'équipe (jours de pose = main-d'œuvre ÷ ce montant)",50)}${num("tauxAtl","Main-d'œuvre d'atelier dans le prix de Christophe","€ par heure (rajoutée à la marge)",1)}</div>
-    <p class="sub">Une heure d'atelier se vend au moins ${eur(O.taux)}, comme une heure de pose.</p></section>
+    <p class="sub">Ces valeurs servent à la page Rentabilité. Les prix de vente des devis suivent les tarifs ci-dessous.</p></section>
+   ${window.chdReglages?chdReglages():""}
    <section class="regs"><h3>Horaires de l'atelier</h3><p class="sub">Pré-remplis chaque jour dans « Mes heures » de Manu et du futur opérateur.</p><div class="regg">${hor("lj","Du lundi au jeudi")}${hor("ven","Le vendredi")}</div></section>
    <section class="regs"><h3>Alertes des acomptes</h3><div class="regg">
     <label>Facture d'acompte à envoyer<span>jours après la signature</span><input type="number" min="0" step="1" data-regdl="facac" value="${dl.facac}"></label>
@@ -5618,7 +5619,7 @@ function plCharge(n){
 // ---------- rendu ----------
 const plSaisieCle=i=>i.id||(i.dataset.dvdep&&"dep-"+i.dataset.dvdep+"-"+i.dataset.id)||(i.closest("[data-dvadd]")&&i.dataset.k&&"new-"+i.dataset.k)||"";
 function plSaisies(el){const out={vals:{},focus:null};
-  el.querySelectorAll("input,select,textarea").forEach(i=>{const k=plSaisieCle(i);if(!k)return;
+  el.querySelectorAll("input:not([type=range]),select,textarea").forEach(i=>{const k=plSaisieCle(i);if(!k)return;
     const sale=i.type==="checkbox"?i.checked!==i.defaultChecked:i.tagName==="SELECT"?[...i.options].some(o=>o.selected!==o.defaultSelected):i.value!==i.defaultValue;
     if(sale)out.vals[k]=i.type==="checkbox"?i.checked:i.value});
   const a=document.activeElement;if(a&&el.contains(a)){const k=plSaisieCle(a);if(k)out.focus={k,s:a.selectionStart,e:a.selectionEnd}}
@@ -6016,7 +6017,7 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
 const dvNums=s=>(String(s||"").match(/D\s?\d{6,}/gi)||[]).map(x=>x.replace(/\D/g,""));
 const dvNumProche=(a,b)=>{if(a===b)return true;if(Math.abs(a.length-b.length)!==1)return false;const[l,c]=a.length>b.length?[a,b]:[b,a];for(let i=0;i<l.length;i++)if(l.slice(0,i)+l.slice(i+1)===c)return true;return false};
 const dvNom=s=>(depNorm(s).match(/[a-z]{3,}/)||[""])[0];
-function dvMatch(d){const nom=dvNom(d.client),nums=dvNums(d.client);if(!nom)return null;let sug=null;
+function dvMatch(d){const nom=dvNom(d.client),nums=dvNums(d.client+" "+((d.emis||{}).num||""));if(!nom)return null;let sug=null;
   for(const[id,j]of jobs){const jn=depNorm(j.client||"");if(!jn.includes(nom))continue;
     const jnums=[...dvNums(id),...dvNums(j.client)];if(nums.some(a=>jnums.some(b=>dvNumProche(a,b))))return{sur:true,id,j};
     if(!sug&&j.cree&&days(j.cree)<=30)sug={sur:false,id,j}}
@@ -6064,7 +6065,7 @@ document.addEventListener("click",e=>{const el=$("tab-planning"),ec=$("tab-chiff
   const s=e.target.closest("[data-dvset]");if(s){const id=s.dataset.id,et=s.dataset.dvset,b=DV_BR.get(id);if(b){DV_BR.delete(id);dvBrSave()}dvSave(id,{...(b?{...b,dep:b.dep?{...((PLN.devis.get(id)||{}).dep||{}),...b.dep}:undefined}:{}),etat:et,clos:today()}).then(ok=>{if(ok)toast(et==="signe"?"Devis noté signé.":"Devis noté perdu.");dvKeep(planRender);
     // devis signé → chantier en un clic (Steven, 02/12/2026) : formulaire « Nouveau chantier » pré-rempli, chiffrage relié
     if(ok&&et==="signe"&&plW()&&canWrite){const d=PLN.devis.get(id)||{},m=dvMatch(d);if(!(m&&m.sur)&&!d.chantier&&confirm(`Devis « ${d.client} » signé. Créer le chantier maintenant (le chiffrage y sera relié) ?`))dvVersChantier(id)}})}});
-function dvVersChantier(id){const d=PLN.devis.get(id)||{},num=(String(d.client||"").toUpperCase().match(/D\d{9}[A-Z]?/)||[""])[0].replace(/[A-Z]$/,"");
+function dvVersChantier(id){const d=PLN.devis.get(id)||{},num=(String(((d.emis||{}).num||"")+" "+(d.client||"")).toUpperCase().match(/D\d{9}[A-Z]?/)||[""])[0].replace(/[A-Z]$/,"");
   window.newFromDv=id;openSheet("__new");
   setTimeout(()=>{const set=(k,v)=>{const e=$(k);if(e&&v)e.value=v};set("n-id",num);set("n-client",String(d.client||"").replace(/\s*[-–]?\s*D\d{9}\w*\s*/i," ").trim());set("n-ville",(d.dep||{}).lieu||"");set("n-date",today());
     if(!num)toast("Indiquez le n° de devis (D…) du chantier.")},50)}
@@ -6111,6 +6112,7 @@ window.planRender=planRender;window.PLN_OK=()=>PLN.ok;window.plLoad=plLoad;windo
 <script src="chiffrage.js"></script>
 <script src="chiffrage-fiche.js"></script>
 <script src="chiffrage-dossier.js"></script>
+<script src="chiffrage-devis.js"></script>
 <script src="metre.js"></script>
 <script src="rs.js"></script>
 <script src="fiches-bureau.js"></script>

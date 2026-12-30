@@ -8,10 +8,10 @@
 //   options : [{g (gamme), achats, ha, montant}] ; opt : n° de l'option retenue
 // L'option retenue est TOUJOURS recopiée dans data.achats / ha / montant : Charge, Direction, chiffrage.py et la fiche du
 // chantier continuent de lire ces trois champs sans rien changer. Pour elle, ce sont eux qui font foi (chfOpts).
-// Calculs : ceux de l'appli (dvMj, dvPrixMin, dvJT, rtObj), rien n'est recalculé autrement ici.
+// Étapes Prix, Devis et Envoi : chiffrage-devis.js (deux tarifs, visé et plancher, 30/12/2026).
 // Utilise index.html : PLN, plLoad, plW, plEur, plNf, dvVue, dvBr, dvMaj, dvSave, dvKeep, dvDep, dvChif, dvMois, dvRow, dvCalcHtml…
 const CHF={open:null,sub:"prix",form:null};
-const CHF_COL=[["fiche","Fiche"],["prix","Prix et rentabilité"],["envoye","Devis envoyé"],["signe","Signé"]];
+const CHF_COL=[["fiche","Fiche"],["prix","Prix et devis"],["envoye","Devis envoyé"],["signe","Signé"]];
 const CHF_GAM=["Technal Soléal","Technal Luméal","K-Line","Internorm KF 310","Internorm KF 410","Internorm KF 510","Internorm HF 510","Keller minimal windows","Univ'R"];
 const CHF_SRC={rdv:"rendez-vous",plan:"sur plan",fait:"devis repris"};
 document.head.insertAdjacentHTML("beforeend",`<style>
@@ -47,7 +47,7 @@ const chfW=()=>plW()?"":"disabled";
 
 function chfCarte(d){const e=chfEtape(d),{L,k}=chfOpts(d),mj=dvMj(d),lieu=(d.dep||{}).lieu||"",br=DV_BR.has(d.id);
   const nf=e==="fiche"&&window.fiManque?fiManque(d):null,manque=e==="fiche"?[!lieu&&"lieu",!(+d.jp>0)&&"jours de pose",!L.some(o=>o.g)&&"gamme"].filter(Boolean):[];
-  const p=nf?[nf+(nf>1?" informations":" information")+" à préciser","o"]:e==="fiche"?[manque.length?"À préciser : "+manque.join(", "):"Fiche prête",manque.length?"o":"ok"]:mj!=null?[plEur(mj*chfEq(d))+" par jour",dvCls(mj)]:["Marge à calculer","o"];
+  const p=nf?[nf+(nf>1?" informations":" information")+" à préciser","o"]:e==="fiche"?[manque.length?"À préciser : "+manque.join(", "):"Fiche prête",manque.length?"o":"ok"]:window.chdPill&&chdPill(d)||(mj!=null?[plEur(mj*chfEq(d))+" par jour",dvCls(mj)]:["Prix à calculer","o"]);
   return`<button type="button" class="chfa" data-chfopen="${esc(d.id)}"><b>${esc(d.client||"Sans nom")}</b><span class="sub">${esc([lieu,e==="fiche"?CHF_SRC[d.src]||"":L.length>1?L.length+" options":L[k].g].filter(Boolean).join(", "))}</span>${e!=="fiche"&&+d.montant?`<span class="px">${plEur(+d.montant)} HT</span>`:""}<span class="chfp ${p[1]}">${esc(p[0])}</span>${br&&e!=="fiche"?`<span class="sub">Modifications en cours</span>`:""}</button>`}
 
 function chfListe(){const T=[...PLN.devis.keys()].map(id=>({...dvVue(id),id})),G={fiche:[],prix:[],envoye:[],signe:[],perdu:[]};T.forEach(d=>G[chfEtape(d)].push(d));
@@ -61,17 +61,6 @@ function chfListe(){const T=[...PLN.devis.keys()].map(id=>({...dvVue(id),id})),G
    ${G.perdu.length?`<details class="atldet" style="margin-top:14px"><summary>Devis perdus (${G.perdu.length})</summary><div class="chfk" style="margin-top:8px">${G.perdu.slice(0,24).map(chfCarte).join("")}</div></details>`:""}
    <div class="pldv" style="max-width:860px;margin-top:14px">${dvCalcHtml()}</div>`}
 
-function chfOption(d,o,i,k){const x=chfAvec(d,o),on=i===k,id=esc(d.id),mj=dvMj(x),P=dvPrixMin(x),cls=dvCls(mj),q=chfEq(d),ro=chfW(),m=+o.montant||0,fr0=dvFraisMarge(x),a=(+o.achats||0)+fr0,min=P?P.min:0;
-  const lab={achats:"Achats réels HT (€)",ha:"Atelier (heures)",montant:"Prix de vente HT (€)"};
-  const ch=f=>`<label class="dvfl ${f==="ha"?"fatl":""}"><span>${lab[f]}</span><input type="number" min="0" step="any" inputmode="decimal" id="chf-${f}-${i}-${id}" value="${esc(o[f]??"")}" ${on?`data-dv="${id}" data-k="${f}"`:`data-chfo="${i}" data-f="${f}"`} ${ro}></label>`;
-  const top=Math.max(m,min,1)*1.08,w=n=>Math.max(0,Math.min(100,n/top*100)).toFixed(1)+"%",ec=m-min;
-  const bar=P?`<div class="chfbar" role="img" aria-label="Achats ${plEur(a)}, prix ${plEur(m)}, prix minimum ${plEur(min)}"><i class="a" style="width:${w(a)}">Achats${fr0?" et frais":""}</i>${m>a?`<i class="${cls||"r"}" style="width:${w(m-a)}">Marge ${plEur(m-a)}</i>`:""}<u style="left:${w(min)}"></u></div><div>Prix minimum, au trait : <b>${plEur(min)} HT</b></div>`:"";
-  const txt=!P?`<div class="sub">Saisissez les achats et les jours de pose : l'appli donne le prix minimum.</div>`:!m?`<div class="sub">Prix de vente à saisir.</div>`:`<div class="chft ${cls}">${ec>=-1?`Le devis passe, ${plEur(Math.max(0,ec))} au-dessus`:`Il manque ${plEur(-ec)} sur le prix`}</div>`;
-  return`<section class="chfb chfo ${on?"on":""}"><div class="chfot"><label class="dvfl"><span>Option ${i+1}${on?", retenue":""} : gamme</span><input type="text" list="chfGam" id="chf-g-${i}-${id}" data-chfo="${i}" data-f="g" value="${esc(o.g||"")}" placeholder="à choisir ou à écrire" ${ro}></label>
-    <div class="dvmjbox ${cls}"><b>${mj!=null?plEur(mj*q):"—"}</b><span>marge par jour, objectif ${plEur(rtObj().obj*q)}</span></div></div>
-   <div class="dvf">${ch("achats")}${ch("ha")}${ch("montant")}</div>${bar}${txt}
-   ${plW()?`<div style="display:flex;flex-wrap:wrap;gap:8px">${on?"":`<button type="button" class="btn ghost" data-chfret="${i}">Retenir cette option</button>`}${P&&m<min-1?`<button type="button" class="btn ghost" data-chfmin="${i}">Mettre au prix minimum</button>`:""}${on?"":`<button type="button" class="btn ghost" data-chfsup="${i}">Retirer</button>`}</div>`:""}</section>`}
-
 // prévu et réel d'une affaire signée : mêmes chiffres que Direction (rtData), seulement pour ceux qui y ont accès
 function chfReel(d){if(!d.chantier||!jobs.has(d.chantier))return"";const b=`<button type="button" class="btn ghost" data-chfjob="${esc(d.chantier)}">Ouvrir le chantier</button>`;
   if($("tabDir").hidden)return`<section class="chfb"><h3>Prévu et réel</h3><p class="sub" style="margin:0">Le temps prévu et pointé est sur la fiche du chantier.</p><div>${b}</div></section>`;
@@ -81,29 +70,20 @@ function chfReel(d){if(!d.chantier||!jobs.has(d.chantier))return"";const b=`<but
     ${L("Achats HT",o.achP?plEur(o.achP):"–",o.achR?plEur(o.achR):"–",o.achP&&o.achR?o.achR>o.achP*1.02:null)}${L("Pose (journées d'équipe)",o.jPrev?plNf(o.jPrev)+" j":"–",plNf(o.poseH/PL_EQ)+" j",o.jPrev?o.poseH/PL_EQ>o.jPrev:null)}${L("Atelier",o.atlP?plNf(o.atlP)+" h":"–",plNf(o.atlH+o.posAtlH)+" h",o.atlP?o.atlH+o.posAtlH>o.atlP:null)}
     ${o.fin?L("Marge par journée",o.mjPrev!=null?plEur(o.mjPrev):"–",o.mjAct!=null?plEur(o.mjAct):"–",o.mjAct!=null?o.mjAct<rtObj().obj:null):""}</tbody></table></div><p class="sub" style="margin:0">Se met à jour tout seul avec les heures pointées, les ARC et les factures.</p><div>${b}</div></section>`}
 
-function chfAffaire(id){const d={...dvVue(id),id},e=chfEtape(d),{L,k}=chfOpts(d),ro=chfW(),i=esc(id),br=DV_BR.has(id),fiche=CHF.sub==="fiche",q=chfEq(d),O=rtObj(),ouv=e!=="signe"&&e!=="perdu";
-  const chance=`<label class="dvfl"><span>Chance</span><select id="chf-chance-${i}" data-dv="${i}" data-k="chance" ${ro}>${Object.entries(DV_CH).map(([a,[l]])=>`<option value="${a}" ${a===(d.chance||"moyenne")?"selected":""}>${l}</option>`).join("")}</select></label>`;
-  const periode=`<label class="dvfl"><span>Pose souhaitée</span><select id="chf-periode-${i}" data-dv="${i}" data-k="periode" ${ro}>${dvMois(d.periode||"")}</select></label>`;
-  const jp=`<label class="dvfl fpose"><span>Pose sur place (jours)</span><input type="number" min="0" step="any" inputmode="decimal" id="chf-jp-${i}" data-dv="${i}" data-k="jp" value="${esc(d.jp??"")}" ${ro}></label>`;
-  const mo=`<label class="dvfl fpose"><span>Pose, main-d'œuvre HT</span><input type="number" min="0" step="any" inputmode="decimal" id="chf-mo-${i}" data-dv="${i}" data-k="mo" value="${esc(d.mo??"")}" ${ro}></label>`;
-  const suite=!plW()?"":e==="fiche"?`<button type="button" class="btn" data-chfetape="prix">Passer aux prix</button>`:e==="prix"?`<button type="button" class="btn" data-chfetape="envoye">Devis envoyé</button>`:e==="envoye"?`<button type="button" class="btn ghost" data-chfetape="prix">Revenir aux prix</button>`:e==="perdu"?`<button type="button" class="btn ghost" data-chfetape="rouvrir">Remettre en cours</button>`:"";
+function chfAffaire(id){const d={...dvVue(id),id},e=chfEtape(d),i=esc(id),br=DV_BR.has(id),fiche=CHF.sub==="fiche",ouv=e!=="signe"&&e!=="perdu";
+  const suite=!plW()?"":e==="fiche"&&fiche?`<button type="button" class="btn" data-chfetape="prix">Passer au prix</button>`:e==="perdu"?`<button type="button" class="btn ghost" data-chfetape="rouvrir">Remettre en cours</button>`:"";
   const fin=plW()&&ouv&&!d.chantier?`${e==="fiche"?"":`<button type="button" class="btn ghost" data-dvset="signe" data-id="${i}">Signé</button>`}<button type="button" class="btn ghost" data-dvset="perdu" data-id="${i}">Perdu</button>`:"";
   return`<datalist id="depVilles">${DEP_V.map(v=>`<option value="${esc(v[0])}">`).join("")}</datalist><datalist id="chfGam">${CHF_GAM.map(g=>`<option value="${esc(g)}">`).join("")}</datalist>
-  <div class="chfh"><button type="button" class="btn ghost" data-chfopen="">Toutes les affaires</button><h2>${esc(d.client||"Sans nom")}</h2><span class="sub">${e==="perdu"?"Perdu":CHF_COL.find(x=>x[0]===e)[1]}${e==="envoye"&&d.envoye_le?" le "+fr(d.envoye_le):""}</span><span class="esp"></span>${suite}${fin}</div>
-  <div class="chips chfsubs" role="tablist" style="display:flex;gap:6px;margin-bottom:12px">${[["fiche","Fiche"],["prix","Rentabilité"],["dossier","Dossier client"]].map(([a,l])=>`<button type="button" class="chip" role="tab" data-chfsub="${a}" aria-pressed="${CHF.sub===a}" aria-selected="${CHF.sub===a}">${l}</button>`).join("")}</div>
-  <div class="chfw">${br&&e!=="fiche"?`<div class="dvbr"><span><b>Modifications en cours</b> : la Charge et les plannings ne changent qu'après mise à jour.</span>${plW()?`<button type="button" class="btn" data-dvmaj="${i}">Mettre à jour</button><button type="button" class="btn ghost" data-dvannul="${i}">Annuler</button>`:""}</div>`:""}${ouv&&!fiche?dvSug(d):""}
-  ${fiche?fiHtml(d):CHF.sub==="dossier"&&window.dosHtml?dosHtml(d)
-   :`<div class="chfos">${L.map((o,n)=>chfOption(d,o,n,k)).join("")}${e==="signe"?chfReel(d):""}</div>${plW()&&ouv&&L.length<3?`<div><button type="button" class="btn ghost" data-chfplus="1">Ajouter une option</button></div>`:""}
-     <section class="chfb"><h3>Le même temps et les mêmes frais pour chaque option</h3><div class="dvf">${jp}${mo}${periode}${chance}</div>${dvDep(d)}${dvAnnexHtml(d)}</section>
-     <section class="chfb"><h3>Option retenue : détail et contrôle</h3>${dvPrixHtml(d)}${dvChif(d)}</section>
-     <div class="chfch"><span><b>Dans la Charge</b> : ${dvTemps(d)?plNf(dvJT(d))+" j d'équipe de pose"+(+d.ha?" et "+plNf(+d.ha)+" h d'atelier":""):"temps à saisir"}${d.periode?", en "+plMoisLab(d.periode):""}. Objectif : ${plEur(O.obj*q)} de marge par jour${q!==1?` pour ${q*2} personnes`:""}.</span><button type="button" class="btn ghost" data-chfcharge="1">Voir la Charge</button></div>`}</div>`}
+  <div class="chfh" style="margin-bottom:10px"><button type="button" class="btn ghost" data-chfopen="">Toutes les affaires</button><h2>${esc(d.client||"Sans nom")}</h2><span class="sub">${[(d.dep||{}).lieu&&esc(d.dep.lieu),d.periode&&"pose en "+plMoisLab(d.periode),d.emis&&esc(d.emis.num),e==="perdu"?"perdu":e==="signe"?"signé":e==="envoye"?"envoyé"+(d.envoye_le?" le "+fr(d.envoye_le):""):""].filter(Boolean).join(", ")}</span><span class="esp"></span>${br&&e!=="fiche"&&plW()?`<button type="button" class="btn" data-dvmaj="${i}" title="Modifications en cours : la Charge ne change qu'après mise à jour">Mettre à jour</button><button type="button" class="btn ghost" data-dvannul="${i}">Annuler</button>`:suite+fin}</div>
+  <div class="chfsubs">${chdNav(d,CHF.sub)}</div>
+  <div style="max-width:1240px">${ouv&&!fiche?dvSug(d):""}${fiche?`<div class="chfw">${fiHtml(d)}</div>`:chdHtml(d,CHF.sub)}</div>`}
 
 function chfRender(){const el=$("tab-chiffrage");if(!el)return;
   if(!PLN.ok||PLN.devisOk==null){el.innerHTML=`<p class="sub">Chargement du chiffrage…</p>`;plLoad().then(chfRender);return}
   if(PLN.devisOk===false){el.innerHTML=`<div class="empty">Les devis n'ont pas pu être chargés. Rechargez la page.</div>`;return}
   if(CHF.open&&!PLN.devis.has(CHF.open))CHF.open=null;
-  const S=plSaisies(el),c=el.querySelector("#dvcalc"),ouvert=c&&c.open;el.innerHTML=CHF.open?chfAffaire(CHF.open):chfListe();plRemet(el,S);
-  const n=el.querySelector("#dvcalc");if(n)n.open=!!ouvert}
+  if(window.chdLoad&&CHD.etat==null)chdLoad();const S=plSaisies(el),ot=["chd-plus","chd-dos"].filter(k=>($(k)||{}).open),c=el.querySelector("#dvcalc"),ouvert=c&&c.open;el.innerHTML=CHF.open?chfAffaire(CHF.open):chfListe();plRemet(el,S);
+  const n=el.querySelector("#dvcalc");if(n)n.open=!!ouvert;for(const k of ot){const x=$(k);if(x)x.open=true}}
 // appelé par dvKeep après chaque enregistrement : redessine seulement si l'onglet est affiché
 // après la frappe : le curseur a le temps de passer à la case suivante, et un bouton touché juste après une saisie n'est pas remplacé sous le doigt
 let chfDoigt=false,chfAttend=0;
@@ -113,12 +93,12 @@ let chfDoigtT=0;const chfLeve=ms=>{clearTimeout(chfDoigtT);chfDoigtT=setTimeout(
 document.addEventListener("pointerdown",e=>{const t=e.target;if(t&&t.closest&&t.closest("select,option,input[type=date],input[type=file]"))return;chfDoigt=true;chfLeve(1500)},true);["pointerup","pointercancel"].forEach(k=>document.addEventListener(k,()=>chfLeve(k==="pointerup"?250:20),true));
 document.addEventListener("click",()=>chfLeve(0),true);document.addEventListener("change",e=>{if(e.target.tagName==="SELECT")chfDoigt=false},true);
 function chfMaj(){if(CHF.open&&DV_BR.has(CHF.open)&&window.fiBrouillon&&chfEtape(PLN.devis.get(CHF.open)||{})==="fiche")fiBrouillon();const el=$("tab-chiffrage");if(el&&!el.hidden)chfBientot()}
-function chfOuvrir(id,sub){const d=PLN.devis.get(id);if(!d)return;CHF.open=id;CHF.form=null;CHF.sub=sub||(chfEtape(d)==="fiche"?"fiche":"prix");const el=$("tab-chiffrage");if(el.hidden)showTab("chiffrage");else chfRender();window.scrollTo(0,0)}
+function chfOuvrir(id,sub){const d=PLN.devis.get(id);if(!d)return;CHF.open=id;CHF.form=null;CHD.vo=CHD.lig=null;CHF.sub=sub||(chfEtape(d)==="fiche"?"fiche":"prix");const el=$("tab-chiffrage");if(el.hidden)showTab("chiffrage");else chfRender();window.scrollTo(0,0)}
 window.chfRender=chfRender;window.chfMaj=chfMaj;window.chfOuvrir=chfOuvrir;
 window.chfNouveau=id=>{const el=$("tab-chiffrage");if(el&&!el.hidden&&CHF.form)chfOuvrir(id,"prix")};
 // Charge : la liste des devis en attente, en lecture seule (la saisie est dans l'onglet Chiffrage)
 window.chfCharge=DV=>{const L=[...DV].sort((a,b)=>(a.periode||"9999").localeCompare(b.periode||"9999")||String(a.client||"").localeCompare(String(b.client||"")));
-  return`<div class="plcard"><h3>Devis en attente</h3><p class="sub" style="margin:0">Lecture seule : tout se saisit dans l'onglet Chiffrage.</p><div>${L.map(d=>{const mj=dvMj(d);return`<div class="chfl"><b>${esc(d.client||"Sans nom")}</b><span>${+d.montant?plEur(+d.montant)+" HT":"prix à saisir"}</span><span class="sub">${plNf(dvJT(d)||0)} j de pose${+d.ha?`, ${plNf(+d.ha)} h atelier`:""}</span><span class="sub">${d.periode?plMoisLab(d.periode):"mois à préciser"}, ${esc((DV_CH[d.chance]||DV_CH.moyenne)[0].toLowerCase())}</span><span class="chfp ${dvCls(mj)}">${mj!=null?plEur(mj*chfEq(d))+" / j":"marge à calculer"}</span><button type="button" class="btn ghost" data-chfgo="${esc(d.id)}">Ouvrir le chiffrage</button></div>`}).join("")||`<p class="sub">Aucun devis en attente.</p>`}</div></div>`};
+  return`<div class="plcard"><h3>Devis en attente</h3><p class="sub" style="margin:0">Lecture seule : tout se saisit dans l'onglet Chiffrage.</p><div>${L.map(d=>{const mj=dvMj(d),pp=window.chdPill&&chdPill(d);return`<div class="chfl"><b>${esc(d.client||"Sans nom")}</b><span>${+d.montant?plEur(+d.montant)+" HT":"prix à saisir"}</span><span class="sub">${plNf(dvJT(d)||0)} j de pose${+d.ha?`, ${plNf(+d.ha)} h atelier`:""}</span><span class="sub">${d.periode?plMoisLab(d.periode):"mois à préciser"}, ${esc((DV_CH[d.chance]||DV_CH.moyenne)[0].toLowerCase())}</span><span class="chfp ${pp?pp[1]:dvCls(mj)}">${pp?pp[0]:mj!=null?plEur(mj*chfEq(d))+" / j":"marge à calculer"}</span><button type="button" class="btn ghost" data-chfgo="${esc(d.id)}">Ouvrir le chiffrage</button></div>`}).join("")||`<p class="sub">Aucun devis en attente.</p>`}</div></div>`};
 
 // changement d'une option non retenue ou d'une gamme : brouillon, comme les autres champs du devis
 const chfPatch=(id,L,k,plus)=>{dvBr(id,{options:L,opt:k,...plus});dvKeep(planRender)};
@@ -130,7 +110,7 @@ document.addEventListener("submit",async e=>{const f=e.target;if(!f.dataset||!f.
   const b=f.querySelector("button");b.disabled=true;const id="DV"+Date.now().toString(36),dep={pers:2,retours:"we"};if(lieu)await depDuLieu(lieu,dep);
   const ok=await dvSave(id,{client,src:f.dataset.chfnew,etape:"fiche",etat:"attente",chance:"moyenne",periode,dep,options:[{g:""}],opt:0,cree:today(),par:me||""});b.disabled=false;
   if(ok){f.reset();chfOuvrir(id,"fiche");toast("Affaire créée.")}});
-document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-chfgo],[data-chfopen],[data-chfform],[data-chfsub],[data-chfret],[data-chfmin],[data-chfsup],[data-chfplus],[data-chfetape],[data-chfjob],[data-chfcharge]");if(!t)return;const D=t.dataset;
+document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest("[data-chfgo],[data-chfopen],[data-chfform],[data-chfsub],[data-chfret],[data-chfsup],[data-chfplus],[data-chfetape],[data-chfjob],[data-chfcharge]");if(!t)return;const D=t.dataset;
   if(D.chfgo){chfOuvrir(D.chfgo);return}
   if(D.chfopen!==undefined){if(D.chfopen)chfOuvrir(D.chfopen);else{CHF.open=null;chfRender();window.scrollTo(0,0)}return}
   if(D.chfform!==undefined){CHF.form=D.chfform||null;chfRender();const c=$("chf-n-client")||$("dv-client-new");if(c)c.focus();return}
@@ -138,10 +118,9 @@ document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.c
   if(D.chfcharge){PLN.view="chg";try{localStorage.setItem("pln-view","chg")}catch(_){}showTab("planning");return}
   if(D.chfsub){CHF.sub=D.chfsub;chfRender();return}
   const id=CHF.open;if(!id||!plW())return;const d=dvVue(id),{L,k}=chfOpts(d);
-  if(D.chfret){const i=+D.chfret,o=L[i];chfPatch(id,L,i,{achats:o.achats??"",ha:o.ha??"",montant:o.montant??""});return}
-  if(D.chfmin){const i=+D.chfmin,P=dvPrixMin(chfAvec(d,L[i]));if(!P)return;const v=Math.ceil(P.min/10)*10;L[i].montant=v;chfPatch(id,L,k,i===k?{montant:v}:{});return}
-  if(D.chfsup){const i=+D.chfsup;if(i===k||!confirm(`Retirer l'option ${i+1}${L[i].g?" ("+L[i].g+")":""} ?`))return;L.splice(i,1);chfPatch(id,L,i<k?k-1:k);return}
-  if(D.chfplus){L.push({g:"",achats:"",ha:"",montant:""});chfPatch(id,L,k);return}
+  if(D.chfret){const i=+D.chfret,o=L[i];CHD.vo=null;chfPatch(id,L,i,{achats:o.achats??"",ha:o.ha??"",montant:o.montant??""});return}
+  if(D.chfsup){const i=+D.chfsup;if(i===k||!confirm(`Retirer l'option ${i+1}${L[i].g?" ("+L[i].g+")":""} ?`))return;L.splice(i,1);CHD.vo=null;chfPatch(id,L,i<k?k-1:k);return}
+  if(D.chfplus){L.push({g:"",achats:"",ha:"",montant:""});CHD.vo=L.length-1;chfPatch(id,L,k);return}
   if(D.chfetape){t.disabled=true;if(DV_BR.has(id))await dvMaj(id);if(DV_BR.has(id)){t.disabled=false;return} // brouillon non enregistré : on ne change pas d'étape
     const v=D.chfetape,ok=await dvSave(id,v==="rouvrir"?{etat:"attente",clos:"",etape:"prix"}:{etape:v,...(v==="envoye"?{envoye_le:today()}:{})});
-    if(ok){if(v!=="envoye")CHF.sub="prix";toast(v==="envoye"?"Devis noté envoyé.":v==="rouvrir"?"Affaire remise en cours.":"Étape : prix et rentabilité.")}dvKeep(planRender)}});
+    if(ok){if(v!=="envoye")CHF.sub="prix";toast(v==="envoye"?"Devis noté envoyé.":v==="rouvrir"?"Affaire remise en cours.":"Étape : prix.")}dvKeep(planRender)}});

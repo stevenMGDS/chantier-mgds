@@ -42,10 +42,10 @@ le 09/11 par une fusion à trois voies (commit « Fusion des travaux des autres 
   Supabase > SQL Editor (marche à suivre : SQL Editor > New query > coller > Run).
 - Publication : `npx netlify-cli deploy` échoue (« Project not found ») ; publier par l'API :
   `POST /api/v1/sites/72a370ca-216f-42d6-9af6-905d2842708d/deploys?title=…` avec un zip (`Content-Type: application/zip`).
-  Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html aide.js memoire.js recherche.js chiffrage.js chiffrage-fiche.js chiffrage-dossier.js mgds-logo.png mgds-showroom.jpg metre.js fiches-tel.js
+  Fichiers du zip (04/12/2026) : fiche-stock.html guide-stock.html icon-180.png icon-512.png icon.svg index.html aide.js memoire.js recherche.js chiffrage.js chiffrage-fiche.js chiffrage-dossier.js chiffrage-devis.js mgds-logo.png mgds-showroom.jpg metre.js fiches-tel.js
   fiches-bureau.js rs.js cond.js sav.js tresorerie.js treso-achats.js treso-plans.js treso-prev.js sw.js manifest-poseurs.json manifest.json plan-stock.html poseurs.html theme-mac.css,
   outil/shim.js et le dossier croquis/ (A0…N4.png de la réception de support).
-  Dossier publié : index.html, memoire.js (SANS LUI l'appli ne démarre pas, poseurs compris), recherche.js, chiffrage.js, chiffrage-fiche.js (SANS EUX l'onglet Chiffrage reste vide) et chiffrage-dossier.js (dossier client), mgds-logo.png, mgds-showroom.jpg, poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
+  Dossier publié : index.html, memoire.js (SANS LUI l'appli ne démarre pas, poseurs compris), recherche.js, chiffrage.js, chiffrage-fiche.js (SANS EUX l'onglet Chiffrage reste vide) et chiffrage-dossier.js (dossier client), chiffrage-devis.js (étapes Prix, Devis, Envoi ; SANS LUI une affaire ne s'ouvre plus), mgds-logo.png, mgds-showroom.jpg, poseurs.html, plan-stock.html, fiche-stock.html, guide-stock.html, theme-mac.css,
   manifest.json, manifest-poseurs.json, icon.svg, icon-180.png, icon-512.png, outil/shim.js (rien d'autre de outil/).
 - `chantiers-mgds.netlify.app`, jsdelivr et cdnjs sont bloqués par le proxy : pour tester l'appli avec Playwright,
   servir le dossier en local, fournir les bibliothèques depuis npm (`npm pack`) et relayer Supabase par Node
@@ -131,7 +131,22 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     614 -> 323 Ko transmis. Originaux gardés : bucket sauvegardes, signatures/originaux-2026-12-27.json (données complètes des 8 chantiers) ;
     les PV signés (PDF) n'ont pas été touchés.
 
-- **30/12/2026 : demande « Chiffrage automatique et dossier client » (fiche V4 de Steven), RIEN DE CODÉ.** Fiche complète :
+- **30/12/2026 (v134, CODÉE ET TESTÉE, PAS PUBLIÉE : attend le SQL puis « publie »)** — **Chiffrage : une affaire sur un écran, prix visé / plancher, devis
+  rédigé par l'appli.** Go de Steven : « On est go. Tu peux coder. » Nouveau fichier `chiffrage-devis.js` (À AJOUTER AU ZIP, 42 fichiers), SQL
+  `outil/devis-emis.sql` (testé sur PostgreSQL 16 : droits, numéros, figeage).
+  - 4 étapes : Fiche, Prix, Devis, Envoi (elles remplacent les sous-onglets Fiche / Rentabilité / Dossier client). Un seul gros bouton par étape.
+  - Prix = achats au coût + frais au coût + jours (route comprise, dont Keller) × tarif + heures atelier × tarif. Visé et plancher. Les achats sont saisis à la
+    ligne avec leur source, leur date et leur validité. Ancien devis sans détail : total des achats gardé, bouton « Détailler les lignes ».
+  - Sous le plancher : « Demander l'accord de Steven » (pastille sur la carte) ; seul Steven donne l'accord, avec une raison. Contrôlé aussi par la base.
+  - Tarifs et textes du devis : table `devis_reglages`, écran Réglages, Steven seul. JAMAIS dans le code. Chaque devis garde ses tarifs (`data.tarifs`).
+    Valeurs de départ : Supabase `outil/consignes/devis-modele-2026-12-30.json`. Logos et CGV : stockage privé `devis/modele/`.
+  - Devis : 8 contrôles bloquants, aperçu obligatoire, second calcul indépendant qui relit les montants écrits. Numéro D + AAMM + 5 chiffres à partir de 05001,
+    puis indice a, b, c. Version figée dans `devis_emis` ; PDF dans le stockage privé `devis`. Le devis validé remplace le PDF Prodevis dans le dossier client.
+  - **À faire par Steven avant le premier vrai devis** : mention TVA réduite (vide = devis à 5,5 ou 10 % bloqué), nom du médiateur, attestation décennale
+    2027 (fin saisie : 31/12/2026, devis bloqués ensuite), prix de la ligne déchets, relecture juridique.
+  - Direction > Rentabilité garde son ancienne règle (marge par jour). Compteur d'équilibre, file d'attente et PC de chiffrage : pas encore faits.
+  - Après le SQL : créer les lignes `tarifs` et `modele`, déposer rge.png, synerciel.png, cgv.pdf dans `devis/modele/`, contrôler, puis publier.
+- **30/12/2026 : demande « Chiffrage automatique et dossier client » (fiche V4 de Steven).** Première partie codée le jour même (v134, ci-dessus). Fiche complète :
   Supabase outil/consignes/chiffrage-automatique-v4-2026-12-30.md (tarifs et règles : privés, jamais dans ce dépôt public).
   L'onglet Chiffrage et la fiche de rendez-vous sont déjà en place (v127). Remis à Steven : tableau des 25 affaires avec heures
   d'atelier, maquette, structure des données. En attente de sa validation : tarifs, écrans, structure (table devis_emis et
