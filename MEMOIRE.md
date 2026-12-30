@@ -138,6 +138,9 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
   compteur de numéros = SQL). Points à respecter : `data.auto` existe déjà dans devis, utiliser `data.demande` ; la référence du
   compteur d'équilibre doit être un réglage fixe, car rtObj() la ferait baisser si « Productifs à l'atelier » passe à 2,5 ;
   ajouter les jours Keller (`jk`) par option.
+  **Réponses de Steven (30/12)** : tarifs atelier validés ; Keller visé et plancher de négociation donnés (chiffres dans Supabase
+  outil/consignes/chiffrage-reponses-2026-12-30.md). **Écrans : condensés, une affaire tient sur UN écran sans défiler**, un seul bouton
+  par étape (Fiche, Prix, Devis, Envoi). Maquette et exemple de devis de 2 pages (mêmes totaux au centime que ProDevis) remis à Steven.
 - **24/12/2026 : scan général, économies Supabase et recherche partout** (v127 publiée ; bundle outil/depot/chantier-mgds-v133-2026-12-27.bundle.part0/.part1/.part2, avec le Chiffrage étapes 1 et 2).
   - `memoire.js` (à charger AVANT le shim, dans index.html et poseurs.html) : chantiers gardés sur l'appareil (IndexedDB) ; à l'ouverture et à
     chaque retour, lecture des versions seulement (3 Ko) puis des chantiers modifiés. Rien n'est affiché avant cette vérification. Mesuré :
