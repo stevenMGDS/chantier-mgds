@@ -131,6 +131,10 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     614 -> 323 Ko transmis. Originaux gardés : bucket sauvegardes, signatures/originaux-2026-12-27.json (données complètes des 8 chantiers) ;
     les PV signés (PDF) n'ont pas été touchés.
 
+- **30/12/2026 : analyse du calcul de vente et maquettes « prix expliqué » (Stéphanie) et « Les mois à venir » (Marine), RIEN DE CODÉ, en attente de Steven.**
+  Chiffres et propositions : Supabase `outil/consignes/analyse-calcul-vente-2026-12-30.md` (privé). Fiches produits pour le dossier client : sur le serveur,
+  dossier MGDS/CLIENT/FOURNISSEUR, à faire lister par l'iMac d'abord (noms et tailles), puis ne copier que les fiches utiles, une seule fois.
+  Assurance 2027 : Steven la donne à réception. PC de chiffrage et logiciels : installés à la rentrée, premiers essais ensuite.
 - **30/12/2026 (v135, CODÉE ET TESTÉE, PAS PUBLIÉE : attend « publie »)** — **Compteur d'équilibre** (Direction > Rentabilité ; code à la fin de
   `chiffrage-devis.js`, `eqHtml`, `eqCalc`). Aucun SQL, aucun nouveau fichier.
   - Réserve = pour chaque devis signé : vente − achats − frais au coût − (jours pose et route × 17,5 + heures atelier) × coût d'une heure. Sur 3 et 12 mois.
