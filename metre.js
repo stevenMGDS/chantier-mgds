@@ -18,6 +18,11 @@ const SUP=()=>C("Support (maçonnerie)",["Bon","À reprendre"],{opt:1,vu:1});
 const porteF=v=>/Porte-fenêtre|Coulissant/.test(v["Type"]||"");
 const tv=v=>v["Type de volet roulant"]||"",vr=v=>v["Produit"]==="Volet roulant",kit=v=>vr(v)&&/^Kit/.test(tv(v)),bat=v=>/battant|Persienne/.test(v["Produit"]||""),
   zip=v=>/zip/.test(v["Produit"]||""),bso=v=>v["Produit"]==="BSO",banne=v=>v["Produit"]==="Store banne";
+// gonds gardés : leur position commande la fabrication des volets (Steven, 31/12/2026). Hauteurs prises depuis l'appui ou le seuil fini,
+// jusqu'au dessus du gond, là où la penture repose ; côtés vus de l'extérieur, comme le dessin.
+const gex=v=>bat(v)&&/existants/.test(v["Gonds"]||""),ngd=v=>+v["Gonds par côté"]||2;
+const GONDS=["Gauche","Droite"].flatMap(c=>[M(c+" : hauteur du gond du bas"),M(c+" : hauteur du 2e gond",{w:v=>ngd(v)>2}),M(c+" : hauteur du 3e gond",{w:v=>ngd(v)>3}),M(c+" : hauteur du gond du haut"),M(c+" : de l'axe du gond au bord du tableau")]);
+const gondsDe=(v,c)=>["gond du bas",...(ngd(v)>2?["2e gond"]:[]),...(ngd(v)>3?["3e gond"]:[]),"gond du haut"].map(k=>v[c+" : hauteur du "+k]||"");
 const FAM={
  fen:{n:"Fenêtres et portes-fenêtres",g:[
   ["Produit",[C("Type",["Fenêtre","Porte-fenêtre","Coulissant","Fixe","Soufflet"]),C("Matière",["PVC","PVC/alu","Alu","Bois"]),N("Vantaux"),C("Sens (vue int.)",["TD","TG","Fixe"]),T("Coloris int. / ext.")]],
@@ -56,8 +61,9 @@ const FAM={
     C("Fermeture",["Espagnolette","Crémone","Barre"]),C("Repliable en tableau",["Non","Oui"],{opt:1}),
     // Yannick, 18/12/2026 (Vasquez) : pentures et espagnolette souvent d'un autre coloris que le volet
     T("Coloris du volet (RAL)"),T("Coloris quincaillerie (pentures, espagnolette)")],bat],
+  ["Gonds existants (vus de l'extérieur, hauteurs depuis l'appui)",[C("Gonds par côté",["2","3","4"]),...GONDS,M("Déport : de l'axe du gond au mur"),C("Diamètre du gond",["12","14","16","20"]),C("État des gonds",["Bons","À reprendre"])],gex],
   ["Toile et lames",[C("Toile",["Screen","Soltis","Opaque / occultante"],{w:zip}),T("Coloris de la toile",{w:v=>zip(v)||banne(v)}),C("Lames BSO",["C80","Z90","S90"],{w:bso}),C("Guidage",["Coulisses","Câbles"],{w:bso}),
-    C("Coffre ou linteau",["Linteau caché sous enduit","Coffre apparent","Linteau existant"],{w:bso}),T("Coloris lames et coulisses",{w:bso})],v=>zip(v)||bso(v)||banne(v)],
+    C("Coffre ou linteau",["Linteau caché sous enduit","Coffre apparent","Linteau existant"],{w:bso}),T("Coloris coffre et coulisses du store",{w:zip}),T("Coloris lames et coulisses",{w:bso})],v=>zip(v)||bso(v)||banne(v)],
   ["Store banne",[C("Type de store",["Coffre intégral","Semi-coffre","Monobloc"]),C("Support",["Mur","Plafond","Chevrons","Sous-face"]),T("Inclinaison (°)",{opt:1}),C("Lambrequin",["Non","Fixe","Enroulable"])],banne],
   ["Manœuvre et électricité",[C("Manœuvre",["Sangle","Treuil + manivelle","Moteur filaire","Radio RTS","Radio io","Solaire"]),C("Côté de manœuvre (vue int.)",["Gauche","Droite"]),
     C("Alimentation électrique",["Présente à gauche","Présente à droite","À créer","Sans objet"],{w:v=>!/Sangle|Treuil/.test(v["Manœuvre"]||"")}),C("Point de commande",["Inter filaire","Télécommande","Domotique / box"],{w:v=>/Moteur|Radio|Solaire/.test(v["Manœuvre"]||"")}),
@@ -114,7 +120,9 @@ function ecarts(mt){const out=[],norm=x=>String(x??"").toLowerCase().replace(/\s
     else{if(D.f!==p.f)it.push({k:"ch",l:"Famille",av:FAM[D.f]?FAM[D.f].n:D.f,ap:FAM[p.f].n});
       if(norm(D.d)!==norm(p.d))it.push({k:"ch",l:"Désignation",av:D.d,ap:p.d});
       for(const[k,v]of Object.entries(D.v||{})){const n=p.v[k];if(n!==undefined&&n!==""&&norm(n)!==norm(v))it.push({k:"ch",l:k,av:Array.isArray(v)?v.join(", "):v,ap:Array.isArray(n)?n.join(", "):n})}
-      const a=nb2(D.cote),c=nb2(p.v["Cote de commande"]);if(a.length>=2&&c.length>=2&&(a[0]!==c[0]||a[1]!==c[1]))it.push({k:"dim",l:"Dimensions",av:a[0]+" × "+a[1],ap:c[0]+" × "+c[1]+" (commande)"})}
+      const a=nb2(D.cote),c=nb2(p.v["Cote de commande"]);if(a.length>=2&&c.length>=2&&(a[0]!==c[0]||a[1]!==c[1]))it.push({k:"dim",l:"Dimensions",av:a[0]+" × "+a[1],ap:c[0]+" × "+c[1]+" (commande)"});
+      // volet ou store repris de la fiche : cote annoncée contre tableau mesuré
+      if(p.v2&&p.f==="occ"&&a.length>=2){const b=banne(p.v)?[+p.v["Largeur"],+p.v["Avancée"]]:[+p.v["Largeur entre tableaux"],+p.v["Hauteur de tableau"]];if(b[0]&&b[1]&&(b[0]!==a[0]||b[1]!==a[1]))it.push({k:"dim",l:"Dimensions",av:a[0]+" × "+a[1],ap:b[0]+" × "+b[1]+(banne(p.v)?"":" (tableau)")})}}
     if(it.length)out.push({r:p.r,d:p.d,items:it})});
   (mt.retires||[]).forEach(x=>out.push({r:x.r,d:x.d,items:[{k:"retire",l:"Produit retiré au métré",av:x.d+(x.cote?" · "+x.cote:""),ap:"supprimé"}]}));
   return out}
@@ -231,24 +239,32 @@ async function completePdf(){if(!S||ro())return;const j=jobs.get(S.jid);if(!j)re
 // devinée (radio sans marque, porte qui ouvre vers l'extérieur, coloris « Autre ») : elle reste à choisir et se lit dans « Vendu au client ».
 function prodFiche(jid){const d=window.PLN_OK&&typeof chifOf==="function"?chifOf(jid):null;if(!d||!d.fiche||!(d.fiche.m||[]).length)return[];
   const f=fiDe(d),{L,k}=chfOpts(d),gam=(L[k]||{}).g||"",out=[];
-  f.m.forEach((m,n)=>{const T=m.type||"",aut=T==="Autre",g=q=>aut?"":fiVal(f,m,q),nq=Math.min(60,Math.max(1,+m.q||1)),el=aut?(m.el||"Élément"):T;
+  // volet ou store -> produit « occultation » du métré, avec son fournisseur (Steven, 31/12/2026)
+  const voProd=(m,el,p0,seul,rep)=>{const v={},put=(a,b)=>{if(b!==""&&b!=null)v[a]=b},x=p0||{},four=seul&&m.four||"",t=voTxt(el,x,seul,seul&&m.cm);put("Produit",VO_MT[el]||el);voMt(el,x,seul,put);const man=seul?x.man:fiVal(f,m,"man");
+    if(el!=="Volets battants"){put("Manœuvre",{"Solaire":"Solaire","Filaire":"Moteur filaire"}[man]||"");put("Côté de manœuvre (vue int.)",m.cm)}if(el==="Store banne"){put("Largeur",m.L);put("Avancée",m.H)}
+    const p=newProd(rep,[el==="Volets battants"&&x.ma?el+" "+x.ma.toLowerCase():el,four].filter(Boolean).join(", "),"occ",m.L&&m.H?m.L+" × "+m.H:"");p.fid=(m.id||"")+(seul?"":":occ");p.four=four;p.fg=1;p.pdf=1;p.v2=1;p.v=v;p.src={...v};p.devis={f:"occ",d:p.d,cote:p.cote,v:Object.fromEntries(Object.entries(v).filter(([k])=>k!=="Dépose"))};
+    p.vendu=[el,four,p.cote&&p.cote+(el==="Store banne"?" (largeur × avancée)":""),...t,!seul&&el!=="Volets battants"&&man&&"manœuvre "+man.toLowerCase()+(m.cm?" à "+m.cm.toLowerCase():"")].filter(Boolean).join(", ");if(seul&&m.note)p.vnote=m.note;return p};
+  f.m.forEach((m,n)=>{if(fiOcc(m)){const nq=Math.min(60,Math.max(1,+m.q||1));for(let c=1;c<=nq;c++)out.push(voProd(m,m.el,m.p,true,(m.piece||m.el)+(nq>1?` ${c}/${nq}`:"")));return}
+    const T=m.type||"",aut=T==="Autre",g=q=>aut?"":fiVal(f,m,q),nq=Math.min(60,Math.max(1,+m.q||1)),el=aut?(m.el||"Élément"):T;
     for(let c=1;c<=nq;c++){const fam=aut?(/volet|store|bso|persienne/i.test(el)?"occ":/garage/i.test(el)?"garage":/portail|portillon/i.test(el)?"portail":/v[ée]randa|pergola/i.test(el)?"veranda":"fen"):T==="Porte d'entrée"?"porte":"fen";
       const p=newProd((m.piece||el)+(nq>1?` ${c}/${nq}`:""),[el,m.ob==="Oscillo-battant"?"oscillo-battant":"",m.four||gam].filter(Boolean).join(", "),fam,m.L&&m.H?m.L+" × "+m.H:""),v={},put=(a,b)=>{if(b!==""&&b!=null)v[a]=b};
       p.fid=m.id||"";p.four=m.four||(fam==="occ"?"":gam);p.fg=1;p.pdf=1;p.v2=1;
+      // posé à part de la fenêtre (volets battants, BSO, store, volet roulant hors bloc-baie) : sa propre ligne, son propre fournisseur
+      const occE=aut?"":VO_OCC[g("occ")]||"",occP=occE&&(f.vo||{})[occE],occS=!!occP&&(occE!=="Volet roulant"||!!occP.vt&&occP.vt!=="Bloc-baie"&&occP.vt!=="Autre");
       const col=[g("ci"),g("ce")],vant=(/(\d) vanta/.exec(T)||[])[1],matt=/internorm/i.test(gam)?"":/technal|k-?line|keller/i.test(gam)?"Alu":"";
       const colr=col[0]&&col[1]&&!col.includes("Autre")?col[0]===col[1]?col[0]:col.join(" / "):"";
       if(fam==="fen"&&!aut){put("Type",T.startsWith("Porte-fenêtre")?"Porte-fenêtre":T.startsWith("Fenêtre")?"Fenêtre":T);put("Vantaux",vant?+vant:T==="Fixe"?1:"");put("Matière",matt);put("Coloris int. / ext.",colr);
         put("Sens (vue int.)",T==="Fixe"?"Fixe":m.vers==="Extérieure"?"":{"Tirant droit":"TD","Tirant gauche":"TG"}[m.sens]||m.sens||"");put("Type de pose",{"Applique":"Neuf applique","Rénovation":"Réno"}[g("pose")]||g("pose"));
-        put("Ventilation",g("vent")==="À vérifier"?"":g("vent"));put("Occultation",g("occ")==="Battants"?"Volets battants":g("occ"));put("Petits bois",m.pb||"Non")}
+        put("Ventilation",g("vent")==="À vérifier"?"":g("vent"));put("Occultation",occS?"Aucune":g("occ")==="Battants"?"Volets battants":g("occ"));put("Petits bois",m.pb||"Non")}
       if(fam==="porte"){put("Matière",matt);put("Coloris int. / ext. (RAL)",colr);put("Sens d'ouverture (vue int.)",m.vers==="Extérieure"?"":m.sens||"");put("Dormant",g("pose")==="Rénovation"?"Réno + habillages":g("pose")?"Neuf":"")}
       if(!aut){put("Vitrage",g("vitrage"));put("Hauteur d'allège",m.al);const ta=g("tapee");put("Épaisseur d'isolation (doublage)",ta==="Sans"?"0":/^\d+$/.test(ta)?ta:"");
         if(m.seuil)put("Seuil",/encastr/i.test(m.seuil)?"Encastré":/pmr|plat/i.test(m.seuil)?"Extra-plat PMR":/rejingot/i.test(m.seuil)?"Sur rejingot":/standard/i.test(m.seuil)?"Standard":m.seuil);
-        if(v["Occultation"]==="Volet roulant"){put("Manœuvre",{"Solaire":"Solaire","Filaire":"Moteur filaire"}[g("man")]||"");put("Côté de manœuvre (vue int.)",m.cm)}}
+        if(v["Occultation"]==="Volet roulant"){const z=(f.vo||{})["Volet roulant"]||{};put("Coffre",z.vt==="Bloc-baie"?"Bloc-baie (sur la menuiserie)":"");if(z.ci&&z.ci!=="Autre")put("Coloris du tablier",z.ci);put("Manœuvre",{"Solaire":"Solaire","Filaire":"Moteur filaire"}[g("man")]||"");put("Côté de manœuvre (vue int.)",m.cm)}}
       p.v=v;p.src={...v};p.devis={f:p.f,d:p.d,cote:p.cote,v:Object.fromEntries([...K_DEVIS,"Type de pose","Dormant","Ventilation","Seuil","Petits bois","Côté de manœuvre (vue int.)"].filter(q=>v[q]!==undefined).map(q=>[q,v[q]]))};
       const occ=g("occ"),hab=[["hi","int."],["he","ext."]].filter(([q])=>g(q)&&g(q)!=="Aucun").map(([q,l])=>g(q).toLowerCase()+" "+l);
       p.vendu=[el+(m.ob?" "+m.ob.toLowerCase():""),m.four||gam,p.cote,col.some(Boolean)?col.map((x,q)=>(x==="Autre"?"coloris à préciser":(x||"coloris à préciser").toLowerCase())+(q?" dehors":" dedans")).join(", "):"",m.sens&&m.sens.toLowerCase()+(m.vers?", ouverture "+m.vers.toLowerCase():""),g("vitrage")&&"vitrage "+g("vitrage").toLowerCase(),m.seuil&&"seuil "+String(m.seuil).toLowerCase(),
-        occ&&occ!=="Aucune"&&occ.toLowerCase()+(g("man")?" "+g("man").toLowerCase():"")+(m.cm?" à "+m.cm.toLowerCase():""),g("pose")&&g("pose").toLowerCase(),hab.length&&"habillages : "+hab.join(", ")].filter(Boolean).join(", ");
-      if(m.note)p.vnote=m.note;out.push(p)}});return out}
+        occ&&occ!=="Aucune"&&(occ==="Battants"?"volets battants":occ==="BSO"?occ:occ.toLowerCase())+(g("man")&&occ!=="Battants"?" "+g("man").toLowerCase():"")+(m.cm&&occ!=="Battants"?" à "+m.cm.toLowerCase():""),g("pose")&&g("pose").toLowerCase(),hab.length&&"habillages : "+hab.join(", ")].filter(Boolean).join(", ");
+      if(m.note)p.vnote=m.note;out.push(p);if(occS)out.push(voProd(m,occE,occP,false,p.r+" · "+occE.toLowerCase().replace("bso","BSO")))}});return out}
 window.mtDeFiche=prodFiche;
 // ---------- ce qu'il faut commander, produit par produit (docs-chantier.js) ----------
 const FOUR=[[/thi[ée]bau[lt]*t/i,"Thiebault"],[/\bgpf\b/i,"GPF"],[/warema/i,"Warema"],[/\bsppf\b/i,"SPPF"],[/\bflip\b/i,"Flip"],[/technal/i,"Technal"],[/k-?line/i,"K-Line"],[/keller/i,"Keller"],[/internorm/i,"Internorm"],[/r[ée]veau/i,"Réveau"],[/bel'?m\b/i,"Bel'm"],[/pirnar/i,"Pirnar"],[/h[öo]rmann/i,"Hörmann"],[/atlantem/i,"Atlantem"],[/bubendorff/i,"Bubendorff"],[/profalux/i,"Profalux"],[/franciaflex/i,"Franciaflex"],[/\broma\b/i,"Roma"]];
@@ -256,11 +272,11 @@ window.mtFour=t=>(FOUR.find(x=>x[0].test(t||""))||[])[1]||"";
 // relevés de chantier utiles au métré ou à la pose, pas au fabricant : ils ne partent pas sur la fiche de commande
 const PASCMD=/^(Support \(maç|Épaisseur du dormant|Épaisseur du bâti|Tableau [LH]$|Hors tout|Hauteur d'allège|Sol |Épaisseur du futur|Rejingot|Alimentation élec|Arrivée élec|Dépose$|Hauteur du seuil fini|Prise élec|Ancienne)/;
 window.mtLigneCmd=p=>{const v=p.v||{},q={...p,v},cs=fields(q).filter(c=>c.t!=="cmd"&&!((p.f==="fen"||p.f==="porte"||p.f==="occ")&&PASCMD.test(c.l))),val=c=>{const x=v[c.l];return(Array.isArray(x)?x.join(", "):String(x))+(c.t==="mm"?" mm":"")+(v[c.l+" (autre)"]?" "+v[c.l+" (autre)"]:"")},nul=c=>c.t==="mm"&&+v[c.l]===0||/^(Non|Aucune?|Sans objet)$/.test(v[c.l]);
-  const cote=p.f==="fen"||p.f==="porte",cde=v["Cote de commande"]||"",tab=p.f==="occ"&&v["Largeur entre tableaux"]&&v["Hauteur de tableau"]?"Tableau "+v["Largeur entre tableaux"]+" × "+v["Hauteur de tableau"]:"",hab=habRes(p.hab),fx=!["fen","porte"].includes(p.f)&&fixRes(p.fix);
+  const cote=p.f==="fen"||p.f==="porte",cde=v["Cote de commande"]||"",gx=p.f==="occ"&&gex(v),tab=p.f==="occ"&&v["Largeur entre tableaux"]&&v["Hauteur de tableau"]?"Tableau "+v["Largeur entre tableaux"]+" × "+v["Hauteur de tableau"]:"",hab=habRes(p.hab),fx=!["fen","porte"].includes(p.f)&&fixRes(p.fix);
   // fournisseurs habituels des occultations (Steven, 31/12/2026) : repris quand rien d'autre n'est écrit
   const hb=p.f!=="occ"?"":bat(v)?(/bois/i.test(v["Matière"]+" "+p.d)?"GPF ou Thiebault":/alu/i.test(v["Matière"]+" "+p.d)?"Thiebault":""):bso(v)?"Warema":zip(v)?"Roma":vr(v)&&!kit(v)?"SPPF ou Flip":"";
   return{r:p.r||"",d:p.d||FAM[p.f].n,four:mtFour((p.f==="occ"?p.d+" ":"")+(p.four||""))||(p.f==="occ"?"":p.four)||mtFour(p.d+" "+(v["Gamme / fabricant"]||"")+" "+(v["Modèle"]||""))||hb||p.four||"",cote:p.cote||"",cde:cde||(cote?"":tab||"voir détail"),
-    specs:[...cs.filter(c=>fait(q,c)&&!nul(c)&&!(tab&&c.t==="tri")).map(c=>[c.l.replace(/ \((vue int\.|doublage|RAL|si besoin)\)/,(m,x)=>x==="vue int."?" (vue de l'intérieur)":""),val(c)]),...(hab?[["Habillages",hab]]:[]),...(fx?[["Fixations",fx]]:[])],
+    specs:[...cs.filter(c=>fait(q,c)&&!nul(c)&&!(tab&&c.t==="tri")&&!(gx&&/^(Gauche|Droite) : /.test(c.l))).map(c=>[c.l.replace(/ \((vue int\.|doublage|RAL|si besoin)\)/,(m,x)=>x==="vue int."?" (vue de l'intérieur)":""),val(c)]),...(gx?["Gauche","Droite"].filter(k=>gondsDe(v,k).some(Boolean)).map(k=>["Gonds existants, côté "+k.toLowerCase()+" vu de l'extérieur","hauteurs depuis l'appui "+gondsDe(v,k).map(z=>z||"?").join(" / ")+" mm, axe à "+(v[k+" : de l'axe du gond au bord du tableau"]||"?")+" mm du tableau"]):[]),...(hab?[["Habillages",hab]]:[]),...(fx?[["Fixations",fx]]:[])],
     manq:[...(cote&&!cde?["Cote de commande"]:[]),...cs.filter(c=>!c.opt&&!fait(q,c)&&!(c.t==="mm"&&v[c.l]!==undefined&&v[c.l]!=="")).map(c=>c.l)],rem:v.rem||"",ec:[]}};
 window.mtCommande=mt0=>{const mt=JSON.parse(JSON.stringify(mt0||{prod:[]}));try{if(mt.gen)genApply(mt)}catch(_){}const X=ecarts(mt);
   return(mt.prod||[]).map(p=>{const l=mtLigneCmd(p),e=X.find(x=>x.r===p.r&&x.d===p.d);l.ec=e?e.items.map(i=>`${i.l} ${i.ap}${i.av?", au devis "+i.av:""}`):[];return l})};
@@ -456,8 +472,8 @@ function svgOccFace(p,u){const v=p.v,pr=v["Produit"]||"Volet roulant",L=mmv(v,"L
     for(let k=0;k<n;k++){const x=56+k*w;o+=`<rect x="${x+1}" y="38" width="${w-2}" height="234" fill="#eef1f5" stroke="#10407e"/>`;
       if(/Persienn/.test(mod))for(let y=46;y<268;y+=8)o+=`<line x1="${x+5}" y1="${y}" x2="${x+w-5}" y2="${y}" stroke="#8a96a8"/>`;
       else{for(let xx=x+9;xx<x+w-4;xx+=10)o+=`<line x1="${xx}" y1="40" x2="${xx}" y2="270" stroke="#c9d1dc"/>`;o+=`<rect x="${x+4}" y="62" width="${w-8}" height="7" fill="#8a96a8"/><rect x="${x+4}" y="232" width="${w-8}" height="7" fill="#8a96a8"/>`;if(/écharpe/.test(mod))o+=`<line x1="${x+6}" y1="232" x2="${x+w-6}" y2="69" stroke="#8a96a8" stroke-width="6"/>`}
-      const xg=k<n/2?x+2:x+w-2,hs=(+v["Hauteur de tableau"]||0)>1600?[65,150,236]:[65,236];hs.forEach(y=>o+=`<rect x="${xg-4}" y="${y-2}" width="8" height="10" fill="#1d2633"/>`)}
-    o+=T_(160,30,"vue de l'extérieur · gonds en noir",'text-anchor="middle"')+(v["Arrêts"]?T_(36,296,"arrêts : "+v["Arrêts"].toLowerCase()):"");
+      const xg=k<n/2?x+2:x+w-2,hs=(+v["Hauteur de tableau"]||0)>1600?[65,150,236]:[65,236];const gd=gex(v)&&(k===0||k===n-1)?gondsDe(v,k===0?"Gauche":"Droite"):null;if(gd){const Ht=+v["Hauteur de tableau"]||0,m=gd.length;gd.forEach((q,i)=>{const y=Ht&&+q?Math.max(40,Math.min(268,274-238*+q/Ht)):236-(171*i)/(m-1);o+=`<rect x="${xg-4}" y="${y-4}" width="8" height="10" fill="#c96a2c"/>`+T_(k===0?x+9:x+w-9,y+4,esc2(q||"?"),`text-anchor="${k===0?"start":"end"}" font-weight="700"`)})}else hs.forEach(y=>o+=`<rect x="${xg-4}" y="${y-2}" width="8" height="10" fill="#1d2633"/>`)}
+    o+=T_(160,30,"vue de l'extérieur · "+(gex(v)?"gonds existants en orange, hauteurs depuis l'appui":"gonds en noir"),'text-anchor="middle"')+(v["Arrêts"]?T_(36,296,"arrêts : "+v["Arrêts"].toLowerCase()):"");
     return`<svg viewBox="0 0 320 320" role="img" aria-label="Vue de face">${DEFS(u)}${o}${coteH(u,56,264,288,"L "+L)}${coteV(u,310,36,274,"H "+H)}</svg>`}
   let o=mur+`<rect x="56" y="36" width="208" height="238" fill="#e6f0fa"/><line x1="160" y1="70" x2="160" y2="274" stroke="#9aa3b0"/>`;
   if(!bso(v)){o+=`<rect x="56" y="36" width="208" height="34" fill="#d6dbe3" stroke="#10407e"/><text x="160" y="57" font-size="11" font-weight="700" text-anchor="middle" fill="#10407e">coffre ${esc2(t||"?")}</text>`;

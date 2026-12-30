@@ -131,6 +131,12 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     614 -> 323 Ko transmis. Originaux gardés : bucket sauvegardes, signatures/originaux-2026-12-27.json (données complètes des 8 chantiers) ;
     les PV signés (PDF) n'ont pas été touchés.
 
+- **31/12/2026 (v136 en préparation, CODÉE ET TESTÉE, PAS PUBLIÉE) : volets et stores dans la fiche de rendez-vous** (étape 2 de la fiche unique ; ensuite portes de garage et portails, puis pergolas et vérandas).
+  - Nouveau fichier `chiffrage-volets.js` (à ajouter à la liste de publication : 44 fichiers). Bouton « + Volet, store » : volet roulant, volets battants, BSO, store zip, store banne (`m.type` « Autre », `m.el`, choix dans `m.p`, table `VO`). Un deuxième volet reprend les choix du premier. Dictée comprise (`voLit`).
+  - Volets des fenêtres neuves : choisis une fois page Général (`f.vo[produit]`). Une affaire de volets seuls ne demande plus la page Général.
+  - Devis : dessin à l'échelle de chaque volet ou store, texte sans fournisseur. Métré : la ligne arrive remplie ; volets battants, BSO, store et volet roulant hors bloc-baie d'une fenêtre ont leur propre ligne et leur propre fournisseur.
+  - **Gonds existants** (Steven, 31/12) : au rendez-vous, gonds conservés ou neufs, obligatoire ; au métré, section « Gonds existants » (nombre par côté, hauteur de chaque gond depuis l'appui, axe au bord du tableau, déport, diamètre, état), dessinés à leur place et repris sur la fiche de commande. Ses anciennes feuilles de métré PDF n'ont pas été retrouvées (appli, mails, SharePoint) : point de référence des hauteurs à confirmer avec lui.
+  - Sans référence : temps de pose et budget d'un volet ou store vendu seul (« À estimer », « À étudier »). Fournisseur des stores bannes à demander.
 - **31/12/2026 : v135 PUBLIÉE** (« Publie » de Steven), déploiement Netlify 6b351aa9fcf509c23a879f1b, 43 fichiers (nouveau : `docs-chantier.js`). Réglage des imprévus (3 %) ajouté aux tarifs. Retour arrière possible : v134, déploiement 6b34eac06f8a813620036fa7.
 - **31/12/2026 (suite de la v135, CODÉE ET TESTÉE, PUBLIÉE le 31/12/2026) : toute la chaîne reliée, du rendez-vous au PV** (Steven : « vérifie que tout est bien relié et fluide » ; « présentation de commande » = la préparation du chargement).
   - Affaire signée → chantier : téléphone, mail, adresse, neuf ou rénovation repris de la fiche de rendez-vous.
