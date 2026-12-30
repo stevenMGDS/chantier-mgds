@@ -106,7 +106,7 @@ def main(essai):
         chemin = sans_accents(L.get("chemin") or L.get("dossier") or "")
         if not chemin: continue
         for doc in r["data"].get("docs") or []:
-            if doc.get("type") not in FICHES or not doc.get("rempli") or not str(doc.get("id", "")).startswith("app/"): continue
+            if doc.get("type") not in FICHES or not doc.get("rempli") or not str(doc.get("id", "")).startswith(("app/", "poseurs/")): continue  # poseurs/ : PV signés sur téléphone, oubliés jusqu au 31/12/2026
             E = etat.get(doc["id"]) or {}
             # 14/12/2026 (Supabase au-delà de la partie gratuite) : on ne retélécharge plus chaque fiche à chaque passage pour
             # la comparer ; si sa taille n'a pas changé depuis l'envoi et que le dossier est le même, rien à faire

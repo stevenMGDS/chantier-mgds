@@ -64,6 +64,14 @@ window.rsSupData=rs0=>{const rs=JSON.parse(JSON.stringify(rs0||{})),g=genOf(rs),
   const S={mat:sp.mat?[sp.mat.toLowerCase()]:[],pose:sp.pose?[sp.pose.toLowerCase()]:[],macon:(rs.ch||{}).macon||"",fixF,fixM,fixType:f.t?fixTxt(f):(sp.fixType||""),etBase:base,rows,acc:g.acc};
   S.h=hC(JSON.stringify(S));return S};
 
+// « Ce qu'on pose » à l'écran, pour la feuille de chargement (fiches-tel.js) : pas de cotes de baie, seulement ce qui compte pour l'équipe
+window.rsPoseHtml=rs=>{const S=rsSupData(rs),A=S.acc||{},L=(l,v)=>v?`<tr><th>${E(l)}</th><td>${E(v)}</td></tr>`:"",base=S.etBase;
+  const acc=[L("Contact sur place",A.contact),L("Accès, stationnement",A.acces),L("Horaires, clés, code",A.horaires),L("Protections",[...(A.prot||[]),A.protA].filter(Boolean).join(" · ")),L("Matériel",[...(A.mat||[]),A.loc&&"location : "+A.loc].filter(Boolean).join(" · ")),L("Accessoires",A.accs)].join("");
+  const gen=[L("Support",capi(S.mat.join(", "))),L("Pose",capi(S.pose.join(", "))),L("Étanchéité",base),L("Fixations",S.fixType||(S.fixF?"fournies avec les menuiseries":"")),L("À savoir",(rs.syn||{}).rem)].join("");
+  return`${acc?`<section class="pp"><h2>Accès et protections</h2><table>${acc}</table></section>`:""}${gen?`<section class="pp"><h2>Pour tout le chantier</h2><table>${gen}</table></section>`:""}
+   <section class="pp"><h2>Ce qu'on pose (${S.rows.length})</h2><table class="lig"><thead><tr><th>Repère</th><th>Produit</th><th>Particularités</th></tr></thead><tbody>${S.rows.map((r,i)=>{const m=(rs.men||[])[i]||{},pts=r.pts.filter(t=>t!==m.info&&t!=="VR conforme"&&!(base&&!r.etSp&&/^Étanchéité/.test(t)));
+     return`<tr><th>${E(r.rep)}</th><td>${E(m.pv?m.info:[m.d,m.info].filter(Boolean).join(" · "))}</td><td>${pts.length?pts.map(t=>`<div${/^(Défauts|Réserve|Fixation part|Étanch|VR non|rejingot non)/i.test(t)?' class="prev"':""}>${E(t)}</div>`).join(""):"<small>rien de particulier</small>"}</td></tr>`}).join("")}</tbody></table></section>`};
+
 // ---------- enregistrement ----------
 function docOf(){const j=jobs.get(S.jid);return j&&(j.docs||[]).find(d=>d.id===S.did)}
 function etat(t){const e=$r("rsetat");if(e)e.textContent=t}
@@ -90,9 +98,12 @@ window.rsOpen=async(jid,did)=>{const j=jobs.get(jid),d=j&&(j.docs||[]).find(x=>x
   if(!rs.ch.date&&!ro())rs.ch.date=today();if(!rs.ch.ctrl&&!ro()&&window.mgdsProfil)rs.ch.ctrl=mgdsProfil.nom||"";
   S={jid,did,rs,cur:"ch",dirty:false};$r("rstitre").textContent="Contrôle support · "+(j.client||"");$r("rssous").textContent=rs.ch.adresse||"";
   $r("rsov").hidden=false;$r("rsov").classList.toggle("ro",ro());document.body.style.overflow="hidden";draw();
-  if(neuf&&!ro()&&!d.rs){S.dirty=true;save();toast(rs.men.length?rs.men.length+" menuiserie"+(rs.men.length>1?"s reprises":" reprise")+" de la fiche PDF":"Fiche créée : ajoutez les menuiseries")}};
+  if(neuf&&!ro()&&!d.rs){S.dirty=true;save();toast(rs.men.length?rs.men.length+" menuiserie"+(rs.men.length>1?"s reprises":" reprise")+(/\.pdf$/i.test(d.name||"")?" de la fiche PDF":" de la fiche de rendez-vous"):"Fiche créée : ajoutez les menuiseries")}};
+// contrôle support créé dans l'appli, sans PDF préparé (Steven, 31/12/2026) : la liste vient de la fiche de rendez-vous
+window.rsNew=async jid=>{const j=jobs.get(jid);if(!j)return;const x=(j.docs||[]).find(d=>d.type==="Support");if(x){rsOpen(jid,x.id);return}
+  const doc={id:"rs-"+Math.random().toString(36).slice(2,12),type:"Support",name:"Contrôle support",at:today(),by:me||"",size:0,traite:true},docs=[...(j.docs||[]),doc];jobs.set(jid,{...j,docs});await rsOpen(jid,doc.id)};
 window.rsClose=async()=>{if(!S)return;if(S.dirty||S.saving){for(let n=0;n<40&&S.saving;n++)await new Promise(r=>setTimeout(r,150));if(S.dirty)await save()}const jid=S.jid;S=null;
-  if(!ro()&&window.supMaj)setTimeout(()=>supMaj(jid),400);$r("rsov").hidden=true;document.body.style.overflow="";if(typeof renderSheet==="function")renderSheet()};
+  if(!ro()&&window.supMaj)setTimeout(()=>{supMaj(jid);if(window.ficheMaj)ficheMaj(jid)},400);$r("rsov").hidden=true;document.body.style.overflow="";if(typeof renderSheet==="function")renderSheet()};
 
 // ---------- champs ----------
 function seg(lab,opts,get,set,oblig){const w=document.createElement("div");w.className="ch"+(oblig&&!get()?" vide":"");w.innerHTML=`<span>${E(lab)}</span>`;const d=document.createElement("div");d.className="seg";

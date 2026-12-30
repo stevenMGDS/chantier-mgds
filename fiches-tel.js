@@ -42,8 +42,8 @@ async function lireFiche(doc){
 
 // ---------- PRÉPARATION ----------
 async function prepTel(d,j){const id=openId;
-  const m=ecran("Préparation · "+(j.client||id),`<p class="sub">Chargement…</p>`,`<button class="btn ghost" data-ftpdf>📄 PDF</button>`);
-  m.querySelector("[data-ftpdf]").onclick=()=>{history.back();setTimeout(()=>openFill(d.id,false),50)};
+  const m=ecran("Chargement · "+(j.client||id),`<p class="sub">Chargement…</p>`,d.fc?"":`<button class="btn ghost" data-ftpdf>📄 PDF</button>`);
+  if(!d.fc)m.querySelector("[data-ftpdf]").onclick=()=>{history.back();setTimeout(()=>openFill(d.id,false),50)};
   const corps=m.querySelector(".ftcorps"),addr=addrOf(j),tel=(j.tel||"").replace(/[^\d+]/g,"");
   let pl=[];try{const t=new Date();pl=(await loadPlanning(isoJ(new Date(t.getTime()-86400000*3)),isoJ(new Date(t.getTime()+86400000*90)))).filter(p=>p.chantier===id)}catch(_){}
   const jours=[...new Set(pl.map(p=>p.jour))].sort(),qui=[...new Set(pl.map(p=>nameOf(p.poseur)))].filter(x=>x&&x!=="?");
@@ -56,9 +56,11 @@ async function prepTel(d,j){const id=openId;
   h+=`<section class="ftc" id="ftstock"><h3>🧰 À prendre au stock</h3><p class="sub">Chargement du stock…</p></section>`;
   if(R&&R.size){for(const[r,L]of R){if(/^consommables/i.test(r))continue;const notes=L.filter(o=>o.note),vals=L.filter(o=>!o.note&&!o.c&&o.l),coch=L.filter(o=>o.c);if(!notes.length&&!vals.length&&!coch.length)continue;
       h+=`<section class="ftc"><h3>${esc(r===r.toUpperCase()?r.charAt(0)+r.slice(1).toLowerCase():r)}</h3>${vals.map(o=>`<p><b>${esc(o.l)}</b> : ${esc(o.v)}</p>`).join("")}${coch.length?`<p class="ftchk">${coch.map(o=>`<span>☑ ${esc(o.l)}</span>`).join("")}</p>`:""}${notes.map(o=>`<p class="ftnote">⚠ ${esc(o.note)}</p>`).join("")}</section>`}}
-  else h+=`<section class="ftc"><p class="sub">${err||"La feuille de chargement n'a pas encore été remplie par le bureau."}</p></section>`;
-  if(mt&&window.mtPoseHtml)h+=`<section class="ftc ftmt"><div class="mtlire">${mtPoseHtml(mt.mt,j)}</div></section>`;
-  else h+=`<section class="ftc"><p class="sub">Pas de métré tablette sur ce chantier : les habillages et croquis sont sur la fiche de métré.</p></section>`;
+  else if(!d.fc||err)h+=`<section class="ftc"><p class="sub">${err||"La feuille de chargement n'a pas encore été remplie par le bureau."}</p></section>`;
+  const sup=j.type==="neuf"&&window.rsPoseHtml&&[...(j.docs||[])].reverse().find(x=>x.rs);
+  if(sup)h+=`<section class="ftc ftmt"><div class="mtlire">${rsPoseHtml(sup.rs)}</div></section>`;
+  else if(mt&&window.mtPoseHtml)h+=`<section class="ftc ftmt"><div class="mtlire">${mtPoseHtml(mt.mt,j)}</div></section>`;
+  else h+=`<section class="ftc"><p class="sub">${j.type==="neuf"?"Le contrôle support n'est pas encore fait : la liste des menuiseries viendra de lui.":"Pas de métré tablette sur ce chantier : les habillages et croquis sont sur la fiche de métré."}</p></section>`;
   corps.innerHTML=h;aPrendre(corps.querySelector("#ftstock"),d,j,id,mt)}
 // consommables à charger : liste de la feuille de chargement (cochés « chargé » par l'équipe) et du métré tablette, avec
 // l'article du stock correspondant, la quantité disponible et son emplacement s'il est noté (Steven, 23/11/2026)
@@ -82,7 +84,7 @@ async function aPrendre(el,d,j,id,mt){if(!el)return;let A=[],N=new Map();
     const G=[/silicone|mastic|silirub/,/compribande|pre.?comprime|mousse impregnee/,/mousse pu|mousse expansive/,/\bvis\b/,/cheville/,/membrane|butyle/,/cale/,/scotch|adhesif|ruban/,/habillage|corniere|tole/].find(re=>re.test(t));
     const V=vus.filter(x=>x.sens>0&&(ids.has(+x.stock)||(G&&G.test(nrmS(x.a+" "+(x.fiche||""))))));if(!V.length)return null;
     return{q:V.map(x=>[x.q,x.u,x.c].filter(Boolean).join(" ")).join(" + "),le:V.map(x=>x.le).sort().slice(-1)[0]}};
-  const B=(d.besoins||[]),M=mt&&window.mtTotaux?mtTotaux(mt.mt):[];
+  const B=(d.besoins||[]),M=mt&&window.mtTotaux&&!(d.tabH&&B.length)&&!(j.type==="neuf"&&d.supH)?mtTotaux(mt.mt):[];
   const art=lab=>{const L=trouve(lab,A);if(L===null)return"";if(!L.length)return`<span class="ftart" style="color:#c96a2c">pas trouvé dans le stock : à demander au bureau</span>`;return L.length?L.map(a=>`<span class="ftart">${esc(a.nom)}${a.coloris?" · "+esc(a.coloris):""} · ${(N.get(a.id)||0)>0?`<b>${String(Math.round((N.get(a.id)||0)*10)/10).replace(".",",")} ${esc(a.unite||"")}</b> en stock`:`<b style="color:#b83a3a">plus en stock</b> (à signaler au bureau)`}${a.emplacement?` · 📍 <b>${esc(a.emplacement)}</b>`:""}</span>`).join(""):""};
   const sansEmp=A.length&&!A.some(a=>a.emplacement);
   el.innerHTML=`<h3>🧰 À prendre au stock</h3>${!B.length&&!M.length?`<p class="sub">Aucun consommable préparé pour ce chantier.</p>`:""}
@@ -115,8 +117,8 @@ const REC_Q={porte:"Clés remises",garage:"Télécommandes remises",occ:"Téléc
 const FAM_N={fen:"Fenêtres et baies",mini:"Coulissant minimaliste",porte:"Porte d'entrée",garage:"Porte de garage",occ:"Occultation",portail:"Portail",veranda:"Véranda"};
 const famDe=p=>/minimal|keller|galandage|panoramah|cero\b/i.test((p.d||"")+" "+((p.v||{})["Gamme"]||""))?"mini":(REC[p.f]?p.f:"fen");
 const ETAPES=["Le chantier","Pour tout le chantier","Produit par produit","Réserves du client","Signatures"];
-function nouvelleRecep(j){const mt=(j.docs||[]).find(x=>x.mt);
-  const prod=mt?(mt.mt.prod||[]).map(p=>({r:p.r||"",d:p.d||"",f:famDe(p),c:{},q:"",ph:[]})):[{r:"Chantier",d:"Menuiseries posées",f:"fen",c:{},q:"",ph:[]}];
+function nouvelleRecep(j){const mt=(j.docs||[]).find(x=>x.mt),rs=j.type==="neuf"&&(j.docs||[]).find(x=>x.rs&&(x.rs.men||[]).length);
+  const prod=rs?rs.rs.men.map(m=>({r:m.r||"",d:m.d||"",f:famDe({f:m.f||(/porte d.entr/i.test(m.d)?"porte":"fen"),d:m.d}),c:{},q:"",ph:[]})):mt?(mt.mt.prod||[]).map(p=>({r:p.r||"",d:p.d||"",f:famDe(p),c:{},q:"",ph:[]})):[{r:"Chantier",d:"Menuiseries posées",f:"fen",c:{},q:"",ph:[]}];
   return{v:1,pt:{},ptNote:{},prod,res:[],avec:null,nom:j.clientNom||"",sigC:null,sigE:null,chef:me?nameOf(me):"",e:0}}
 const cleBrouillon=(id,d)=>"recep-brouillon-"+id+"-"+d.id.slice(-12);
 

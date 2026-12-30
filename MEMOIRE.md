@@ -131,6 +131,13 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     614 -> 323 Ko transmis. Originaux gardés : bucket sauvegardes, signatures/originaux-2026-12-27.json (données complètes des 8 chantiers) ;
     les PV signés (PDF) n'ont pas été touchés.
 
+- **31/12/2026 (suite de la v135, CODÉE ET TESTÉE, PAS PUBLIÉE) : toute la chaîne reliée, du rendez-vous au PV** (Steven : « vérifie que tout est bien relié et fluide » ; « présentation de commande » = la préparation du chargement).
+  - Affaire signée → chantier : téléphone, mail, adresse, neuf ou rénovation repris de la fiche de rendez-vous.
+  - Chantier neuf sans fiche Support : bouton « Contrôle support sur tablette » (`rsNew`), sans PDF.
+  - **Feuille de chargement et PV tenus par l'appli** (`docs[].fc`, `ficheMaj`, `besAuto`, `prepDe` dans index.html) quand aucun PDF n'existe : créés à la fermeture du métré ou du contrôle support ou à l'ouverture du chantier, mêmes besoins que la feuille PDF (À préparer, stock, poseurs). Rien n'est réécrit si rien n'a changé ; un PDF déposé reprend la main.
+  - La feuille de chargement à l'écran (bureau et poseurs, `rs.js` chargé dans poseurs.html) montre le contenu du contrôle support (`rsPoseHtml`) ; le PV reprend ses menuiseries.
+  - **PV signés sur téléphone** (`poseurs/…`) : `outil/fiches_pose.py` ne prenait que `app/…`, 7 PV n'étaient jamais partis vers le serveur. Corrigé, ils partiront au prochain passage de la tâche.
+  - **Fournisseurs** : volets battants bois GPF ou Thiebault, alu Thiebault ; BSO Warema ; store zip Roma. Volets roulants : à demander à Steven.
 - **31/12/2026 (suite de la v135, CODÉE ET TESTÉE, PAS PUBLIÉE) : rapport architecte et fiche de commande** (nouveau fichier `docs-chantier.js`, à ajouter à la liste de publication : 43 fichiers ; demande de Steven). Deux PDF refaits à la demande, jamais stockés ni envoyés par l'appli ; bouton « Enregistrer ou partager ».
   - **Rapport de réception des supports** (contrôle support, `rsRapport`) : conclusion, tableau des menuiseries, réserves, croquis, photos réduites, signatures. Jamais de code d'accès, téléphone du client, consommable, prix ni note interne. « Document provisoire » tant qu'il manque un contrôle, la conclusion ou la signature. Une baie un peu plus grande que la menuiserie n'est pas une réserve (signalée si plus petite, ou plus de 50 mm d'écart).
   - **Fiche de commande** (métré `mtCommande`, contrôle support `rsCommande`) : une page par fournisseur, identiques regroupés, écarts avec le devis, « À préciser avant de commander ». Document interne, ne vaut pas commande. Steven avait écrit « fiche de présentation de commande » : compris comme préparation de commande.

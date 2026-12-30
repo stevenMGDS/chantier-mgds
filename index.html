@@ -1050,7 +1050,7 @@ function toast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTime
 // ---------- fiche ----------
 // ouvrir un chantier sur un onglet depuis une autre page (espace poseurs, lien #chantier=…&onglet=…), 01/12/2026
 window.mgdsOuvrir=(id,tab)=>{if(!jobs.has(id)){toast("Chantier introuvable : "+id);return}if(window.showTab)try{showTab("chantiers")}catch(_){}shTab=tab||"resume";openSheet(id)};
-function openSheet(id){openId=id;renderSheet();$("sheet").hidden=false;$("scrim").hidden=false;$("sheet").scrollTop=0}
+function openSheet(id){openId=id;const j0=jobs.get(id);if(j0&&(j0.docs||[]).some(x=>x.mt||x.rs))setTimeout(()=>{if(openId===id)ficheMaj(id)},600);renderSheet();$("sheet").hidden=false;$("scrim").hidden=false;$("sheet").scrollTop=0}
 // adresses cliquables (Steven, 03/12/2026) : ouvre l'adresse dans l'appli de cartes (Plans sur iPhone / iPad, Google Maps ailleurs)
 const mapUrl=a=>/iPad|iPhone|Macintosh/.test(navigator.userAgent)?"https://maps.apple.com/?q="+encodeURIComponent(a):"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);
 const wazeUrl=a=>"https://waze.com/ul?q="+encodeURIComponent(a)+"&navigate=yes";
@@ -1111,13 +1111,13 @@ async function renderSheet0(){
   const tl=k=>(j[k]||[]).map((t,i)=>`<div class="task ${t.f?"done":""}"><input type="checkbox" data-task="${k}" data-i="${i}" ${t.f?"checked":""} ${canWrite||canFill?"":"disabled"} aria-label="${esc(t.t)}"><span>${esc(t.t)}${t.f?` <span class="mono">${fr(t.f)}</span>`:""}</span>${canWrite?`<button class="x" data-deltask="${k}" data-i="${i}" aria-label="Supprimer">×</button>`:""}</div>`).join("");
   // les fiches à remplir (préparation, métré / contrôle support, réception de fin de chantier, toujours en dernier) à part
   // des documents repris du serveur ou déposés (devis, plans, factures…) — Steven, 09/11/2026
-  const FICHE_ORD={"Préparation":0,"Métré":1,"Support":2,"Réception":3},docLi=([d,i])=>`<li><span class="dtype">${esc(tlab(d.type))}</span><span style="min-width:0"><button class="doclink" data-view="${i}">${esc(d.type==="Métré"&&!d.mt&&window.mtNew&&j.type!=="neuf"?"Métré (tablette)":d.type==="Support"&&window.rsOpen?"Contrôle support (tablette)":d.type==="Préparation"&&window.ficheTel?"Feuille de chargement":d.type==="Réception"&&window.ficheTel?(d.recep?"PV de réception (signé)":"PV de réception"):d.name)}</button>${(d.type==="Métré"&&!d.mt&&window.mtNew&&j.type!=="neuf")||(d.type==="Support"&&window.rsOpen)||((d.type==="Préparation"||d.type==="Réception")&&window.ficheTel)?` <button class="lnk" data-viewpdf="${i}" title="Ouvrir la fiche PDF d'origine">PDF</button>`:""}${d.rs&&window.dcRapport?` <button class="lnk" data-dcrap="${i}">Rapport architecte</button>`:""}${(d.rs||d.mt)&&window.dcCommande?` <button class="lnk" data-dccmd="${i}">Fiche de commande</button>`:""}${d.traite?"":`<span class="new">nouveau</span>`}${d.mt&&window.mtEcarts&&mtEcarts(d.mt)?`<span class="new" style="background:var(--s-orange,#c96a2c);color:#fff">⚠ ${mtEcarts(d.mt)} écart${mtEcarts(d.mt)>1?"s":""} avec le devis</span>`:""}${d.rempli?d.rempli.reste?`<span class="new">${d.rempli.reste} case${d.rempli.reste>1?"s":""} vide${d.rempli.reste>1?"s":""}</span>`:`<span class="new ok">fiche complète</span>`:""}<br><span class="mono">${fr(d.at)} · ${d.mt?"sur tablette":Math.max(1,Math.round((d.size||0)/1024))+" ko"}</span></span>
+  const FICHE_ORD={"Préparation":0,"Métré":1,"Support":2,"Réception":3},docLi=([d,i])=>`<li><span class="dtype">${esc(tlab(d.type))}</span><span style="min-width:0"><button class="doclink" data-view="${i}">${esc(d.type==="Métré"&&!d.mt&&window.mtNew&&j.type!=="neuf"?"Métré (tablette)":d.type==="Support"&&window.rsOpen?"Contrôle support (tablette)":d.type==="Préparation"&&window.ficheTel?"Feuille de chargement":d.type==="Réception"&&window.ficheTel?(d.recep?"PV de réception (signé)":"PV de réception"):d.name)}</button>${((d.type==="Métré"&&!d.mt&&window.mtNew&&j.type!=="neuf")||(d.type==="Support"&&window.rsOpen)||(((d.type==="Préparation"||d.type==="Réception")&&window.ficheTel)))&&/\.pdf$/i.test(d.name||"")?` <button class="lnk" data-viewpdf="${i}" title="Ouvrir la fiche PDF d'origine">PDF</button>`:""}${d.rs&&window.dcRapport?` <button class="lnk" data-dcrap="${i}">Rapport architecte</button>`:""}${(d.rs||d.mt)&&window.dcCommande?` <button class="lnk" data-dccmd="${i}">Fiche de commande</button>`:""}${d.traite?"":`<span class="new">nouveau</span>`}${d.mt&&window.mtEcarts&&mtEcarts(d.mt)?`<span class="new" style="background:var(--s-orange,#c96a2c);color:#fff">⚠ ${mtEcarts(d.mt)} écart${mtEcarts(d.mt)>1?"s":""} avec le devis</span>`:""}${d.rempli?d.rempli.reste?`<span class="new">${d.rempli.reste} case${d.rempli.reste>1?"s":""} vide${d.rempli.reste>1?"s":""}</span>`:`<span class="new ok">fiche complète</span>`:""}<br><span class="mono">${fr(d.at)} · ${d.mt||d.fc||!d.size&&d.rs?"dans l'appli":Math.max(1,Math.round((d.size||0)/1024))+" ko"}</span></span>
     ${canWrite?`<span class="docact"><select data-doctype="${i}" aria-label="Type de document">${DOC_TYPES.map(t=>`<option value="${t}" ${t===d.type?"selected":""}>${tlab(t)}</option>`).join("")}</select><button class="x" data-deldoc="${i}" aria-label="Retirer ce document" title="Retirer ce document (erreur)">×</button></span>`:""}</li>`;
   const allDocs=(j.docs||[]).map((d,i)=>[d,i]),isFiche=([d])=>d.type in FICHE_ORD;
   const fiches=allDocs.filter(isFiche).sort(([a],[b])=>FICHE_ORD[a.type]-FICHE_ORD[b.type]).map(docLi).join("");
   const docs=allDocs.filter(x=>!isFiche(x)).map(docLi).join("");
   // métré sur tablette (essai, 20/11/2026) : fiche HTML rangée dans docs[].mt, voir metre.js
-  const mtBtn=(canWrite||canFill)&&window.mtNew&&avecMetre(j)&&!(j.docs||[]).some(d=>d.mt)?`<button class="btn ghost" data-mtnew="1" style="margin:6px 0 4px">📐 Métré sur tablette</button>`:"";
+  const mtBtn=(canWrite||canFill)&&window.mtNew&&avecMetre(j)&&!(j.docs||[]).some(d=>d.mt)?`<button class="btn ghost" data-mtnew="1" style="margin:6px 0 4px">📐 Métré sur tablette</button>`:(canWrite||canFill)&&window.rsNew&&j.type==="neuf"&&!j.fourniture&&!(j.docs||[]).some(d=>d.type==="Support")?`<button class="btn ghost" data-rsnew="1" style="margin:6px 0 4px">Contrôle support sur tablette</button>`:"";
   const mails=moments(j).map(m=>{const dueStep=sd(j,m[0]);const sent=(j.mails||{})[m[0]];
     const st=sent?`<span class="pill vert">envoyé le ${fr(sent)}</span>`:dueStep?`<span class="pill orange">à envoyer</span>`:`<span class="pill">plus tard</span>`;
     const subj=fillMail(m[2],j),body0=fillMail(m[3],j),body=["acompte","rdv","cmdok"].includes(m[0])?body0.replace(/\n\n(Bien cordialement|Merci de votre confiance)/,"\n\n"+avTexte(j.id,j)+"\n\n$1"):body0;
@@ -1162,7 +1162,7 @@ async function renderSheet0(){
      <div class="arcf"><label>Note<input type="text" data-logifield="t" data-i="${i}" value="${esc(x.t)}" placeholder="${x.type==="hotel"?"ex. nom du logement":"ex. loueur, taille, durée"}" ${ro}></label>
       <label>Nécessaire le<input type="date" min="2000-01-01" max="2099-12-31" data-logifield="pour" data-i="${i}" value="${x.pour||""}" ${ro}>${!x.pour&&po?`<span class="sub">date de pose : ${fr(po)}</span>`:""}</label>
       <span class="arck"><button class="box" role="checkbox" aria-checked="${!!ok}" data-logi="${i}" aria-label="${esc(L[0])} réservé" ${ro}>${ok?tick:""}</button>Réservé<span class="mono">${fr(ok)}</span></span></div></li>`}).join("");
-  const prepa=()=>{const D=(j.docs||[]),pr=[...D].reverse().find(x=>x.type==="Préparation"&&x.besoins),B=pr?pr.besoins.filter(b=>b.q||b.r):[],DL=(stk.demLines||[]).filter(l=>l.job===j.id),TD=(stk.demTodo||[]).filter(t=>t.job===j.id);
+  const prepa=()=>{const D=(j.docs||[]),pr=prepDe(j),B=pr?pr.besoins.filter(b=>b.q||b.r):[],DL=(stk.demLines||[]).filter(l=>l.job===j.id),TD=(stk.demTodo||[]).filter(t=>t.job===j.id);
     const cons=B.map(b=>{const l=DL.filter(z=>z.label===b.l),h=TD.filter(z=>z.key===b.l);return{b,l,h,o:h.some(z=>!z.cmde)?0:l.some(z=>/alerte|cmd$/.test(z.etat))?1:2}}).sort((a,b)=>a.o-b.o).map(({b,l,h})=>`<li class="arc"><div class="arch"><b>${esc(b.l)}</b>${b.q?`<span class="mono">${esc(b.q)}</span>`:""}</div>${b.r?`<div class="sub">${esc(b.r)}</div>`:""}<div class="sub">${[...l.map(z=>demPill(z)+" "+esc(z.a.nom+(z.a.coloris?" "+z.a.coloris:""))+(z.manque>0?`, manque ${nb(Math.ceil(z.manque))}`:"")),...h.map(z=>z.cmde?`<span class="dempill v">Commandé le ${fr(z.cmde)}</span> ${esc(z.label)}`:`<span class="dempill o">Pas au stock, à commander</span> ${esc(z.label)}`)].join("<br>")||(stk.ok?"À vérifier dans le stock":"")}</div></li>`).join("");
     const G=[...D].reverse().filter(x=>x.mt&&x.mt.gen||x.rs&&x.rs.gen).map(x=>(x.mt||x.rs).gen.acc||{}),mat=[...new Set(G.flatMap(a=>[...(a.mat||[]),...String(a.accs||"").split(/[,;\n]/).map(z=>z.trim())]).filter(Boolean))];
     const tot=PC?(PC.hotel?PC.hotel.m:0)+(PC.livr?PC.livr.m:0)+PC.loc:0;
@@ -1483,7 +1483,7 @@ function setFacs(arr){const j=jobs.get(openId),p=facSync(arr);if(!arr.length)p.s
   jobs.set(openId,{...j,...p,steps:{...(j.steps||{}),...p.steps}});renderSheet();render();save(openId,p)}
 // ---------- événements ----------
 document.addEventListener("click",async e=>{
-  const t=e.target.closest("[data-dcrap],[data-dccmd],[data-logi],[data-dellogi],[data-delpv],[data-ph],[data-delph],[data-fac],[data-delfac],[data-arc],[data-delarc],[data-filter],[data-who],[data-open],.box,#close,#scrim,#newBtn,[data-copy],[data-avcopy],[data-posechoice],[data-sent],[data-deltask],[data-view],[data-viewpdf],[data-mtnew],[data-deldoc],#vclose,#vdl,#vedit,#vsave,#vnext");
+  const t=e.target.closest("[data-rsnew],[data-dcrap],[data-dccmd],[data-logi],[data-dellogi],[data-delpv],[data-ph],[data-delph],[data-fac],[data-delfac],[data-arc],[data-delarc],[data-filter],[data-who],[data-open],.box,#close,#scrim,#newBtn,[data-copy],[data-avcopy],[data-posechoice],[data-sent],[data-deltask],[data-view],[data-viewpdf],[data-mtnew],[data-deldoc],#vclose,#vdl,#vedit,#vsave,#vnext");
   if(!t)return;
   if(t.dataset.open&&t.closest("#spanel")){const sp=$("spanel");if(sp)sp.hidden=true}
   if(t.dataset.arc!==undefined){const j=jobs.get(openId),arr=arcsOf(j).map(x=>({...x})),a=arr[+t.dataset.arc],k=t.dataset.arck;
@@ -1518,6 +1518,7 @@ document.addEventListener("click",async e=>{
     viewDoc(d)}
   else if(t.dataset.dcrap!==undefined||t.dataset.dccmd!==undefined){const j=jobs.get(openId),d=(j.docs||[])[+(t.dataset.dcrap??t.dataset.dccmd)];if(d)t.dataset.dcrap!==undefined?dcRapport(d.rs,j):dcCommande(d,j)}
   else if(t.dataset.viewpdf!==undefined){viewDoc((jobs.get(openId).docs||[])[+t.dataset.viewpdf])}
+  else if(t.dataset.rsnew){t.disabled=true;rsNew(openId)}
   else if(t.dataset.mtnew){t.disabled=true;mtNew(openId)}
   else if(t.dataset.deldoc!==undefined){const j=jobs.get(openId),k=+t.dataset.deldoc,d=(j.docs||[])[k];if(!d)return;
     const arc=/^ARC/i.test(d.type||"")||/\bARC\b/i.test(d.name||"");
@@ -1599,6 +1600,8 @@ document.addEventListener("submit",async e=>{
     const doc={client:client.toUpperCase(),ville:$("n-ville").value.trim(),commercial:$("n-com").value,suivi:$("n-suivi").value,type:$("n-type").value,plans:$("n-plans").checked,livraison:$("n-liv").value,steps:{signe:{d:$("n-date").value||today(),by:me||""}},
       av:TASKS_AV.map(t=>({t,f:""})),ap:TASKS_AP.map(t=>({t,f:""})),docs:[],mails:{},controles:[],bloque:"",notes:"",cree:today()};
     if(window.newFromDv&&+((PLN.devis.get(window.newFromDv)||{}).jp)>0)doc.jp=chifJp(PLN.devis.get(window.newFromDv));
+    // ce que Stéphanie a saisi au rendez-vous suit dans le chantier (Steven, 31/12/2026 : tout est relié)
+    if(window.newFromDv){const f=(PLN.devis.get(window.newFromDv)||{}).fiche||{};if(f.tel)doc.tel=f.tel;if(f.mail)doc.email=f.mail;if(f.adr)doc.adresse=f.adr;doc.clientNom=client}
     try{await db.doc("chantiers/"+id).set(doc);jobs.set(id,doc);openSheet(id);render();
       if(window.newFromDv){const k=window.newFromDv;window.newFromDv=null;if(await dvSave(k,{chantier:id}))toast("Chantier créé, chiffrage relié.")}}catch(_){toast("Création impossible. Vérifiez que vous avez le droit de modifier.")}
     return;
@@ -2203,7 +2206,7 @@ function stkDemCalc(){
   const raw=[],add=(a,q,line)=>{if(!a||!(q>0))return;raw.push({a,q,...line})};
   for(const [id,j] of jobs){
     if(done(j)||sd(j,"pose"))continue;
-    const prep=[...(j.docs||[])].reverse().find(x=>x.type==="Préparation"&&x.besoins);if(!prep)continue;
+    const prep=prepDe(j);if(!prep)continue;
     const out=new Set(stk.sorties.filter(m=>m.chantier===id&&(!prep.at||m.le.slice(0,10)>=prep.at)).map(m=>m.article)),map=prep.bmap||{},P=posePrevue(id,j),when=P.d;
     const base={job:id,client:j.client||id,pose:when,src:P.src,why:P.why,weeks:P.weeks,doc:prep.id};
     for(const b of prep.besoins){
@@ -3902,9 +3905,38 @@ const accExtras=A=>{if(!A)return[];const P=A.prot||[],M=A.mat||[],o=[];
   if(A.accs)o.push({a:"Accessoires",q:"voir remarque",d:A.accs});return o};
 // contrôle support → feuille de chargement (chantier neuf), à la fermeture de la fiche si quelque chose a changé
 function supMaj(id){const j=jobs.get(id)||{},docs=j.docs||[];if(!(canWrite||canFill)||!assets||!window.rsSupData||!window.pdfjsLib)return;
-  const sup=[...docs].reverse().find(x=>x.type==="Support"&&x.rempli&&/\.pdf$/i.test(x.name)),prep=[...docs].reverse().find(x=>x.type==="Préparation"&&/\.pdf$/i.test(x.name));
+  const sup=[...docs].reverse().find(x=>x.type==="Support"&&x.rempli&&(x.rs||/\.pdf$/i.test(x.name))),prep=[...docs].reverse().find(x=>x.type==="Préparation"&&/\.pdf$/i.test(x.name));
   if(j.type!=="neuf"||!sup||!sup.rs||!prep)return;const h=rsSupData(sup.rs).h;if(prep.supFrom===sup.id&&prep.supV===SUP_V&&prep.supH===h)return;
   supTried.add(sup.id+h+"|"+prep.id);joinChain=joinChain.then(()=>doJoinSupport(id)).catch(e=>{console.log("rs",e);toast("La feuille de chargement n'a pas pu être reprise du contrôle support.")});return joinChain}
+// ---------- feuille de chargement tenue par l'appli (Steven, 31/12/2026) ----------
+// Un chantier sans PDF « Préparation » n'avait ni feuille de chargement, ni consommables, ni PV. L'appli crée alors les deux fiches
+// (docs[].fc) dès que le métré ou le contrôle support existe ; mêmes besoins que la feuille PDF, donc même suite (À préparer, stock,
+// poseurs). Un PDF déposé plus tard reprend la main. Rien n'est réécrit si rien n'a changé (tabH).
+function supBesoins(S){const o=[],mlf=m=>(m/1000).toFixed(1).replace(".",","),all=S.rows.length;
+  if(S.fixM){const m=/(\d+)\s*vis\s*tou[st]?\s*les\s*(\d+)\s*(mm|cm)?/i.exec(S.fixType),nv=m?+m[1]:1,esp=m?(+m[2])*(/cm/i.test(m[3]||"")?10:1):400,fl=S.rows.reduce((a,r)=>a+supFixLen(r),0),pts=S.rows.reduce((a,r)=>{const p=supFixLen(r);return a+(p?Math.ceil(p/esp):0)},0);
+    o.push({l:"Vis béton / chevilles",q:pts?String(pts*nv):"",r:(S.fixType||"à prévoir par MGDS")+(pts?" · "+mlf(fl)+" ml (montants + traverse haute)":"")})}
+  if(S.fixF)o.push({l:"Pattes de fixation",q:"",r:"Fournies avec les menuiseries"});
+  const ET=[[/compri|mousse\s*impr/i,"compri","Compribande / mousse imprégnée"],[/silicone|mastic/i,"silicone","Mastic silicone"],[/membrane|epdm|pare.?pluie/i,"membrane","Membrane"],[/mousse\s*pu/i,"pu","Mousse PU"]],G=new Map();
+  S.rows.forEach(r=>{if(!r.etanch)return;const p=supPerim(r);r.etanch.split(/\s*(?:\+|\bplus\b|;)\s*/i).map(c=>c.trim()).filter(Boolean).forEach(c=>{const m=ET.find(([re])=>re.test(c)),k=m?m[2]:c,g=G.get(k)||{src:m?m[1]:"",it:new Map()},i=g.it.get(c)||{c,reps:[],ml:0};i.reps.push(r.rep);i.ml+=/seuil|appui|bavette/i.test(c)?((supDims(r)||[0])[0]):p;g.it.set(c,i);G.set(k,g)})});
+  for(const[l,g]of G){const I=[...g.it.values()],ml=I.reduce((a,i)=>a+i.ml,0);o.push({l,q:ml?etQty(g.src,I,ml,mlf):"",r:I.map(i=>i.c+" : "+(i.reps.length===all&&all>1?"toutes les menuiseries":i.reps.join(", "))+(i.ml?" ("+mlf(i.ml)+" ml)":"")).join(" · ")});
+    if(ml&&g.src==="membrane")o.push({l:"Colle membrane ISO-TOP COLLE XP (sachets 600 ml)",q:Math.ceil(ml/1000/COLLE_M)+" sachets",r:"1 cordon Ø 8-10 mm sur le support"})}
+  accExtras(S.acc).forEach(x=>o.push({l:x.a,q:x.q,r:x.d||""}));return o}
+const NOMC=[[/^silicone/i,"Mastic silicone"],[/^compribande/i,"Compribande / mousse imprégnée"],[/^vis/i,"Vis béton / chevilles"]];
+const metBesoins=sum=>sum.flatMap(x=>/^habillages/i.test(x.a)?String(x.d||"").split(" · ").map(t=>{const m=/^(\S+) ([\d,]+ ml|\(longueur à mesurer\)) (.*)$/.exec(t);return m?{l:"Habillage "+m[1],q:m[2],r:m[3]}:{l:"Habillages",q:"",r:t}}):[{l:(NOMC.find(n=>n[0].test(x.a))||[])[1]||x.a,q:x.q||"",r:/^compri/i.test(x.a)?String(x.d||"").split(" · ").map(t=>t.replace(/^([\d,]+) ml (.*)$/,"compribande $2 : ($1 ml)")).join(" · "):[x.c,x.d].filter(Boolean).join(" · ")}]);
+function besAuto(j){const D=[...(j.docs||[])].reverse(),s=j.type==="neuf"&&D.find(x=>x.rs),m=!s&&D.find(x=>x.mt&&(x.mt.prod||[]).length);
+  try{if(s&&window.rsSupData){const S=rsSupData(s.rs);return S.rows.length?{h:S.h,b:supBesoins(S)}:null}if(m&&window.mtCharge){const c=mtCharge(m.mt,j);return{h:c.h,b:metBesoins(c.sum)}}}catch(e){console.log("besoins",e)}return null}
+// feuille de chargement d'un chantier avec ses besoins : ceux de la feuille, sinon calculés sur le métré ou le contrôle support
+const besMemo=new WeakMap();
+function prepDe(j){const D=[...(j.docs||[])].reverse(),p=D.find(x=>x.type==="Préparation"&&x.besoins);if(p)return p;const src=D.find(x=>x.mt||x.rs);if(!src)return null;if(besMemo.has(j))return besMemo.get(j);
+  const c=besAuto(j),p0=D.find(x=>x.type==="Préparation"),r=c&&c.b.length?{...(p0||{}),id:p0?p0.id:src.id,type:"Préparation",besoins:c.b}:null;besMemo.set(j,r);return r}
+async function ficheMaj(id){const j=jobs.get(id);if(!j||j.fourniture||!(canWrite||canFill)||sd(j,"pose"))return;const c=besAuto(j);if(!c)return;
+  let D=(j.docs||[]).map(x=>({...x})),ch=false;const nv=(type,name,x)=>{D.push({id:(type==="Réception"?"pv-":"fc-")+Math.random().toString(36).slice(2,12),type,name,at:today(),by:me||"",size:0,traite:true,fc:1,...x});ch=true};
+  const pdf=D.some(x=>x.type==="Préparation"&&!x.fc),f=D.find(x=>x.type==="Préparation"&&x.fc);
+  if(pdf){if(f){D=D.filter(x=>x!==f);ch=true}}else if(!f)nv("Préparation","Feuille de chargement",{tabH:c.h,besoins:c.b});
+  else if(f.tabH!==c.h){const v=new Map((f.besoins||[]).map(b=>[b.l+"|"+b.q,b.c]));f.tabH=c.h;f.besoins=c.b.map(b=>({...b,c:v.get(b.l+"|"+b.q)||false}));ch=true}
+  if(!D.some(x=>x.type==="Réception"))nv("Réception","PV de réception",{});
+  if(!ch)return;jobs.set(id,{...j,docs:D});if(openId===id)renderSheet();await save(id,{docs:D})}
+window.ficheMaj=ficheMaj;
 // métré tablette → feuille de chargement, refaite seulement quand ce qu'elle reprend a changé (empreinte tabH ; règle d'économie)
 const chargeTried=new Set();
 function chargeMaj(id,dVu){const j=jobs.get(id)||{},docs=j.docs||[];if(!(canWrite||canFill)||!assets||!window.mtCharge||!window.PDFLib)return;
@@ -4003,7 +4035,7 @@ function prepNRules(fields){
 const supTried=new Set();
 async function prepFromSupport(d){
   const id=openId,j=jobs.get(id)||{},docs=j.docs||[];if(!id||j.type!=="neuf"||!(canWrite||canFill)||!assets||vForm||!window.pdfjsLib)return;
-  const sup=[...docs].reverse().find(x=>x.type==="Support"&&x.rempli&&/\.pdf$/i.test(x.name)),prep=[...docs].reverse().find(x=>x.type==="Préparation"&&/\.pdf$/i.test(x.name));
+  const sup=[...docs].reverse().find(x=>x.type==="Support"&&x.rempli&&(x.rs||/\.pdf$/i.test(x.name))),prep=[...docs].reverse().find(x=>x.type==="Préparation"&&/\.pdf$/i.test(x.name));
   const sh=sup&&sup.rs&&window.rsSupData?rsSupData(sup.rs).h:null;
   if(!prep||prep.id!==d.id||(sup?prep.supFrom===sup.id&&prep.supV===SUP_V&&(!sh||prep.supH===sh):prep.neuf))return;
   const key=(sup?sup.id+(sh||""):"-")+"|"+prep.id;if(supTried.has(key))return;supTried.add(key);
@@ -4017,7 +4049,7 @@ async function prepFromSupport(d){
 }
 async function doJoinSupport(id){
   const j=jobs.get(id)||{},docs=j.docs||[];
-  const sup=[...docs].reverse().find(x=>x.type==="Support"&&x.rempli&&/\.pdf$/i.test(x.name)),prep=[...docs].reverse().find(x=>x.type==="Préparation"&&/\.pdf$/i.test(x.name));
+  const sup=[...docs].reverse().find(x=>x.type==="Support"&&x.rempli&&(x.rs||/\.pdf$/i.test(x.name))),prep=[...docs].reverse().find(x=>x.type==="Préparation"&&/\.pdf$/i.test(x.name));
   if(!prep)return;
   toast(sup?"Mise à jour de la feuille de chargement à partir du contrôle support…":"Feuille de chargement adaptée au chantier neuf…");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -6102,7 +6134,7 @@ document.addEventListener("click",e=>{const el=$("tab-planning"),ec=$("tab-chiff
     if(ok&&et==="signe"&&plW()&&canWrite){const d=PLN.devis.get(id)||{},m=dvMatch(d);if(!(m&&m.sur)&&!d.chantier&&confirm(`Devis « ${d.client} » signé. Créer le chantier maintenant (le chiffrage y sera relié) ?`))dvVersChantier(id)}})}});
 function dvVersChantier(id){const d=PLN.devis.get(id)||{},num=(String(((d.emis||{}).num||"")+" "+(d.client||"")).toUpperCase().match(/D\d{9}[A-Z]?/)||[""])[0].replace(/[A-Z]$/,"");
   window.newFromDv=id;openSheet("__new");
-  setTimeout(()=>{const set=(k,v)=>{const e=$(k);if(e&&v)e.value=v};set("n-id",num);set("n-client",String(d.client||"").replace(/\s*[-–]?\s*D\d{9}\w*\s*/i," ").trim());set("n-ville",(d.dep||{}).lieu||"");set("n-date",today());
+  setTimeout(()=>{const set=(k,v)=>{const e=$(k);if(e&&v)e.value=v};set("n-id",num);set("n-client",String(d.client||"").replace(/\s*[-–]?\s*D\d{9}\w*\s*/i," ").trim());set("n-ville",(d.dep||{}).lieu||"");set("n-date",today());const f=d.fiche||{};if(f.proj)set("n-type",f.proj==="Neuf"?"neuf":"reno");
     if(!num)toast("Indiquez le n° de devis (D…) du chantier.")},50)}
 document.addEventListener("mouseover",e=>{const hit=e.target.closest&&e.target.closest(".hit[data-ym]");if(hit)plYearShow(hit.dataset.ym,+hit.dataset.i)});
 function plDetToggle(bar){const d=bar.querySelector(".pldet"),o=d.hidden;d.hidden=!o;bar.setAttribute("aria-expanded",o);const t=bar.querySelector(".pldt");if(t)t.textContent=o?"masquer les chantiers":"voir les chantiers"}

@@ -234,7 +234,7 @@ function prodFiche(jid){const d=window.PLN_OK&&typeof chifOf==="function"?chifOf
   f.m.forEach((m,n)=>{const T=m.type||"",aut=T==="Autre",g=q=>aut?"":fiVal(f,m,q),nq=Math.min(60,Math.max(1,+m.q||1)),el=aut?(m.el||"Élément"):T;
     for(let c=1;c<=nq;c++){const fam=aut?(/volet|store|bso|persienne/i.test(el)?"occ":/garage/i.test(el)?"garage":/portail|portillon/i.test(el)?"portail":/v[ée]randa|pergola/i.test(el)?"veranda":"fen"):T==="Porte d'entrée"?"porte":"fen";
       const p=newProd((m.piece||el)+(nq>1?` ${c}/${nq}`:""),[el,m.ob==="Oscillo-battant"?"oscillo-battant":"",m.four||gam].filter(Boolean).join(", "),fam,m.L&&m.H?m.L+" × "+m.H:""),v={},put=(a,b)=>{if(b!==""&&b!=null)v[a]=b};
-      p.fid=m.id||"";p.four=m.four||gam;p.fg=1;p.pdf=1;p.v2=1;
+      p.fid=m.id||"";p.four=m.four||(fam==="occ"?"":gam);p.fg=1;p.pdf=1;p.v2=1;
       const col=[g("ci"),g("ce")],vant=(/(\d) vanta/.exec(T)||[])[1],matt=/internorm/i.test(gam)?"":/technal|k-?line|keller/i.test(gam)?"Alu":"";
       const colr=col[0]&&col[1]&&!col.includes("Autre")?col[0]===col[1]?col[0]:col.join(" / "):"";
       if(fam==="fen"&&!aut){put("Type",T.startsWith("Porte-fenêtre")?"Porte-fenêtre":T.startsWith("Fenêtre")?"Fenêtre":T);put("Vantaux",vant?+vant:T==="Fixe"?1:"");put("Matière",matt);put("Coloris int. / ext.",colr);
@@ -251,13 +251,15 @@ function prodFiche(jid){const d=window.PLN_OK&&typeof chifOf==="function"?chifOf
       if(m.note)p.vnote=m.note;out.push(p)}});return out}
 window.mtDeFiche=prodFiche;
 // ---------- ce qu'il faut commander, produit par produit (docs-chantier.js) ----------
-const FOUR=[[/technal/i,"Technal"],[/k-?line/i,"K-Line"],[/keller/i,"Keller"],[/internorm/i,"Internorm"],[/r[ée]veau/i,"Réveau"],[/bel'?m\b/i,"Bel'm"],[/pirnar/i,"Pirnar"],[/h[öo]rmann/i,"Hörmann"],[/atlantem/i,"Atlantem"],[/bubendorff/i,"Bubendorff"],[/profalux/i,"Profalux"],[/franciaflex/i,"Franciaflex"],[/\broma\b/i,"Roma"]];
+const FOUR=[[/thi[ée]bau[lt]*t/i,"Thiebault"],[/\bgpf\b/i,"GPF"],[/warema/i,"Warema"],[/technal/i,"Technal"],[/k-?line/i,"K-Line"],[/keller/i,"Keller"],[/internorm/i,"Internorm"],[/r[ée]veau/i,"Réveau"],[/bel'?m\b/i,"Bel'm"],[/pirnar/i,"Pirnar"],[/h[öo]rmann/i,"Hörmann"],[/atlantem/i,"Atlantem"],[/bubendorff/i,"Bubendorff"],[/profalux/i,"Profalux"],[/franciaflex/i,"Franciaflex"],[/\broma\b/i,"Roma"]];
 window.mtFour=t=>(FOUR.find(x=>x[0].test(t||""))||[])[1]||"";
 // relevés de chantier utiles au métré ou à la pose, pas au fabricant : ils ne partent pas sur la fiche de commande
 const PASCMD=/^(Support \(maç|Épaisseur du dormant|Épaisseur du bâti|Tableau [LH]$|Hors tout|Hauteur d'allège|Sol |Épaisseur du futur|Rejingot|Alimentation élec|Arrivée élec|Dépose$|Hauteur du seuil fini|Prise élec|Ancienne)/;
 window.mtLigneCmd=p=>{const v=p.v||{},q={...p,v},cs=fields(q).filter(c=>c.t!=="cmd"&&!((p.f==="fen"||p.f==="porte"||p.f==="occ")&&PASCMD.test(c.l))),val=c=>{const x=v[c.l];return(Array.isArray(x)?x.join(", "):String(x))+(c.t==="mm"?" mm":"")+(v[c.l+" (autre)"]?" "+v[c.l+" (autre)"]:"")},nul=c=>c.t==="mm"&&+v[c.l]===0||/^(Non|Aucune?|Sans objet)$/.test(v[c.l]);
   const cote=p.f==="fen"||p.f==="porte",cde=v["Cote de commande"]||"",tab=p.f==="occ"&&v["Largeur entre tableaux"]&&v["Hauteur de tableau"]?"Tableau "+v["Largeur entre tableaux"]+" × "+v["Hauteur de tableau"]:"",hab=habRes(p.hab),fx=!["fen","porte"].includes(p.f)&&fixRes(p.fix);
-  return{r:p.r||"",d:p.d||FAM[p.f].n,four:mtFour(p.four)||p.four||mtFour(p.d+" "+(v["Gamme / fabricant"]||"")+" "+(v["Modèle"]||"")),cote:p.cote||"",cde:cde||(cote?"":tab||"voir détail"),
+  // fournisseurs habituels des occultations (Steven, 31/12/2026) : repris quand rien d'autre n'est écrit
+  const hb=p.f!=="occ"?"":bat(v)?(/bois/i.test(v["Matière"]+" "+p.d)?"GPF ou Thiebault":/alu/i.test(v["Matière"]+" "+p.d)?"Thiebault":""):bso(v)?"Warema":zip(v)?"Roma":"";
+  return{r:p.r||"",d:p.d||FAM[p.f].n,four:mtFour((p.f==="occ"?p.d+" ":"")+(p.four||""))||(p.f==="occ"?"":p.four)||mtFour(p.d+" "+(v["Gamme / fabricant"]||"")+" "+(v["Modèle"]||""))||hb||p.four||"",cote:p.cote||"",cde:cde||(cote?"":tab||"voir détail"),
     specs:[...cs.filter(c=>fait(q,c)&&!nul(c)&&!(tab&&c.t==="tri")).map(c=>[c.l.replace(/ \((vue int\.|doublage|RAL|si besoin)\)/,(m,x)=>x==="vue int."?" (vue de l'intérieur)":""),val(c)]),...(hab?[["Habillages",hab]]:[]),...(fx?[["Fixations",fx]]:[])],
     manq:[...(cote&&!cde?["Cote de commande"]:[]),...cs.filter(c=>!c.opt&&!fait(q,c)&&!(c.t==="mm"&&v[c.l]!==undefined&&v[c.l]!=="")).map(c=>c.l)],rem:v.rem||"",ec:[]}};
 window.mtCommande=mt0=>{const mt=JSON.parse(JSON.stringify(mt0||{prod:[]}));try{if(mt.gen)genApply(mt)}catch(_){}const X=ecarts(mt);
@@ -288,7 +290,7 @@ window.mtOpen=(jid,did)=>{const j=jobs.get(jid),d=j&&(j.docs||[]).find(d=>d.id==
   $m("mttitre").textContent="Métré · "+(j.client||"");$m("mtsous").textContent=[j.adresse,j.ville].filter(Boolean).join(", ");
   $m("mtov").hidden=false;$m("mtov").classList.toggle("ro",ro());document.body.style.overflow="hidden";draw();mtDvOuvert();if(rep){sched();toast(rep+" produit"+(rep>1?"s reclassés":" reclassé")+" d'après le devis (volets, stores…)")}completePdf()};
 window.mtClose=async()=>{if(!S)return;if(S.dirty||S.saving){for(let n=0;n<40&&S.saving;n++)await new Promise(r=>setTimeout(r,150));if(S.dirty)await save()}const jid=S.jid;S=null;
-  if(!ro()&&window.chargeMaj)setTimeout(()=>chargeMaj(jid),400);DV.tok++;DV.pages=[];DV.pdf=null;$m("mtdvp").innerHTML="";$m("mtov").hidden=true;document.body.style.overflow=""};
+  if(!ro()&&window.chargeMaj)setTimeout(()=>{chargeMaj(jid);if(window.ficheMaj)ficheMaj(jid)},400);DV.tok++;DV.pages=[];DV.pdf=null;$m("mtdvp").innerHTML="";$m("mtov").hidden=true;document.body.style.overflow=""};
 
 // ---------- affichage ----------
 function liste(){const L=$m("mtliste");const P=S.mt.prod;
