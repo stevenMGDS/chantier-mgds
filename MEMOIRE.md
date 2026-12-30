@@ -131,6 +131,13 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     614 -> 323 Ko transmis. Originaux gardés : bucket sauvegardes, signatures/originaux-2026-12-27.json (données complètes des 8 chantiers) ;
     les PV signés (PDF) n'ont pas été touchés.
 
+- **30/12/2026 : demande « Chiffrage automatique et dossier client » (fiche V4 de Steven), RIEN DE CODÉ.** Fiche complète :
+  Supabase outil/consignes/chiffrage-automatique-v4-2026-12-30.md (tarifs et règles : privés, jamais dans ce dépôt public).
+  L'onglet Chiffrage et la fiche de rendez-vous sont déjà en place (v127). Remis à Steven : tableau des 25 affaires avec heures
+  d'atelier, maquette, structure des données. En attente de sa validation : tarifs, écrans, structure (table devis_emis et
+  compteur de numéros = SQL). Points à respecter : `data.auto` existe déjà dans devis, utiliser `data.demande` ; la référence du
+  compteur d'équilibre doit être un réglage fixe, car rtObj() la ferait baisser si « Productifs à l'atelier » passe à 2,5 ;
+  ajouter les jours Keller (`jk`) par option.
 - **24/12/2026 : scan général, économies Supabase et recherche partout** (v127 publiée ; bundle outil/depot/chantier-mgds-v133-2026-12-27.bundle.part0/.part1/.part2, avec le Chiffrage étapes 1 et 2).
   - `memoire.js` (à charger AVANT le shim, dans index.html et poseurs.html) : chantiers gardés sur l'appareil (IndexedDB) ; à l'ouverture et à
     chaque retour, lecture des versions seulement (3 Ko) puis des chantiers modifiés. Rien n'est affiché avant cette vérification. Mesuré :
