@@ -17,12 +17,12 @@ const SEUIL=()=>[C("Seuil",["Standard","Extra-plat PMR","Encastré","Sur rejingo
 const SUP=()=>C("Support (maçonnerie)",["Bon","À reprendre"],{opt:1,vu:1});
 const porteF=v=>/Porte-fenêtre|Coulissant/.test(v["Type"]||"");
 const tv=v=>v["Type de volet roulant"]||"",vr=v=>v["Produit"]==="Volet roulant",kit=v=>vr(v)&&/^Kit/.test(tv(v)),bat=v=>/battant|Persienne/.test(v["Produit"]||""),
-  zip=v=>/zip/.test(v["Produit"]||""),bso=v=>v["Produit"]==="BSO",banne=v=>v["Produit"]==="Store banne";
-// gonds gardés : leur position commande la fabrication des volets (Steven, 31/12/2026). Hauteurs prises depuis l'appui ou le seuil fini,
-// jusqu'au dessus du gond, là où la penture repose ; côtés vus de l'extérieur, comme le dessin.
-const gex=v=>bat(v)&&/existants/.test(v["Gonds"]||""),ngd=v=>+v["Gonds par côté"]||2;
-const GONDS=["Gauche","Droite"].flatMap(c=>[M(c+" : hauteur du gond du bas"),M(c+" : hauteur du 2e gond",{w:v=>ngd(v)>2}),M(c+" : hauteur du 3e gond",{w:v=>ngd(v)>3}),M(c+" : hauteur du gond du haut"),M(c+" : de l'axe du gond au bord du tableau")]);
-const gondsDe=(v,c)=>["gond du bas",...(ngd(v)>2?["2e gond"]:[]),...(ngd(v)>3?["3e gond"]:[]),"gond du haut"].map(k=>v[c+" : hauteur du "+k]||"");
+  zip=v=>/zip/.test(v["Produit"]||""),bso=v=>v["Produit"]==="BSO",banne=v=>v["Produit"]==="Store banne",verr=v=>v["Produit"]==="Store de verrière",plat=v=>banne(v)||verr(v);
+// gonds gardés : position de l'axe en 3D (Steven, 31/12/2026). Côtés vus de l'extérieur. X : axe au bord du tableau ; Y : axe au nu du mur ;
+// Z : dessus du gond, depuis l'appui ou le seuil. Cotes de volet toujours sans jeu : le fabricant applique ses jeux de fonctionnement.
+const gex=v=>bat(v)&&/existants/.test(v["Gonds"]||""),ngd=v=>+v["Gonds par côté"]||2,GX=" : X, axe du gond au bord du tableau",GY=" : Y, axe du gond au nu du mur",GZ=" : Z, dessus du ",GDIA="Diamètre du gond existant (mm)",SANSJEU="cotes tableau sans jeu, le fabricant applique ses jeux";
+const GONDS=["Gauche","Droite"].flatMap(c=>[M(c+GX),M(c+GY),M(c+GZ+"gond du bas"),M(c+GZ+"2e gond",{w:v=>ngd(v)>2}),M(c+GZ+"3e gond",{w:v=>ngd(v)>3}),M(c+GZ+"gond du haut")]);
+const gondsDe=(v,c)=>["gond du bas",...(ngd(v)>2?["2e gond"]:[]),...(ngd(v)>3?["3e gond"]:[]),"gond du haut"].map(k=>v[c+GZ+k]||"");
 const FAM={
  fen:{n:"Fenêtres et portes-fenêtres",g:[
   ["Produit",[C("Type",["Fenêtre","Porte-fenêtre","Coulissant","Fixe","Soufflet"]),C("Matière",["PVC","PVC/alu","Alu","Bois"]),N("Vantaux"),C("Sens (vue int.)",["TD","TG","Fixe"]),T("Coloris int. / ext.")]],
@@ -43,15 +43,15 @@ const FAM={
   ["Dimensions",[M("Tableau L"),M("Tableau H"),M("Retombée de linteau"),M("Écoinçon gauche"),M("Écoinçon droit"),M("Profondeur dégagée"),M("Hauteur sous plafond",{opt:1})]],
   ["Sol et électricité",[C("Sol",["De niveau","En pente","Seuil"]),C("Prise électrique à proximité",["Oui","Non"]),C("Motorisation",["Oui","Non"]),N("Télécommandes",{opt:1})]]]},
  occ:{n:"Occultation",g:[
-  ["Produit",[C("Produit",["Volet roulant","Volet battant","Persienne","Store zip / screen","BSO","Store banne"]),
+  ["Produit",[C("Produit",["Volet roulant","Volet battant","Persienne","Store zip / screen","BSO","Store banne","Store de verrière"]),
     C("Type de volet roulant",["Rénovation (coffre extérieur)","Traditionnel (coffre intérieur)","Bloc-baie (sur la menuiserie)","Coffre à enduire (Termo, Rapido)","Kit motorisation sur VR existant"],{w:vr}),
     C("Position du coffre",["En façade","En tableau"],{w:v=>vr(v)&&/Rénovation/.test(tv(v))}),
     C("Pose",["En tableau","En façade","Sous linteau","Au plafond"],{w:zip}),T("Gamme / fabricant",{opt:1})]],
-  ["Dimensions",[TRI("Largeur entre tableaux",["en haut","au milieu","en bas"],{w:v=>!banne(v)&&!kit(v)}),TRI("Hauteur de tableau",["à gauche","au milieu","à droite"],{w:v=>!banne(v)&&!kit(v)}),
+  ["Dimensions",[TRI("Largeur entre tableaux",["en haut","au milieu","en bas"],{w:v=>!plat(v)&&!kit(v)}),TRI("Hauteur de tableau",["à gauche","au milieu","à droite"],{w:v=>!plat(v)&&!kit(v)}),
     M("Profondeur du tableau",{w:v=>(vr(v)&&!kit(v))||zip(v)||bat(v)}),M("Hauteur disponible au-dessus de l'ouverture",{opt:1,w:v=>(vr(v)&&!kit(v))||zip(v)||bso(v)}),M("Largeur entre tapées",{opt:1,w:v=>(vr(v)&&!kit(v))||bat(v)}),
     // volet battant : allège et hauteur d'espagnolette utiles (Yannick, 18/12/2026) ; pas pour le volet roulant
     M("Hauteur d'allège",{w:bat}),M("Hauteur d'espagnolette (depuis l'appui)",{opt:1,w:bat}),
-    M("Largeur",{w:banne}),M("Avancée",{w:banne}),M("Hauteur de pose",{w:banne})],v=>!kit(v)],
+    M("Largeur",{w:plat}),M("Longueur dans la pente",{w:verr}),M("Avancée",{w:banne}),M("Hauteur de pose",{w:banne})],v=>!kit(v)],
   ["Volet existant à motoriser",[C("Axe existant",["Octogonal 40","Octogonal 60","Rond","Autre"]),M("Largeur du tablier"),M("Hauteur du tablier"),C("Accès au coffre",["Trappe intérieure","Coffre extérieur démontable","Tunnel (par l'intérieur)"]),C("Ancienne manœuvre",["Sangle","Treuil","Moteur"])],kit],
   ["Coffre et coulisses",[C("Forme du coffre",["Pan coupé 45°","Quart de rond","Carré"],{w:v=>/Rénovation/.test(tv(v))}),C("Taille du coffre",["125","137","150","165","180","205","250"]),
     C("Coulisses",["Fixées en tableau","Fixées en façade"]),C("Appui",["Droit","Débordant (coulisses à découper)"],{opt:1})],v=>(vr(v)&&!kit(v))||zip(v)],
@@ -61,13 +61,14 @@ const FAM={
     C("Fermeture",["Espagnolette","Crémone","Barre"]),C("Repliable en tableau",["Non","Oui"],{opt:1}),
     // Yannick, 18/12/2026 (Vasquez) : pentures et espagnolette souvent d'un autre coloris que le volet
     T("Coloris du volet (RAL)"),T("Coloris quincaillerie (pentures, espagnolette)")],bat],
-  ["Gonds existants (vus de l'extérieur, hauteurs depuis l'appui)",[C("Gonds par côté",["2","3","4"]),...GONDS,M("Déport : de l'axe du gond au mur"),C("Diamètre du gond",["12","14","16","20"]),C("État des gonds",["Bons","À reprendre"])],gex],
-  ["Toile et lames",[C("Toile",["Screen","Soltis","Opaque / occultante"],{w:zip}),T("Coloris de la toile",{w:v=>zip(v)||banne(v)}),C("Lames BSO",["C80","Z90","S90"],{w:bso}),C("Guidage",["Coulisses","Câbles"],{w:bso}),
-    C("Coffre ou linteau",["Linteau caché sous enduit","Coffre apparent","Linteau existant"],{w:bso}),T("Coloris coffre et coulisses du store",{w:zip}),T("Coloris lames et coulisses",{w:bso})],v=>zip(v)||bso(v)||banne(v)],
+  ["Gonds existants (côtés vus de l'extérieur)",[C("Gonds par côté",["2","3","4"]),C(GDIA,["12","14","16","20"]),C("Gonds fixés",["En façade","Dans le tableau"]),...GONDS,C("État des gonds",["Bons","À reprendre"])],gex],
+  ["Toile et lames",[C("Toile",["Screen","Soltis","Opaque / occultante"],{w:zip}),T("Coloris de la toile",{w:v=>zip(v)||plat(v)}),T("Coloris de l'armature",{w:plat}),C("Lames BSO",["C80","Z90","S90"],{w:bso}),C("Guidage",["Coulisses","Câbles"],{w:bso}),
+    C("Coffre ou linteau",["Linteau caché sous enduit","Coffre apparent","Linteau existant"],{w:bso}),T("Coloris coffre et coulisses du store",{w:zip}),T("Coloris lames et coulisses",{w:bso})],v=>zip(v)||bso(v)||plat(v)],
   ["Store banne",[C("Type de store",["Coffre intégral","Semi-coffre","Monobloc"]),C("Support",["Mur","Plafond","Chevrons","Sous-face"]),T("Inclinaison (°)",{opt:1}),C("Lambrequin",["Non","Fixe","Enroulable"])],banne],
+  ["Store de verrière",[C("Pose du store de verrière",["Extérieure","Intérieure"]),T("Pente (°)"),C("Fixé sur",["Chevrons","Cadre de la verrière","Mur"]),C("Coffre",["En haut","En bas"])],verr],
   ["Manœuvre et électricité",[C("Manœuvre",["Sangle","Treuil + manivelle","Moteur filaire","Radio RTS","Radio io","Solaire"]),C("Côté de manœuvre (vue int.)",["Gauche","Droite"]),
     C("Alimentation électrique",["Présente à gauche","Présente à droite","À créer","Sans objet"],{w:v=>!/Sangle|Treuil/.test(v["Manœuvre"]||"")}),C("Point de commande",["Inter filaire","Télécommande","Domotique / box"],{w:v=>/Moteur|Radio|Solaire/.test(v["Manœuvre"]||"")}),
-    C("Capteur",["Aucun","Vent","Vent et soleil"],{opt:1,w:v=>zip(v)||bso(v)||banne(v)})],v=>!bat(v)],
+    C("Capteur",["Aucun","Vent","Vent et soleil"],{opt:1,w:v=>zip(v)||bso(v)||plat(v)})],v=>!bat(v)],
   ["Existant à déposer",[MU("Dépose",["Rien","Ancien volet roulant","Volets battants","Gonds et arrêts","Persiennes"])],v=>!kit(v)]]},
  portail:{n:"Portail et portillon",g:[
   ["Produit",[C("Type",["Battant","Coulissant","Portillon"]),C("Matière",["Alu","PVC","Acier"]),T("Modèle et teinte")]],
@@ -98,7 +99,7 @@ function coupeRep(t){const w=(t||"").trim().split(/\s+/),r=[];for(const x of w){
   if(r.length===w.length)return{r:"",d:t.trim()};return{r:r.join(" "),d:w.slice(r.length).join(" ")}}
 function preRemplir(p){const s=(p.r+" "+p.d).toLowerCase(),v=p.v,put=(k,x)=>{if(x&&(v[k]===undefined||v[k]===""))v[k]=x},n=(/(\d)\s*vtx/.exec(s)||[])[1];
   const man=/solaire/.test(s)?"Solaire":/\bio\b/.test(s)?"Radio io":/\brts\b/.test(s)?"Radio RTS":/filaire/.test(s)?"Moteur filaire":/sangle/.test(s)?"Sangle":/treuil|manivelle/.test(s)?"Treuil + manivelle":"";
-  if(p.f==="occ"){const pr=/battant|\bvb\b/.test(s)?"Volet battant":/persienne/.test(s)?"Persienne":/zip|screen/.test(s)?"Store zip / screen":/bso|brise/.test(s)?"BSO":/banne/.test(s)?"Store banne":"Volet roulant";put("Produit",pr);
+  if(p.f==="occ"){const pr=/battant|\bvb\b/.test(s)?"Volet battant":/persienne/.test(s)?"Persienne":/zip|screen/.test(s)?"Store zip / screen":/bso|brise/.test(s)?"BSO":/store.*(verri|toiture)|(verri|toiture).*store/.test(s)?"Store de verrière":/banne/.test(s)?"Store banne":"Volet roulant";put("Produit",pr);
     if(pr==="Volet roulant")put("Type de volet roulant",/kit motor/.test(s)?"Kit motorisation sur VR existant":/r[ée]no/.test(s)?"Rénovation (coffre extérieur)":/tradi/.test(s)?"Traditionnel (coffre intérieur)":/termo|enduire|monobloc/.test(s)?"Coffre à enduire (Termo, Rapido)":/bloc.?baie/.test(s)?"Bloc-baie (sur la menuiserie)":"");
     put("Manœuvre",man);if(/battant|persienne/.test(s)){put("Matière",/alu/.test(s)?"Alu":/pvc/.test(s)?"PVC":/bois/.test(s)?"Bois":"");if(n)put("Vantaux",+n)}
     const gm=/(roma|neolite|reveau|bubendorff|profalux|franciaflex|somfy|kl-fp)[^,]*/i.exec(p.d);if(gm)put("Gamme / fabricant",gm[0].trim())}
@@ -122,7 +123,7 @@ function ecarts(mt){const out=[],norm=x=>String(x??"").toLowerCase().replace(/\s
       for(const[k,v]of Object.entries(D.v||{})){const n=p.v[k];if(n!==undefined&&n!==""&&norm(n)!==norm(v))it.push({k:"ch",l:k,av:Array.isArray(v)?v.join(", "):v,ap:Array.isArray(n)?n.join(", "):n})}
       const a=nb2(D.cote),c=nb2(p.v["Cote de commande"]);if(a.length>=2&&c.length>=2&&(a[0]!==c[0]||a[1]!==c[1]))it.push({k:"dim",l:"Dimensions",av:a[0]+" × "+a[1],ap:c[0]+" × "+c[1]+" (commande)"});
       // volet ou store repris de la fiche : cote annoncée contre tableau mesuré
-      if(p.v2&&p.f==="occ"&&a.length>=2){const b=banne(p.v)?[+p.v["Largeur"],+p.v["Avancée"]]:[+p.v["Largeur entre tableaux"],+p.v["Hauteur de tableau"]];if(b[0]&&b[1]&&(b[0]!==a[0]||b[1]!==a[1]))it.push({k:"dim",l:"Dimensions",av:a[0]+" × "+a[1],ap:b[0]+" × "+b[1]+(banne(p.v)?"":" (tableau)")})}}
+      if(p.v2&&p.f==="occ"&&a.length>=2){const b=plat(p.v)?[+p.v["Largeur"],+p.v[verr(p.v)?"Longueur dans la pente":"Avancée"]]:[+p.v["Largeur entre tableaux"],+p.v["Hauteur de tableau"]];if(b[0]&&b[1]&&(b[0]!==a[0]||b[1]!==a[1]))it.push({k:"dim",l:"Dimensions",av:a[0]+" × "+a[1],ap:b[0]+" × "+b[1]+(plat(p.v)?"":" (tableau)")})}}
     if(it.length)out.push({r:p.r,d:p.d,items:it})});
   (mt.retires||[]).forEach(x=>out.push({r:x.r,d:x.d,items:[{k:"retire",l:"Produit retiré au métré",av:x.d+(x.cote?" · "+x.cote:""),ap:"supprimé"}]}));
   return out}
@@ -241,9 +242,9 @@ function prodFiche(jid){const d=window.PLN_OK&&typeof chifOf==="function"?chifOf
   const f=fiDe(d),{L,k}=chfOpts(d),gam=(L[k]||{}).g||"",out=[];
   // volet ou store -> produit « occultation » du métré, avec son fournisseur (Steven, 31/12/2026)
   const voProd=(m,el,p0,seul,rep)=>{const v={},put=(a,b)=>{if(b!==""&&b!=null)v[a]=b},x=p0||{},four=seul&&m.four||"",t=voTxt(el,x,seul,seul&&m.cm);put("Produit",VO_MT[el]||el);voMt(el,x,seul,put);const man=seul?x.man:fiVal(f,m,"man");
-    if(el!=="Volets battants"){put("Manœuvre",{"Solaire":"Solaire","Filaire":"Moteur filaire"}[man]||"");put("Côté de manœuvre (vue int.)",m.cm)}if(el==="Store banne"){put("Largeur",m.L);put("Avancée",m.H)}
+    if(el!=="Volets battants"){put("Manœuvre",{"Solaire":"Solaire","Filaire":"Moteur filaire"}[man]||"");put("Côté de manœuvre (vue int.)",m.cm)}if(voPlat(el)){put("Largeur",m.L);put(el==="Store banne"?"Avancée":"Longueur dans la pente",m.H)}
     const p=newProd(rep,[el==="Volets battants"&&x.ma?el+" "+x.ma.toLowerCase():el,four].filter(Boolean).join(", "),"occ",m.L&&m.H?m.L+" × "+m.H:"");p.fid=(m.id||"")+(seul?"":":occ");p.four=four;p.fg=1;p.pdf=1;p.v2=1;p.v=v;p.src={...v};p.devis={f:"occ",d:p.d,cote:p.cote,v:Object.fromEntries(Object.entries(v).filter(([k])=>k!=="Dépose"))};
-    p.vendu=[el,four,p.cote&&p.cote+(el==="Store banne"?" (largeur × avancée)":""),...t,!seul&&el!=="Volets battants"&&man&&"manœuvre "+man.toLowerCase()+(m.cm?" à "+m.cm.toLowerCase():"")].filter(Boolean).join(", ");if(seul&&m.note)p.vnote=m.note;return p};
+    p.vendu=[el,four,p.cote&&p.cote+(voPlat(el)?` (largeur × ${voH(el)})`:""),...t,!seul&&el!=="Volets battants"&&man&&"manœuvre "+man.toLowerCase()+(m.cm?" à "+m.cm.toLowerCase():"")].filter(Boolean).join(", ");if(seul&&m.note)p.vnote=m.note;return p};
   f.m.forEach((m,n)=>{if(fiOcc(m)){const nq=Math.min(60,Math.max(1,+m.q||1));for(let c=1;c<=nq;c++)out.push(voProd(m,m.el,m.p,true,(m.piece||m.el)+(nq>1?` ${c}/${nq}`:"")));return}
     const T=m.type||"",aut=T==="Autre",g=q=>aut?"":fiVal(f,m,q),nq=Math.min(60,Math.max(1,+m.q||1)),el=aut?(m.el||"Élément"):T;
     for(let c=1;c<=nq;c++){const fam=aut?(/volet|store|bso|persienne/i.test(el)?"occ":/garage/i.test(el)?"garage":/portail|portillon/i.test(el)?"portail":/v[ée]randa|pergola/i.test(el)?"veranda":"fen"):T==="Porte d'entrée"?"porte":"fen";
@@ -272,11 +273,11 @@ window.mtFour=t=>(FOUR.find(x=>x[0].test(t||""))||[])[1]||"";
 // relevés de chantier utiles au métré ou à la pose, pas au fabricant : ils ne partent pas sur la fiche de commande
 const PASCMD=/^(Support \(maç|Épaisseur du dormant|Épaisseur du bâti|Tableau [LH]$|Hors tout|Hauteur d'allège|Sol |Épaisseur du futur|Rejingot|Alimentation élec|Arrivée élec|Dépose$|Hauteur du seuil fini|Prise élec|Ancienne)/;
 window.mtLigneCmd=p=>{const v=p.v||{},q={...p,v},cs=fields(q).filter(c=>c.t!=="cmd"&&!((p.f==="fen"||p.f==="porte"||p.f==="occ")&&PASCMD.test(c.l))),val=c=>{const x=v[c.l];return(Array.isArray(x)?x.join(", "):String(x))+(c.t==="mm"?" mm":"")+(v[c.l+" (autre)"]?" "+v[c.l+" (autre)"]:"")},nul=c=>c.t==="mm"&&+v[c.l]===0||/^(Non|Aucune?|Sans objet)$/.test(v[c.l]);
-  const cote=p.f==="fen"||p.f==="porte",cde=v["Cote de commande"]||"",gx=p.f==="occ"&&gex(v),tab=p.f==="occ"&&v["Largeur entre tableaux"]&&v["Hauteur de tableau"]?"Tableau "+v["Largeur entre tableaux"]+" × "+v["Hauteur de tableau"]:"",hab=habRes(p.hab),fx=!["fen","porte"].includes(p.f)&&fixRes(p.fix);
+  const cote=p.f==="fen"||p.f==="porte",cde=v["Cote de commande"]||"",gx=p.f==="occ"&&gex(v),tab=p.f==="occ"&&v["Largeur entre tableaux"]&&v["Hauteur de tableau"]?"Tableau "+v["Largeur entre tableaux"]+" × "+v["Hauteur de tableau"]+(bat(v)?"\nsans jeu":""):p.f==="occ"&&plat(v)&&v["Largeur"]&&v[verr(v)?"Longueur dans la pente":"Avancée"]?"Largeur "+v["Largeur"]+(verr(v)?"\nlongueur ":"\navancée ")+v[verr(v)?"Longueur dans la pente":"Avancée"]:"",hab=habRes(p.hab),fx=!["fen","porte"].includes(p.f)&&fixRes(p.fix);
   // fournisseurs habituels des occultations (Steven, 31/12/2026) : repris quand rien d'autre n'est écrit
-  const hb=p.f!=="occ"?"":bat(v)?(/bois/i.test(v["Matière"]+" "+p.d)?"GPF ou Thiebault":/alu/i.test(v["Matière"]+" "+p.d)?"Thiebault":""):bso(v)?"Warema":zip(v)?"Roma":vr(v)&&!kit(v)?"SPPF ou Flip":"";
+  const hb=p.f!=="occ"?"":bat(v)?(/bois/i.test(v["Matière"]+" "+p.d)?"GPF ou Thiebault":/alu/i.test(v["Matière"]+" "+p.d)?"Thiebault":""):bso(v)||plat(v)?"Warema":zip(v)?"Roma":vr(v)&&!kit(v)?"SPPF ou Flip":"";
   return{r:p.r||"",d:p.d||FAM[p.f].n,four:mtFour((p.f==="occ"?p.d+" ":"")+(p.four||""))||(p.f==="occ"?"":p.four)||mtFour(p.d+" "+(v["Gamme / fabricant"]||"")+" "+(v["Modèle"]||""))||hb||p.four||"",cote:p.cote||"",cde:cde||(cote?"":tab||"voir détail"),
-    specs:[...cs.filter(c=>fait(q,c)&&!nul(c)&&!(tab&&c.t==="tri")&&!(gx&&/^(Gauche|Droite) : /.test(c.l))).map(c=>[c.l.replace(/ \((vue int\.|doublage|RAL|si besoin)\)/,(m,x)=>x==="vue int."?" (vue de l'intérieur)":""),val(c)]),...(gx?["Gauche","Droite"].filter(k=>gondsDe(v,k).some(Boolean)).map(k=>["Gonds existants, côté "+k.toLowerCase()+" vu de l'extérieur","hauteurs depuis l'appui "+gondsDe(v,k).map(z=>z||"?").join(" / ")+" mm, axe à "+(v[k+" : de l'axe du gond au bord du tableau"]||"?")+" mm du tableau"]):[]),...(hab?[["Habillages",hab]]:[]),...(fx?[["Fixations",fx]]:[])],
+    specs:[...cs.filter(c=>fait(q,c)&&!nul(c)&&!(tab&&c.t==="tri")&&!(gx&&/^(Gauche|Droite) : /.test(c.l))).map(c=>[c.l.replace(/ \((vue int\.|doublage|RAL|si besoin)\)/,(m,x)=>x==="vue int."?" (vue de l'intérieur)":""),val(c)]),...(gx?["Gauche","Droite"].map(k=>["Gonds existants, côté "+(k==="Droite"?"droit":"gauche")+" vu de l'extérieur","dessus des gonds depuis l'appui (Z) "+gondsDe(v,k).map(z=>z||"?").join(" / ")+" mm ; axe au bord du tableau (X) "+(v[k+GX]||"?")+" mm ; axe au nu du mur (Y) "+(v[k+GY]||"?")+" mm"]):[]),...(bat(v)?[["Cotes",SANSJEU+" de fonctionnement"]]:[]),...(hab?[["Habillages",hab]]:[]),...(fx?[["Fixations",fx]]:[])],
     manq:[...(cote&&!cde?["Cote de commande"]:[]),...cs.filter(c=>!c.opt&&!fait(q,c)&&!(c.t==="mm"&&v[c.l]!==undefined&&v[c.l]!=="")).map(c=>c.l)],rem:v.rem||"",ec:[]}};
 window.mtCommande=mt0=>{const mt=JSON.parse(JSON.stringify(mt0||{prod:[]}));try{if(mt.gen)genApply(mt)}catch(_){}const X=ecarts(mt);
   return(mt.prod||[]).map(p=>{const l=mtLigneCmd(p),e=X.find(x=>x.r===p.r&&x.d===p.d);l.ec=e?e.items.map(i=>`${i.l} ${i.ap}${i.av?", au devis "+i.av:""}`):[];return l})};
@@ -471,9 +472,9 @@ function svgOccFace(p,u){const v=p.v,pr=v["Produit"]||"Volet roulant",L=mmv(v,"L
   if(bat(v)){const n=Math.max(1,+v["Vantaux"]||2),w=208/n,mod=v["Modèle"]||"";let o=mur+`<rect x="56" y="36" width="208" height="238" fill="#e6f0fa"/>`;
     for(let k=0;k<n;k++){const x=56+k*w;o+=`<rect x="${x+1}" y="38" width="${w-2}" height="234" fill="#eef1f5" stroke="#10407e"/>`;
       if(/Persienn/.test(mod))for(let y=46;y<268;y+=8)o+=`<line x1="${x+5}" y1="${y}" x2="${x+w-5}" y2="${y}" stroke="#8a96a8"/>`;
-      else{for(let xx=x+9;xx<x+w-4;xx+=10)o+=`<line x1="${xx}" y1="40" x2="${xx}" y2="270" stroke="#c9d1dc"/>`;o+=`<rect x="${x+4}" y="62" width="${w-8}" height="7" fill="#8a96a8"/><rect x="${x+4}" y="232" width="${w-8}" height="7" fill="#8a96a8"/>`;if(/écharpe/.test(mod))o+=`<line x1="${x+6}" y1="232" x2="${x+w-6}" y2="69" stroke="#8a96a8" stroke-width="6"/>`}
-      const xg=k<n/2?x+2:x+w-2,hs=(+v["Hauteur de tableau"]||0)>1600?[65,150,236]:[65,236];const gd=gex(v)&&(k===0||k===n-1)?gondsDe(v,k===0?"Gauche":"Droite"):null;if(gd){const Ht=+v["Hauteur de tableau"]||0,m=gd.length;gd.forEach((q,i)=>{const y=Ht&&+q?Math.max(40,Math.min(268,274-238*+q/Ht)):236-(171*i)/(m-1);o+=`<rect x="${xg-4}" y="${y-4}" width="8" height="10" fill="#c96a2c"/>`+T_(k===0?x+9:x+w-9,y+4,esc2(q||"?"),`text-anchor="${k===0?"start":"end"}" font-weight="700"`)})}else hs.forEach(y=>o+=`<rect x="${xg-4}" y="${y-2}" width="8" height="10" fill="#1d2633"/>`)}
-    o+=T_(160,30,"vue de l'extérieur · "+(gex(v)?"gonds existants en orange":"gonds en noir"),'text-anchor="middle"')+(gex(v)?T_(160,317,"hauteurs des gonds depuis l'appui, en mm",'text-anchor="middle"'):"")+(v["Arrêts"]?T_(36,296,"arrêts : "+v["Arrêts"].toLowerCase()):"");
+      else{for(let xx=x+9;xx<x+w-4;xx+=10)o+=`<line x1="${xx}" y1="40" x2="${xx}" y2="270" stroke="#c9d1dc"/>`;o+=`<rect x="${x+4}" y="62" width="${w-8}" height="7" fill="#8a96a8"/><rect x="${x+4}" y="232" width="${w-8}" height="7" fill="#8a96a8"/>`;if(/écharpe/.test(mod))o+=`<line x1="${k<n/2?x+6:x+w-6}" y1="232" x2="${k<n/2?x+w-6:x+6}" y2="69" stroke="#8a96a8" stroke-width="6"/>`}
+      const xg=k<n/2?x+2:x+w-2,hs=(+v["Hauteur de tableau"]||0)>1600?[65,150,236]:[65,236];const gd=gex(v)&&(k===0||k===n-1)?gondsDe(v,k===0?"Gauche":"Droite"):null;if(gd){const Ht=+v["Hauteur de tableau"]||0,m=gd.length;gd.forEach((q,i)=>{const y=Ht&&+q?Math.max(40,Math.min(268,274-238*+q/Ht)):236-(171*i)/(m-1);o+=`<rect x="${xg-4}" y="${y}" width="8" height="10" fill="#c96a2c"/>`+T_(k===0?x-6:x+w+6,y+8,esc2(q||"?"),`text-anchor="${k===0?"end":"start"}" font-weight="700" stroke="#fff" stroke-width="3" paint-order="stroke"`)})}else hs.forEach(y=>o+=`<rect x="${xg-4}" y="${y-2}" width="8" height="10" fill="#1d2633"/>`)}
+    o+=T_(160,30,"vue de l'extérieur · "+(gex(v)?"gonds existants en orange":"gonds en noir"),'text-anchor="middle"')+(gex(v)?T_(160,317,"Z : dessus du gond depuis l'appui, en mm",'text-anchor="middle"'):"")+(v["Arrêts"]?T_(16,10,"arrêts : "+v["Arrêts"].toLowerCase()):"")+T_(304,10,"cotes sans jeu",'text-anchor="end"');
     return`<svg viewBox="0 0 332 324" role="img" aria-label="Vue de face">${DEFS(u)}${o}${coteH(u,56,264,288,"L "+L)}${coteV(u,310,36,274,"H "+H)}</svg>`}
   let o=mur+`<rect x="56" y="36" width="208" height="238" fill="#e6f0fa"/><line x1="160" y1="70" x2="160" y2="274" stroke="#9aa3b0"/>`;
   if(!bso(v)){o+=`<rect x="56" y="36" width="208" height="34" fill="#d6dbe3" stroke="#10407e"/><text x="160" y="57" font-size="11" font-weight="700" text-anchor="middle" fill="#10407e">coffre ${esc2(t||"?")}</text>`;
@@ -484,6 +485,22 @@ function svgOccFace(p,u){const v=p.v,pr=v["Produit"]||"Volet roulant",L=mmv(v,"L
   else{for(let y=72;y<170;y+=7)o+=`<line x1="65" y1="${y}" x2="255" y2="${y}" stroke="#8a96a8"/>`;o+=`<rect x="65" y="168" width="190" height="5" fill="#566070"/>`}
   o+=T_(160,10,"vue de l'intérieur",'text-anchor="middle"')+manoeuvre(v,36,284,88);
   return`<svg viewBox="0 0 320 320" role="img" aria-label="Vue de face">${DEFS(u)}${o}${coteH(u,56,264,284,"L "+L)}${coteV(u,310,36,274,"H "+H)}</svg>`}
+// coupes sur les gonds existants : position de l'axe en X et Y (vu de dessus), puis en Y et Z (coupe verticale)
+const gpx=(q,a,b)=>+q?Math.max(a,Math.min(b,+q*.6)):(a+b)/2;
+function svgGondH(p,u){const v=p.v,tb=/tableau/.test(v["Gonds fixés"]||"");let o="";
+  [["Gauche",-1,90],["Droite",1,230]].forEach(([c,s,e])=>{const X=v[c+GX],Y=v[c+GY],ax=e+(tb?-s:s)*gpx(X,12,30),ay=150-gpx(Y,12,34),m=Math.min(e,ax),yx=e-s*38;
+    o+=`<rect x="${s<0?20:230}" y="150" width="70" height="80" fill="url(#hz${u})" stroke="#10407e"/><line x1="${ax}" y1="${ay}" x2="${160+s*2}" y2="${ay}" stroke="#10407e" stroke-width="5" stroke-dasharray="6 3"/><line x1="${ax}" y1="${ay}" x2="${s<0?8:312}" y2="${ay}" stroke="#10407e" stroke-width="5" opacity=".3"/>
+     <polyline points="${tb?`${e+s*14},164 ${ax},164`:`${ax},170`} ${ax},${ay}" fill="none" stroke="#c96a2c" stroke-width="4"/><circle cx="${ax}" cy="${ay}" r="6" fill="#c96a2c" stroke="#fff"/><path d="M${ax} ${ay-8}V76M${e} 148V76" stroke="#566070" stroke-width=".8" stroke-dasharray="3 2"/>
+     <line x1="${m}" y1="82" x2="${Math.max(e,ax)}" y2="82" stroke="#10407e" stroke-width="1.6"/><path d="M${yx} ${ay}V150" stroke="#10407e" stroke-width="1.6"/><path d="M${yx-4} ${ay}h8M${yx-4} 150h8" stroke="#10407e"/>`+T_((ax+e)/2,70,"X "+(X||"?"),'text-anchor="middle" font-weight="700"')+T_(yx-s*5,(ay+150)/2+4,"Y "+(Y||"?"),`text-anchor="${s<0?"start":"end"}" font-weight="700"`)});
+  return`<svg viewBox="0 0 320 300" role="img" aria-label="Coupe horizontale sur les gonds">${DEFS(u)}${T_(160,14,"vue de dessus · gond "+(v["Gonds fixés"]||"en façade ou en tableau ?").toLowerCase(),'text-anchor="middle"')}${T_(10,40,"EXT.")}${T_(160,244,"INT.",'text-anchor="middle"')}<line x1="0" y1="150" x2="320" y2="150" stroke="#10407e" stroke-dasharray="2 3"/><rect x="90" y="206" width="140" height="10" fill="#7d8794"/>${o}
+   ${coteH(u,90,230,252,"L "+mmv(v,"Largeur entre tableaux"))}${T_(160,280,"gond Ø "+(v[GDIA]==="Autre"?v[GDIA+" (autre)"]||"?":v[GDIA]||"?")+" mm",'text-anchor="middle" font-weight="700"')}${T_(160,295,"X : axe au bord du tableau · Y : axe au nu du mur",'text-anchor="middle"')}</svg>`}
+function svgGondV(p,u){const v=p.v,Ht=+v["Hauteur de tableau"]||0;let o="";
+  ["Gauche","Droite"].forEach((c,k)=>{const x=k*162,f=x+56,Y=v[c+GY],xg=f-gpx(Y,12,30),G=gondsDe(v,c),m=G.length;
+    o+=T_(x+80,30,"côté "+(k?"droit":"gauche"),'text-anchor="middle" font-weight="700"')+`<rect x="${f}" y="50" width="98" height="200" fill="#eef1f5"/><rect x="${f}" y="36" width="98" height="16" fill="url(#hz${u})" stroke="#10407e"/><rect x="${f}" y="250" width="98" height="20" fill="url(#hz${u})" stroke="#10407e"/><line x1="${f}" y1="36" x2="${f}" y2="270" stroke="#10407e" stroke-width="1.6"/>`;
+    G.forEach((z,i)=>{const y=Ht&&+z?Math.max(56,Math.min(236,250-198*+z/Ht)):226-146*i/(m-1),xc=f+86-i*13;
+      o+=`<path d="M${f+10} ${y+12}H${xg}" stroke="#c96a2c" stroke-width="4"/><rect x="${xg-3}" y="${y}" width="6" height="14" fill="#c96a2c"/><path d="M${xg-6} ${y}H${xc+4}" stroke="#566070" stroke-width=".8" stroke-dasharray="3 2"/><line x1="${xc}" y1="${y}" x2="${xc}" y2="250" stroke="#10407e" marker-start="url(#fl${u})" marker-end="url(#fl${u})"/>`+T_(f+4,y-3,"Z "+(z||"?"),'font-weight="700"');
+      if(i===m-1)o+=`<path d="M${xg} ${y-14}H${f}M${xg} ${y-18}v8" stroke="#10407e" stroke-width="1.4"/>`+T_(xg-4,y-11,"Y "+(Y||"?"),'text-anchor="end" font-weight="700"')})});
+  return`<svg viewBox="0 0 320 300" role="img" aria-label="Coupe verticale sur les gonds">${DEFS(u)}${T_(160,14,"coupe dans l'axe des gonds · mur à droite, extérieur à gauche",'text-anchor="middle"')}${o}${T_(160,295,"Z : du dessus du gond à l'appui · Y : axe au nu du mur",'text-anchor="middle"')}</svg>`}
 function svgOccCoupe(p,u){const v=p.v,t=tv(v),pos=v["Position du coffre"]||"",taille=v["Taille du coffre"]||"?";
   let lin=`<rect x="70" y="20" width="130" height="70" fill="url(#hz${u})" stroke="#10407e"/>`,fen=[150,90,240],cof=null,cou=null,lab="";
   if(bat(v)){return`<svg viewBox="0 0 320 300" role="img" aria-label="Vue de dessus">${DEFS(u)}${T_(160,14,"vue de dessus",'text-anchor="middle"')}${T_(10,40,"EXT.")}${T_(285,290,"INT.")}
@@ -493,6 +510,9 @@ function svgOccCoupe(p,u){const v=p.v,t=tv(v),pos=v["Position du coffre"]||"",ta
     <path d="M158 128 A68 68 0 0 0 24 112" fill="none" stroke="#9aa3b0" stroke-dasharray="3 3"/><path d="M162 128 A68 68 0 0 1 296 112" fill="none" stroke="#9aa3b0" stroke-dasharray="3 3"/>
     <rect x="10" y="100" width="8" height="12" fill="#c96a2c"/><rect x="302" y="100" width="8" height="12" fill="#c96a2c"/>${T_(6,94,"arrêt")}${T_(96,145,"gond")}${T_(110,205,"fenêtre")}
     ${coteH(u,90,230,250,"L "+mmv(v,"Largeur entre tableaux"))}${coteV(u,305,128,182,"prof. "+mmv(v,"Profondeur du tableau"))}</svg>`}
+  if(verr(v)){const ext=v["Pose du store de verrière"]!=="Intérieure",bas=v["Coffre"]==="En bas";return`<svg viewBox="0 0 320 300" role="img" aria-label="Vue de côté">${DEFS(u)}<rect x="10" y="20" width="26" height="260" fill="url(#hz${u})" stroke="#10407e"/><line x1="36" y1="80" x2="280" y2="170" stroke="#7d8794" stroke-width="7"/><rect x="272" y="168" width="10" height="112" fill="#c9d1dc"/><line x1="0" y1="280" x2="320" y2="280" stroke="#566070"/>
+    <g transform="translate(0 ${ext?-16:16})"><line x1="50" y1="85" x2="276" y2="168.5" stroke="#c96a2c" stroke-width="3"/><circle cx="${bas?276:50}" cy="${bas?168.5:85}" r="9" fill="#d6dbe3" stroke="#10407e"/></g>${T_(160,30,"store "+(ext?"extérieur":"intérieur")+" · pente "+(v["Pente (°)"]||"?")+"°",'text-anchor="middle"')}${T_(120,200,"verrière")}
+    <g transform="rotate(20.25 160 75)">${coteH(u,38,298,62,"longueur "+mmv(v,"Longueur dans la pente"))}</g>${T_(160,296,"largeur "+mmv(v,"Largeur"),'text-anchor="middle" font-weight="700"')}</svg>`}
   if(banne(v)){return`<svg viewBox="0 0 320 300" role="img" aria-label="Vue de côté">${DEFS(u)}<rect x="10" y="10" width="26" height="280" fill="url(#hz${u})" stroke="#10407e"/><line x1="0" y1="290" x2="320" y2="290" stroke="#566070"/>
     <rect x="36" y="70" width="34" height="24" rx="6" fill="#d6dbe3" stroke="#10407e"/><line x1="56" y1="92" x2="290" y2="150" stroke="#c96a2c" stroke-width="3"/><line x1="56" y1="94" x2="250" y2="125" stroke="#566070" stroke-width="2"/>
     ${v["Lambrequin"]&&v["Lambrequin"]!=="Non"?`<rect x="286" y="150" width="8" height="26" fill="#c96a2c"/>`:""}${T_(76,66,(v["Type de store"]||"store banne")+" · "+(v["Support"]||"support ?").toLowerCase())}
@@ -540,13 +560,13 @@ function svgPortail(p,u){const v=p.v,ty=v["Type"]||"Battant",int=(v["Sens (vue d
 // les annotations sont gardées en coordonnées relatives (0 à 1) d'un cadre de proportions fixes : même dessin à l'écran et à l'impression
 const coupesHtml=(p,plus,u)=>{const et=ETF.includes(p.f),cro=`<div class="pan grille"><h4>Croquis</h4></div>`,pan=(t,x)=>`<div class="pan"><h4>${t}</h4>${x}</div>`;
   if(et)return`<div class="coupes">${pan("Coupe verticale (haut / bas)",svgV(p,plus,u))}${pan("Coupe horizontale (tableau)",svgH(p,plus,u))}${cro}</div>`;
-  if(p.f==="occ"){const v=p.v;return`<div class="coupes">${banne(v)?pan("Vue de côté",svgOccCoupe(p,u)):pan(bat(v)?"Vue de face":"Vue de face",svgOccFace(p,u))+pan(bat(v)?"Vue de dessus (ouverture)":"Coupe verticale (position du coffre)",svgOccCoupe(p,u))}${banne(v)?cro.replace("Croquis","Vue de face / croquis"):cro}</div>`}
+  if(p.f==="occ"){const v=p.v;if(gex(v))return`<div class="coupes quatre">${pan("Vue de face",svgOccFace(p,u))}${pan("Coupe horizontale sur les gonds",svgGondH(p,u))}${pan("Coupe verticale sur les gonds",svgGondV(p,u))}${cro}</div>`;return`<div class="coupes">${plat(v)?pan("Vue de côté",svgOccCoupe(p,u)):pan(bat(v)?"Vue de face":"Vue de face",svgOccFace(p,u))+pan(bat(v)?"Vue de dessus (ouverture)":"Coupe verticale (position du coffre)",svgOccCoupe(p,u))}${plat(v)?cro.replace("Croquis","Vue de face / croquis"):cro}</div>`}
   if(p.f==="garage")return`<div class="coupes deux">${pan("Vue de face",svgGarage(p,u))}${cro}</div>`;
   if(p.f==="portail")return`<div class="coupes deux">${pan("Vue de dessus",svgPortail(p,u))}${cro}</div>`;
   return`<div class="coupes seul">${cro}</div>`};
 const annSvg=p=>`<svg class="annsvg" viewBox="0 0 1000 1000" preserveAspectRatio="none">${p.ann.map(s=>`<polyline points="${s.p.split(" ").map(xy=>xy.split(",").map(n=>Math.round(n*1000)).join(",")).join(" ")}" fill="none" stroke="${COUL[s.c]||"#c0392b"}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`).join("")}</svg>`;
 function coupeBloc(p){const g=document.createElement("section");g.className="grp";const et=ETF.includes(p.f);
-  g.innerHTML=`<h3>${et?"Coupes de principe et croquis":p.f==="veranda"?"Plan et croquis":"Croquis du produit"}</h3><p class="sub">${et?"Les habillages choisis se dessinent à leur place ; touchez un + pour en ajouter un. ":p.f==="veranda"?"":"Le dessin suit les choix de la fiche (type, coffre, manœuvre, côtés) et affiche les cotes saisies. "}Touchez « Annoter » pour dessiner par-dessus, au doigt ou au stylet ; touchez-le à nouveau pour faire défiler la page.</p>`;
+  g.innerHTML=`<h3>${et?"Coupes de principe et croquis":p.f==="veranda"?"Plan et croquis":"Croquis du produit"}</h3><p class="sub">${et?"Les habillages choisis se dessinent à leur place ; touchez un + pour en ajouter un. ":p.f==="veranda"?"":"Le dessin suit les choix de la fiche (type, coffre, manœuvre, côtés) et affiche les cotes saisies. "}${p.f==="occ"&&bat(p.v)?"<b>Relevez les cotes du tableau sans jeu : le fabricant applique ses jeux de fonctionnement.</b> ":""}Touchez « Annoter » pour dessiner par-dessus, au doigt ou au stylet ; touchez-le à nouveau pour faire défiler la page.</p>`;
   const tb=document.createElement("div");tb.className="atb";
   if(!ro())tb.innerHTML=`<button type="button" data-a="on" aria-pressed="${annot}">✏️ Annoter</button>${Object.entries(COUL).map(([n,c])=>`<button type="button" class="pt" data-c="${n}" aria-label="Crayon ${n.toLowerCase()}" aria-pressed="${crayon===n}" style="background:${c}"></button>`).join("")}<button type="button" data-a="undo">↶ Annuler le trait</button><button type="button" data-a="clr">Tout effacer</button>`;
   const w=document.createElement("div");w.innerHTML=coupesHtml(p,!ro(),"e");const z=w.firstChild;if(annot&&!ro())z.classList.add("on");
@@ -641,7 +661,7 @@ function ficheDoc(mt,j){const P=mt.prod||[],{rows}=totaux(P);
     const[L,H]=dims(p),hab=p.hab.filter(h=>h.p).map(h=>`<tr><th>${esc2(h.pos||"?")}</th><td><b>${esc2(habProf(h))}</b> · ${esc2(habCol(h))}${L&&H&&HAB_POS[h.pos]?" · "+mlf(HAB_POS[h.pos](L,H)):""}</td></tr>`).join("");
     const fx=p.fix.filter(v=>v.t).map(v=>`${esc2(v.t==="Autre"?(v.ta||"autre fixation"):v.t)}${v.l&&v.l!=="—"?" "+v.l+" mm":""}${v.q?" : "+v.q:""}`).join(" · ");
     return`<section class="pp"><h2>${k+1}. ${esc2(p.r)} <small>${esc2(p.d)} · ${esc2(FAM[p.f].n)}${p.cote?" · cote devis "+esc2(p.cote):""}${p.ajout?" · ajouté au métré":""}</small></h2>
-     <div class="pg2"><table>${ch}${et}</table><div>${hab?`<table class="habt"><tr><th colspan="2">Habillages</th></tr>${hab}</table>`:""}${fx?`<p><b>Fixations :</b> ${fx}</p>`:""}${p.v.rem?`<p><b>Remarque :</b> ${esc2(p.v.rem)}</p>`:""}${p.ph.length?`<p>${p.ph.length} photo${p.ph.length>1?"s":""} dans l'appli</p>`:""}</div></div>
+     <div class="pg2"><table>${p.f==="occ"&&bat(p.v)?`<tr><th>Cotes</th><td><b>${esc2(SANSJEU)}</b></td></tr>`:""}${ch}${et}</table><div>${hab?`<table class="habt"><tr><th colspan="2">Habillages</th></tr>${hab}</table>`:""}${fx?`<p><b>Fixations :</b> ${fx}</p>`:""}${p.v.rem?`<p><b>Remarque :</b> ${esc2(p.v.rem)}</p>`:""}${p.ph.length?`<p>${p.ph.length} photo${p.ph.length>1?"s":""} dans l'appli</p>`:""}</div></div>
      <div class="cw">${coupesHtml(p,false,"p"+k).replace(/<\/div>$/,annSvg(p)+"</div>")}</div></section>`};
   return`<header><b>MGDS · Métré</b><span>${esc2(j.client||"")}<br>${esc2([j.adresse,j.ville].filter(Boolean).join(", "))}</span><span>Jeu de pose ${(mt.jeu||{}).c??5} mm / côté, ${(mt.jeu||{}).t??5} mm en tête<br>${new Date().toLocaleDateString("fr-FR")}</span></header>
     ${ecartsHtml(ecarts(mt),"⚠ Écarts avec le devis : à reporter sur la commande")}${P.map(fiche).join("")}<section class="pp"><h2>Consommables du chantier</h2><table>${rows.map(r=>`<tr><th>${esc2(r[0])}</th><td>${esc2(r[1])}</td><td>${esc2(r[2])}</td></tr>`).join("")}</table></section>`}
@@ -810,7 +830,7 @@ const css=`#mtov[hidden]{display:none!important}#mtov{position:fixed;inset:0;z-i
 #mtov .b2.mini{padding:3px 8px;font-size:12px;margin-left:6px}#mtov .b2.rouge{color:#b83a3a}#mtov .acts{display:flex;flex-wrap:wrap;gap:10px}
 #mtov .atb{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#mtov .atb button{font:600 14px inherit;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line,#d3dae4);background:var(--surface,#fff);color:inherit;cursor:pointer}
 #mtov .atb button[aria-pressed="true"]{box-shadow:0 0 0 2px #10407e inset;border-color:#10407e}#mtov .atb .pt{width:34px;height:34px;padding:0;border-radius:50%}
-.coupes{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;aspect-ratio:3/1.5}.coupes.seul{grid-template-columns:1fr;aspect-ratio:2.2/1}.coupes.deux{grid-template-columns:1fr 1fr;aspect-ratio:2/1.05}
+.coupes{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;aspect-ratio:3/1.5}.coupes.seul{grid-template-columns:1fr;aspect-ratio:2.2/1}.coupes.quatre{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;aspect-ratio:1/1}.coupes.deux{grid-template-columns:1fr 1fr;aspect-ratio:2/1.05}
 .coupes .pan{border:1px solid #c9d1dc;border-radius:10px;background:#fff;color:#1d2633;padding:6px;display:flex;flex-direction:column;gap:2px;min-height:0;overflow:hidden}
 .coupes .pan h4{margin:0;font-size:13px;color:#10407e}.coupes .pan svg{flex:1;min-height:0;width:100%;height:100%}
 .coupes .pan.grille{background-image:linear-gradient(#e4e9f0 1px,transparent 1px),linear-gradient(90deg,#e4e9f0 1px,transparent 1px);background-size:14px 14px}
