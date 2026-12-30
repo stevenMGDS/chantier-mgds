@@ -21,7 +21,7 @@ async function feuille(titre,sous){const{PDFDocument,StandardFonts,rgb}=PDFLib,d
   f.titre=s=>{f.place(70);if(f.y<H-M)f.y-=5;f.y=f.T(s,M,f.y,{b:1,t:12.5,c:K.mar})-5};
   f.para=(s,o={})=>{for(const l of coupe(s,o.b?B:N,o.t||9.5,(o.w||W-2*M)-(o.x||0))){f.place(16);f.y=f.T(l,M+(o.x||0),f.y,{...o,w:W})}f.y-=o.ap??4};
   f.table=(cols,rows)=>{const X=[];let x=M;cols.forEach(c=>{X.push(x);x+=c[1]});const te=()=>{f.pg.drawRectangle({x:M,y:f.y-18,width:W-2*M,height:18,color:K.mar});cols.forEach((c,i)=>f.T(c[0],X[i]+5,f.y-4,{b:1,t:8.6,c:K.bl,w:c[1]-8}));f.y-=18};if(f.y<130)f.neuve();te();
-    rows.forEach(r=>{const h=Math.max(...r.map((v,i)=>{const o=typeof v==="object"?v:{s:v};return f.h(o.s,cols[i][1]-9,{t:9,b:o.b})+f.h(o.s2,cols[i][1]-9,{t:9})}))+8;if(f.place(h))te();r.forEach((v,i)=>{const o=typeof v==="object"?v:{s:v};if(o.s){const yy=f.T(o.s,X[i]+5,f.y-4,{t:9,b:o.b,c:o.c,w:cols[i][1]-9});if(o.s2)f.T(o.s2,X[i]+5,yy,{t:9,w:cols[i][1]-9})}});f.y-=h;f.pg.drawLine({start:{x:M,y:f.y},end:{x:W-M,y:f.y},thickness:.6,color:K.fil})});f.y-=12};
+    rows.forEach(r=>{const h=Math.max(...r.map((v,i)=>{const o=typeof v==="object"?v:{s:v};return f.h(o.s,cols[i][1]-9,{t:9,b:o.b})+f.h(o.s2,cols[i][1]-9,{t:9,b:o.b2})}))+8;if(f.place(h))te();r.forEach((v,i)=>{const o=typeof v==="object"?v:{s:v};if(o.s){const yy=f.T(o.s,X[i]+5,f.y-4,{t:9,b:o.b,c:o.c,w:cols[i][1]-9});if(o.s2)f.T(o.s2,X[i]+5,yy,{t:9,b:o.b2,c:o.c2,w:cols[i][1]-9})}});f.y-=h;f.pg.drawLine({start:{x:M,y:f.y},end:{x:W-M,y:f.y},thickness:.6,color:K.fil})});f.y-=12};
   f.fin=async(pied,meta)=>{f.pages.forEach((p,i)=>{f.pg=p;p.drawLine({start:{x:M,y:46},end:{x:W-M,y:46},thickness:.6,color:K.fil});f.T(pied,M,40,{t:7.6,c:K.gri,w:W-2*M-60});f.T(`${i+1} / ${f.pages.length}`,W-M,40,{t:8,c:K.gri,d:1,w:50})});doc.setTitle(meta);doc.setAuthor("MGDS Menuiserie");doc.setProducer("MGDS Menuiserie");doc.setCreator("MGDS Menuiserie");doc.setLanguage("fr-FR");return doc.save()};
   f.tete(titre,sous);return f}
 // photo réduite pour le PDF, gardée en mémoire tant que l'appli est ouverte : pas retéléchargée entre deux aperçus
@@ -49,12 +49,13 @@ async function rapport(rs,j){const R=rsRapport(rs),c=rs.ch||{},f=await feuille("
 
 // ---------- fiche de commande ----------
 async function commande(L,c,src){const G=new Map();L.forEach(x=>{const k=x.four||"Fournisseur à préciser";if(!G.has(k))G.set(k,[]);G.get(k).push(x)});let f=null;const avis=[];
-  for(const[four,X]of G){const ti="Fiche de commande",so=`${four}, ${fr(new Date().toISOString().slice(0,10))}`;if(!f)f=await feuille(ti,so);else f.tete(ti,so);const K=f.K;
+  for(const[four,X]of G){const ti="Fiche de commande fournisseur",so=`${four}, ${fr(new Date().toISOString().slice(0,10))}`;if(!f)f=await feuille(ti,so);else f.tete(ti,so);const K=f.K;
     f.cartouche([["Chantier",c.client],["Adresse",c.adresse],["N° de devis",c.devis],["Relevé",src],["Commercial",c.commercial],["À commander",pl(X.length,"élément")]]);
+    // écarts du métré en tête et sur chaque ligne (Steven, 31/12/2026) : le commercial commande d'après le métré, pas d'après le devis
+    const nE=X.filter(x=>x.ec.length).length;f.para(nE?`Attention : ${pl(nE,"élément")} ${nE>1?"diffèrent":"diffère"} du devis. Commander les valeurs de cette fiche.`:"Aucun écart avec le devis.",{b:1,c:nE?K.ora:K.ver,ap:6});
     // lignes identiques réunies, seulement si tout est pareil
     const U=[];X.forEach(x=>{const k=JSON.stringify([x.d,x.cde,x.specs,x.rem,x.manq,x.ec]),u=U.find(q=>q.k===k);if(u){u.n++;u.r.push(x.r)}else U.push({...x,k,n:1,r:[x.r]})});
-    f.table([["Qté",30],["Repère et désignation",150],["L × H à commander",92],["Caractéristiques",W-2*M-272]],U.map(u=>[{s:String(u.n),b:1},{s:u.r.join(", "),b:1,s2:u.d},u.cde?{s:u.cde,b:1}:{s:"à relever"+(u.cote?"\n(devis "+u.cote+")":""),c:K.ora,b:1},u.specs.map(z=>z[0]+" : "+z[1]).join(" ; ")+(u.rem?"\nRemarque : "+u.rem:"")]));
-    const E1=U.filter(u=>u.ec.length);if(E1.length){f.titre("Différent du devis");E1.forEach(u=>f.para(u.r.join(", ")+" : "+u.ec.join(" ; "),{c:K.ora}))}
+    f.table([["Qté",30],["Repère et désignation",150],["L × H à commander",92],["Caractéristiques",W-2*M-272]],U.map(u=>[{s:String(u.n),b:1},{s:u.r.join(", "),b:1,s2:u.d},u.cde?{s:u.cde,b:1}:{s:"à relever"+(u.cote?"\n(devis "+u.cote+")":""),c:K.ora,b:1},{s:u.specs.map(z=>z[0]+" : "+z[1]).join(" ; ")+(u.rem?"\nRemarque : "+u.rem:"")||" ",s2:u.ec.length?"Changé au métré : "+u.ec.join(" ; "):"",b2:1,c2:K.ora}]));
     const Q=U.filter(u=>u.manq.length);if(Q.length){f.titre("À préciser avant de commander");Q.forEach(u=>f.para(u.r.join(", ")+" : "+u.manq.join(", ").toLowerCase(),{c:K.ora}))}
     const n=X.filter(x=>x.manq.length).length;if(n)avis.push(`${four} : ${pl(n,"élément")} à compléter avant de commander.`);if(!X[0].four)avis.push("Fournisseur à préciser pour "+X.map(x=>x.r||x.d).join(", ")+".")}
   return{b:await f.fin("Document interne MGDS : prépare la saisie de la commande, ne vaut pas commande.","Fiche de commande"),avis}}
@@ -71,6 +72,6 @@ const nomC=(j,c)=>(c&&c.client||j.clientNom||j.client||"").trim();
 window.dcRapport=(rs,j)=>montre("Rapport pour l'architecte","Rapport support "+nomC(j,rs.ch),()=>rapport(JSON.parse(JSON.stringify(rs)),j||{}));
 window.dcCommande=(d,j)=>{const rs=d.rs&&JSON.parse(JSON.stringify(d.rs)),L=rs?rsCommande(rs):mtCommande(d.mt),q=(rs&&rs.ch)||{};if(!L.length){toast("Aucun élément à commander dans cette fiche.");return}
   const c={client:nomC(j,q),adresse:q.adresse||[j.adresse,j.ville].filter(Boolean).join(", "),devis:q.devis||(/D\d{9}\w?/.exec(j.client||"")||[])[0]||"",commercial:q.commercial||j.commercial||""};
-  return montre("Fiche de commande","Fiche de commande "+c.client,()=>commande(L,c,rs?"contrôle support"+(q.date?" du "+fr(q.date):""):"métré sur tablette"))};
+  return montre("Fiche de commande fournisseur","Fiche de commande "+c.client,()=>commande(L,c,rs?"contrôle support"+(q.date?" du "+fr(q.date):""):"métré sur tablette"))};
 document.head.insertAdjacentHTML("beforeend",`<style>#chdV header span{flex:1}.dcavis{background:#fff4e5;color:#1d2633;border-radius:12px;padding:10px 14px;margin:0 auto 12px;max-width:872px}.dcavis ul{margin:4px 0 0;padding-left:20px}@media(max-width:600px){#chdV header{flex-wrap:wrap}#chdV header span{flex:1 0 100%}}</style>`);
 })();

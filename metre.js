@@ -251,14 +251,14 @@ function prodFiche(jid){const d=window.PLN_OK&&typeof chifOf==="function"?chifOf
       if(m.note)p.vnote=m.note;out.push(p)}});return out}
 window.mtDeFiche=prodFiche;
 // ---------- ce qu'il faut commander, produit par produit (docs-chantier.js) ----------
-const FOUR=[[/thi[ée]bau[lt]*t/i,"Thiebault"],[/\bgpf\b/i,"GPF"],[/warema/i,"Warema"],[/technal/i,"Technal"],[/k-?line/i,"K-Line"],[/keller/i,"Keller"],[/internorm/i,"Internorm"],[/r[ée]veau/i,"Réveau"],[/bel'?m\b/i,"Bel'm"],[/pirnar/i,"Pirnar"],[/h[öo]rmann/i,"Hörmann"],[/atlantem/i,"Atlantem"],[/bubendorff/i,"Bubendorff"],[/profalux/i,"Profalux"],[/franciaflex/i,"Franciaflex"],[/\broma\b/i,"Roma"]];
+const FOUR=[[/thi[ée]bau[lt]*t/i,"Thiebault"],[/\bgpf\b/i,"GPF"],[/warema/i,"Warema"],[/\bsppf\b/i,"SPPF"],[/\bflip\b/i,"Flip"],[/technal/i,"Technal"],[/k-?line/i,"K-Line"],[/keller/i,"Keller"],[/internorm/i,"Internorm"],[/r[ée]veau/i,"Réveau"],[/bel'?m\b/i,"Bel'm"],[/pirnar/i,"Pirnar"],[/h[öo]rmann/i,"Hörmann"],[/atlantem/i,"Atlantem"],[/bubendorff/i,"Bubendorff"],[/profalux/i,"Profalux"],[/franciaflex/i,"Franciaflex"],[/\broma\b/i,"Roma"]];
 window.mtFour=t=>(FOUR.find(x=>x[0].test(t||""))||[])[1]||"";
 // relevés de chantier utiles au métré ou à la pose, pas au fabricant : ils ne partent pas sur la fiche de commande
 const PASCMD=/^(Support \(maç|Épaisseur du dormant|Épaisseur du bâti|Tableau [LH]$|Hors tout|Hauteur d'allège|Sol |Épaisseur du futur|Rejingot|Alimentation élec|Arrivée élec|Dépose$|Hauteur du seuil fini|Prise élec|Ancienne)/;
 window.mtLigneCmd=p=>{const v=p.v||{},q={...p,v},cs=fields(q).filter(c=>c.t!=="cmd"&&!((p.f==="fen"||p.f==="porte"||p.f==="occ")&&PASCMD.test(c.l))),val=c=>{const x=v[c.l];return(Array.isArray(x)?x.join(", "):String(x))+(c.t==="mm"?" mm":"")+(v[c.l+" (autre)"]?" "+v[c.l+" (autre)"]:"")},nul=c=>c.t==="mm"&&+v[c.l]===0||/^(Non|Aucune?|Sans objet)$/.test(v[c.l]);
   const cote=p.f==="fen"||p.f==="porte",cde=v["Cote de commande"]||"",tab=p.f==="occ"&&v["Largeur entre tableaux"]&&v["Hauteur de tableau"]?"Tableau "+v["Largeur entre tableaux"]+" × "+v["Hauteur de tableau"]:"",hab=habRes(p.hab),fx=!["fen","porte"].includes(p.f)&&fixRes(p.fix);
   // fournisseurs habituels des occultations (Steven, 31/12/2026) : repris quand rien d'autre n'est écrit
-  const hb=p.f!=="occ"?"":bat(v)?(/bois/i.test(v["Matière"]+" "+p.d)?"GPF ou Thiebault":/alu/i.test(v["Matière"]+" "+p.d)?"Thiebault":""):bso(v)?"Warema":zip(v)?"Roma":"";
+  const hb=p.f!=="occ"?"":bat(v)?(/bois/i.test(v["Matière"]+" "+p.d)?"GPF ou Thiebault":/alu/i.test(v["Matière"]+" "+p.d)?"Thiebault":""):bso(v)?"Warema":zip(v)?"Roma":vr(v)&&!kit(v)?"SPPF ou Flip":"";
   return{r:p.r||"",d:p.d||FAM[p.f].n,four:mtFour((p.f==="occ"?p.d+" ":"")+(p.four||""))||(p.f==="occ"?"":p.four)||mtFour(p.d+" "+(v["Gamme / fabricant"]||"")+" "+(v["Modèle"]||""))||hb||p.four||"",cote:p.cote||"",cde:cde||(cote?"":tab||"voir détail"),
     specs:[...cs.filter(c=>fait(q,c)&&!nul(c)&&!(tab&&c.t==="tri")).map(c=>[c.l.replace(/ \((vue int\.|doublage|RAL|si besoin)\)/,(m,x)=>x==="vue int."?" (vue de l'intérieur)":""),val(c)]),...(hab?[["Habillages",hab]]:[]),...(fx?[["Fixations",fx]]:[])],
     manq:[...(cote&&!cde?["Cote de commande"]:[]),...cs.filter(c=>!c.opt&&!fait(q,c)&&!(c.t==="mm"&&v[c.l]!==undefined&&v[c.l]!=="")).map(c=>c.l)],rem:v.rem||"",ec:[]}};
