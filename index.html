@@ -783,17 +783,29 @@ const LATE=[
 // Steven, 17/12/2026 : matériel de levage ou transport noté par Yannick (page « Général du chantier » du métré ou du contrôle
 // support) = ligne ajoutée toute seule ici et alerte dans « À faire – Marine », qui réserve au moins 2 semaines avant le chantier.
 // L'alerte apparaît 1 semaine avant cette limite. Une ligne automatique retirée à la main est gardée « off » (elle ne revient pas).
-const LOGI={machine:["Location machine / nacelle",14],echaf:["Échafaudage",14],levage:["Monte-matériaux / levage",14],voirie:["Demande de voirie (mairie)",21],transport:["Transport (camion grue, plateau)",14]};
+const LOGI={machine:["Location machine / nacelle",14],echaf:["Échafaudage",14],levage:["Monte-matériaux / levage",14],voirie:["Demande de voirie (mairie)",21],transport:["Transport (camion grue, plateau)",14],livr:["Livraison du matériel",14],hotel:["Hébergement de l'équipe",21]};
 const LOGI_AV=7,LOGI_MAT={"Échafaudage":"echaf","Nacelle":"machine","Monte-matériaux":"levage","Transport (camion grue, plateau)":"transport"};
 function logiAuto(j){const docs=j.docs||[],M=[...docs].reverse().find(x=>x.mt&&x.mt.gen),R=[...docs].reverse().find(x=>x.rs&&x.rs.gen),o={};
   [[M&&M.mt.gen.acc,"métré"],[R&&R.rs.gen.acc,"contrôle support"]].forEach(([A,src])=>{if(!A)return;(A.mat||[]).forEach(m=>{const k=LOGI_MAT[m];if(k&&!o[k])o[k]={type:k,t:"",pour:"",cmd:null,auto:src}});
     // texte « Location à réserver » : sur la ligne qu'il cite (échafaudage, nacelle…), sinon sur la première
     if(A.loc){const re={echaf:/[ée]chaf/i,machine:/nacelle|machine|chariot|manitou/i,levage:/monte|levage|lève/i,transport:/transport|camion|grue|plateau/i},v=Object.values(o);
-      const c=v.filter(x=>re[x.type]&&re[x.type].test(A.loc));if(!v.length)o.machine={type:"machine",t:A.loc,pour:"",cmd:null,auto:src};else(c.length?c:[v[0]]).forEach(x=>{if(!x.t)x.t=A.loc})}});return Object.values(o)}
+      const c=v.filter(x=>re[x.type]&&re[x.type].test(A.loc));if(!v.length){const k=Object.keys(re).find(z=>re[z].test(A.loc))||"machine";o[k]={type:k,t:A.loc,pour:"",cmd:null,auto:src}}else(c.length?c:[v[0]]).forEach(x=>{if(!x.t)x.t=A.loc})}});
+  // prévu au chiffrage (Steven, 30/12/2026) : hébergement, livraison et location, avec les montants. Rien n'est recopié : texte et montant sont relus dans le chiffrage
+  const P=logiChif(j);if(P&&!sd(j,"pose")){const a=(k,t)=>{if(!o[k])o[k]={type:k,t:t||"",pour:"",cmd:null,auto:"chiffrage"}};if(P.hotel)a("hotel");if(P.livr)a("livr");if((P.loc||P.loct)&&!Object.keys(o).some(k=>LOGI_LOC.includes(k)&&k!=="transport"))a(/[ée]chaf/i.test(P.loct)?"echaf":/monte|levage/i.test(P.loct)?"levage":"machine")}
+  return Object.values(o)}
+const LOGI_LOC=["machine","echaf","levage","transport"];
+// ce que le chiffrage prévoit : {hotel:{txt,m,primes}, livr:{txt,m}, loc, loct, route:{txt,m}, d}
+function logiChif(j){if(typeof PLN==="undefined"||!PLN.devisOk)return null;let id=j.id;if(!id)for(const[k,v]of jobs)if(v===j){id=k;break}const d=chifOf(id);if(!d)return null;
+  const x=d.dep||{},c=dvDepRes(d),n=c?Math.max(1,+x.pers||2):0,out={d,loc:+x.loc||0,loct:x.loct||""};
+  if(c&&c.nuits)out.hotel={txt:`${c.nuits} nuit${c.nuits>1?"s":""} pour ${n} personne${n>1?"s":""}, ${x.lieu}, ${DEP_ORG[c.org]}`,m:c.P.logement,primes:c.P.prime};
+  if(x.liv)out.livr={txt:(LIV_OPT.find(z=>z[0]===x.liv)||["",""])[1],m:c&&c.liv?c.liv.cout:0};
+  if(c&&c.P.camion+c.P.peage>1)out.route={txt:`${c.ar} aller${c.ar>1?"s":""}-retour${c.ar>1?"s":""}, ${plNf(+x.km)} km l'aller`,m:c.P.camion+c.P.peage};return out}
+const logiInfo=(j,x,P=logiChif(j))=>!P?"":x.type==="hotel"?(P.hotel||{}).txt||"":x.type==="livr"?(P.livr||{}).txt||"":LOGI_LOC.includes(x.type)&&!x.t?P.loct:"";
 const logiOf=j=>{const L=j.logi||[];return[...L.filter(x=>!x.off),...logiAuto(j).filter(a=>!L.some(x=>x.type===a.type))]};
-const logiPour=(j,x)=>x.pour||poseRef(j)||"";
+const logiPour=(j,x)=>x.pour||poseRef(j)||plJour1(j)||(!sd(j,"pose")&&j.delai>=today()?j.delai:""); // à défaut : semaine de pose annoncée
+const plJour1=j=>{if(typeof PLN==="undefined"||!PLN.ok)return"";let id=j.id;if(!id)for(const[k,v]of jobs)if(v===j){id=k;break}const t=today();return PLN.rows.filter(r=>r.chantier===id&&r.jour>=t&&!plIsAtl(r)&&!plIsOff(r)).map(r=>r.jour).sort()[0]||""};
 const logiAvant=(j,x)=>{const p=logiPour(j,x);if(!p)return"";const d=new Date(p+"T12:00:00");d.setDate(d.getDate()-(LOGI[x.type]||["",14])[1]);return d.toISOString().slice(0,10)};
-function logiDue(j){return logiOf(j).filter(x=>!(x.cmd&&x.cmd.d)&&logiPour(j,x)&&-days(logiPour(j,x))<=(LOGI[x.type]||["",14])[1]+LOGI_AV)}
+function logiDue(j){return logiOf(j).filter(x=>!(x.cmd&&x.cmd.d)&&logiPour(j,x)&&!(x.auto==="chiffrage"&&logiPour(j,x)<today())&&-days(logiPour(j,x))<=(LOGI[x.type]||["",14])[1]+LOGI_AV)}
 // Planning prévu (Steven, 10/11/2026) : ce que l'équipe sait déjà d'un chantier, saisi à la main, une ligne par étape :
 // semaine (s = lundi de la semaine), quoi, qui (équipe 1, équipe 2, atelier, sous-traitant), durée en jours (facultative).
 // Les lignes « sous-traitant » et « atelier » n'occupent pas les poseurs. L'Excel de Marine reste la référence du planning.
@@ -868,8 +880,8 @@ function afTaches(){const R=window.REG||{},S=R.synchro||{},F=R.taches_marine||{}
   // location / levage / transport à réserver (Steven, 17/12/2026) : la case « fait » coche « Commandé » dans la fiche du chantier
   for(const[id,j]of jobs){if(done(j))continue;logiDue(j).forEach(x=>{const av=logiAvant(j,x),n=-days(av),L=LOGI[x.type]||[x.type,14];
     T.push({k:"logi:"+id+":"+x.type,logi:1,id,pass:"",quoi:"À réserver : "+L[0],nom:String(j.client||id).replace(/\s*-\s*D\d{9}[a-z]?\s*$/i,""),ref:"",depuis:"",av,
-      detail:[x.t,"chantier le "+fr(logiPour(j,x)),n<0?"limite dépassée de "+(-n)+" j":n===0?"à réserver aujourd'hui":"à réserver avant le "+fr(av)+" (dans "+n+" j)",x.auto?"noté au "+x.auto:""].filter(Boolean).join(" · "),
-      action:"Réserver, puis cocher la case (elle coche « Commandé » dans la fiche du chantier)."})})}
+      detail:[x.t,logiInfo(j,x),"chantier le "+fr(logiPour(j,x)),n<0?"limite dépassée de "+(-n)+" j":n===0?"à réserver aujourd'hui":"à réserver avant le "+fr(av)+" (dans "+n+" j)",x.auto?"noté au "+x.auto:""].filter(Boolean).join(" · "),
+      action:"Réserver, puis cocher la case. Le détail et le montant prévu sont dans la fiche du chantier, onglet « À préparer »."})})}
   T.forEach(t=>{if(t.logi){t.fait=false;return}const f=F[t.k],ps=t.pass!=null?t.pass:pass;t.fait=!!(f&&f.le&&(!ps||f.le>ps));t.faitLe=f&&f.le;t.rouvert=!!(f&&f.le&&ps&&f.le<=ps)});
   return T.sort((a,b)=>a.fait-b.fait||String(a.depuis||a.av).localeCompare(String(b.depuis||b.av)))}
 // ---------- « À faire – Yannick » (Steven, 23/11/2026) ----------
@@ -887,8 +899,8 @@ function ayTaches(){const T=[],t=today();
           lim:a.due?(n<0?`ARC validé attendu le ${fr(a.due)} : ${-n} j de retard`:n===0?"ARC validé attendu aujourd'hui":`ARC validé attendu avant le ${fr(a.due)} (dans ${n} j)`):"",
           action:!cmd?"Passer la commande au fournisseur, puis cocher « Commande saisie ».":"Relancer le fournisseur pour l'ARC, le contrôler, le ranger dans ARC VALIDÉ et cocher « Validé » sur sa ligne (ou « Pas d'ARC » si le fournisseur n'en envoie pas, comme Keller)."})}}
     // location / levage / transport : même alerte que chez Marine, pour qu'il n'y ait pas de loupé (Steven, 17/12/2026)
-    logiDue(j).forEach(x=>{const av=logiAvant(j,x),n=-days(av),L=LOGI[x.type]||[x.type,14];T.push({id,j,quoi:"À réserver : "+L[0],urg:n<0?2:n<=7?1:0,
-      detail:[x.t,"chantier le "+fr(logiPour(j,x))].filter(Boolean).join(" · "),lim:n<0?"limite dépassée de "+(-n)+" j":n===0?"à réserver aujourd'hui":"à réserver avant le "+fr(av)+" (dans "+n+" j)",
+    logiDue(j).forEach(x=>{const av=logiAvant(j,x),n=-days(av),L=LOGI[x.type]||[x.type,14];T.push({id,j,logi:1,quoi:"À réserver : "+L[0],urg:n<0?2:n<=7?1:0,
+      detail:[x.t,logiInfo(j,x),"chantier le "+fr(logiPour(j,x))].filter(Boolean).join(" · "),lim:n<0?"limite dépassée de "+(-n)+" j":n===0?"à réserver aujourd'hui":"à réserver avant le "+fr(av)+" (dans "+n+" j)",
       action:"Marine réserve ; vérifier avec elle si la ligne est toujours là. Elle disparaît quand « Commandé » est coché dans la fiche."})})}
   return T.sort((a,b)=>b.urg-a.urg||String(a.j.client).localeCompare(String(b.j.client)))}
 // même consigne = un seul titre et une seule explication, puis les chantiers dessous (26/12/2026 : l'explication était répétée à chaque ligne)
@@ -900,7 +912,7 @@ function ayRender(){const el=$("afaireY");if(!el)return;const P=window.mgdsProfi
   if(!T.length){el.innerHTML="";return}
   const ouvert=ayOuvert??(yan||ret>0);
   el.innerHTML=`<details class="afaire afy" ${ouvert?"open":""}><summary><b>À faire – Yannick</b><span class="afb">${T.length}</span>${ret?`<span class="afr">${ret} en retard</span>`:""}<span class="sub">commandes à passer et ARC à faire valider (5 jours ouvrés après le métré)</span></summary>
-   <ul>${afGroupes(T,t=>`<li class="${t.urg===2?"late":t.urg===1?"soon":""}"><span class="afi">${t.urg===2?"⚠":t.urg===1?"⏳":"•"}</span><div>${t.seul?"":`<b>${esc(t.quoi)}</b> · `}<button class="lnk" data-open="${esc(t.id)}">${esc(String(t.j.client||t.id))}</button>${t.lim?` · <span class="${t.urg===2?"afr":""}">${esc(t.lim)}</span>`:""}
+   <ul>${afGroupes(T,t=>`<li class="${t.urg===2?"late":t.urg===1?"soon":""}"><span class="afi">${t.urg===2?"⚠":t.urg===1?"⏳":"•"}</span><div>${t.seul?"":`<b>${esc(t.quoi)}</b> · `}<button class="lnk" data-open="${esc(t.id)}" ${t.logi?"data-logial":""}>${esc(String(t.j.client||t.id))}</button>${t.lim?` · <span class="${t.urg===2?"afr":""}">${esc(t.lim)}</span>`:""}
      ${t.detail?`<br><span class="sub">${esc(t.detail)}</span>`:""}</div></li>`)}</ul></details>`}
 document.addEventListener("toggle",e=>{if(e.target.classList&&e.target.classList.contains("afy"))ayOuvert=e.target.open},true);
 // ---- Accueil (Steven, 01/12/2026, architecture B, étape 3) : ce que chacun a à faire, au même endroit : tâches de Marine,
@@ -920,7 +932,7 @@ function acRender(){const el=$("acAlertes");if(!el||typeof jobs==="undefined")re
   L.sort((a,b)=>(b.j.bloque?1:0)-(a.j.bloque?1:0)||b.A.length-a.A.length||String(a.j.client).localeCompare(String(b.j.client)));
   const SA=window.savAlertes&&(AC.tout||!nom||nom==="Yannick"||nom==="Marine")?savAlertes():[];
   const TA=window.tresoAlertes&&(AC.tout||!nom||nom==="Marine")?tresoAlertes():[];
-  const st=(window.mgdsProfil||{}).identifiant==="steven";if(st&&PLN.devisOk==null&&!acRender.ch){acRender.ch=1;plLoad().then(()=>{if(!$("tab-accueil").hidden)acRender()})} // compteur d'équilibre : une seule lecture
+  const st=(window.mgdsProfil||{}).identifiant==="steven";if((canWrite||canFill)&&PLN.devisOk==null&&!acRender.ch){acRender.ch=1;plLoad().then(()=>{if(!$("tab-accueil").hidden){acRender();render()}})} // compteur d'équilibre et réservations prévues au chiffrage : une seule lecture
   const EA=st&&window.eqNegatif&&eqNegatif();
   const n=L.reduce((t,x)=>t+x.A.length,0)+SA.length+TA.length+(EA?1:0),w=canWrite||canFill;
   // livraison en retard (Marine, 22/12/2026 : « décalé en S2, qui le notifie ? ») : « Reçue le… » ou « Décalée au… », sans ouvrir la fiche
@@ -975,7 +987,7 @@ function render(){
   const live=all.filter(j=>!done(j));
   const cnt={encours:live.length,bloque:live.filter(j=>j.bloque).length,retard:live.filter(j=>late(j)).length,mails:live.filter(j=>mailsDue(j)).length,logi:live.filter(j=>logiDue(j).length).length,termines:all.length-live.length};
   $("sum").textContent=jobs.size?`${cnt.encours} chantier${cnt.encours>1?"s":""} en cours · mis à jour en direct`:"Aucun chantier pour l'instant";
-  const S=[["encours","En cours",""],["bloque","Bloqués","r"],["retard","En retard","o"],["logi","Location, transport","o"],["mails","Emails client","bl"],["termines","Terminés",""]];
+  const S=[["encours","En cours",""],["bloque","Bloqués","r"],["retard","En retard","o"],["logi","À réserver","o"],["mails","Emails client","bl"],["termines","Terminés",""]];
   $("stats").innerHTML=S.map(([k,l,c])=>`<button class="stat ${c}" data-filter="${k}" aria-pressed="${filter===k}"><b>${cnt[k]}</b><span>${l}</span></button>`).join("");
   $("chips").innerHTML=["Tous","Stéphanie","Steven","Yannick"].map(x=>`<button class="chip" data-who="${x}" aria-pressed="${who===x}">${x}</button>`).join("");
   let vis=all.filter(j=>filter==="termines"?done(j):!done(j));
@@ -1067,7 +1079,7 @@ function fillMail(s,j){const pd=poseDates(j);const prop=pd.length>1?"Nous vous p
   return s.replaceAll("{nom}",j.civilite||("Madame, Monsieur "+(j.client||""))).replaceAll("{drdv}",frLong(sd(j,"rdv"))).replaceAll("{propose}",prop).replaceAll("{dposeok}",frLong(poseRef(j))).replaceAll("{dpose}",frLong(sd(j,"poseprop")))}
 // fiche qui ne s'affiche pas (Yannick, 25/11/2026 : « page blanche ») : au lieu d'une page vide, la cause s'affiche et
 // est gardée dans reglages/erreurs_appli (lue par Claude) pour corriger
-async function renderSheet(){try{await renderSheet0()}catch(e){
+async function renderSheet(){if(shTab==="prepa"&&typeof PLN!=="undefined"&&PLN.devisOk==null&&window.plLoad)plLoad().then(()=>{if(openId&&shTab==="prepa")renderSheet()});try{await renderSheet0()}catch(e){
   const msg=String(e&&e.message||e),pile=String(e&&e.stack||"").split("\n").slice(0,3).join(" | "),P=window.mgdsProfil||{};
   const el=$("sheet");if(el)el.innerHTML=`<div class="head"><h2>Fiche indisponible</h2><button class="btn ghost" id="close">Fermer</button></div><p>Cette fiche n'a pas pu s'afficher. Faites une capture d'écran de ce message pour Steven :</p><pre class="dvannexp">${esc(openId+" · "+msg+" · "+pile)}</pre>`;
   if(window.aideErreur)aideErreur("fiche "+openId+" : "+msg,String(e&&e.stack||""));try{await window.sbClient.rpc("note_erreur",{texte:(P.nom||"?")+" · fiche "+openId+" · "+msg+" · "+pile+" · "+navigator.userAgent})}catch(_){}}}
@@ -1142,11 +1154,28 @@ async function renderSheet0(){
     return `<li class="arc ${pa?"ok":""}"><div class="arch"><b>${esc(f.t||"Facture "+(i+1))}</b><span class="sub">${f.solde?"solde":"partielle"}</span>${canWrite?`<button class="x" data-delfac="${i}" aria-label="Retirer cette facture">×</button>`:""}</div>
      <div class="arcf"><span class="arck"><button class="box" role="checkbox" aria-checked="${!!fa}" data-fac="${i}" data-fack="fac" aria-label="${esc(f.t)} facturée" ${ro}>${fa?tick:""}</button>Facturée<span class="mono">${fr(fa)}</span></span>
       <span class="arck"><button class="box" role="checkbox" aria-checked="${!!pa}" data-fac="${i}" data-fack="paye" aria-label="${esc(f.t)} payée" ${ro}>${pa?tick:""}</button>Payée<span class="mono">${fr(pa)}</span></span></div></li>`}).join("");
-  const logi=logiOf(j).map((x,i)=>{const ok=x.cmd&&x.cmd.d,po=logiPour(j,x),L=LOGI[x.type]||[x.type,14],due=!ok&&po&&-days(po)<=L[1]+LOGI_AV,av=logiAvant(j,x);
-    return `<li class="arc ${ok?"ok":due?"part":""}"><div class="arch"><b>${esc(L[0])}</b><span class="sub">${ok?"réservé":av?"à réserver avant le "+fr(av):"à réserver "+L[1]+" j avant"}${x.auto?" · noté au "+esc(x.auto):""}</span>${canWrite?`<button class="x" data-dellogi="${i}" aria-label="Retirer">×</button>`:""}</div>
-     <div class="arcf"><label>Détail<input type="text" data-logifield="t" data-i="${i}" value="${esc(x.t)}" placeholder="ex. nacelle 12 m, 2 jours" ${ro}></label>
-      <label>Nécessaire le<input type="date" min="2000-01-01" max="2099-12-31" data-logifield="pour" data-i="${i}" value="${x.pour||""}" ${ro}>${!x.pour&&poseRef(j)?`<span class="sub">date de pose : ${fr(poseRef(j))}</span>`:""}</label>
-      <span class="arck"><button class="box" role="checkbox" aria-checked="${!!ok}" data-logi="${i}" aria-label="${esc(L[0])} commandé" ${ro}>${ok?tick:""}</button>Commandé<span class="mono">${fr(ok)}</span></span></div></li>`}).join("");
+  const PC=logiChif(j),plE=x=>mtVu?plEur(x):"",mtVu=canWrite&&(window.mgdsProfil||{role:"editeur"}).role==="editeur";let locVu=false; // montants : bureau seulement
+  const logi=logiOf(j).map((x,i)=>[x,i]).sort((a,b)=>["livr","hotel"].includes(b[0].type)-["livr","hotel"].includes(a[0].type)).map(([x,i])=>{const ok=x.cmd&&x.cmd.d,po=logiPour(j,x),L=LOGI[x.type]||[x.type,14],due=!ok&&po&&po>=today()&&-days(po)<=L[1]+LOGI_AV,av=logiAvant(j,x),inf=logiInfo(j,x,PC);
+    let m=PC?x.type==="hotel"?(PC.hotel||{}).m:x.type==="livr"?(PC.livr||{}).m:0:0;if(PC&&PC.loc&&!locVu&&LOGI_LOC.includes(x.type)){m=PC.loc;locVu=true}
+    return `<li class="arc ${ok?"ok":due?"part":""}"><div class="arch"><b>${esc(L[0])}</b>${mtVu?m>0?`<b class="prm">${plE(m)} prévus</b>`:`<span class="sub prm">montant pas prévu au chiffrage</span>`:""}${canWrite?`<button class="x" data-dellogi="${i}" aria-label="Retirer">×</button>`:""}</div>
+     <div class="sub">${[inf&&`<b style="color:var(--ink)">${esc(inf)}</b>`,ok?"réservé":av?"à réserver avant le "+fr(av):"date de pose à fixer, à réserver "+L[1]+" jours avant",x.auto&&x.auto!=="chiffrage"?"noté au "+esc(x.auto):""].filter(Boolean).join(" · ")}</div>
+     <div class="arcf"><label>Note<input type="text" data-logifield="t" data-i="${i}" value="${esc(x.t)}" placeholder="${x.type==="hotel"?"ex. nom du logement":"ex. loueur, taille, durée"}" ${ro}></label>
+      <label>Nécessaire le<input type="date" min="2000-01-01" max="2099-12-31" data-logifield="pour" data-i="${i}" value="${x.pour||""}" ${ro}>${!x.pour&&po?`<span class="sub">date de pose : ${fr(po)}</span>`:""}</label>
+      <span class="arck"><button class="box" role="checkbox" aria-checked="${!!ok}" data-logi="${i}" aria-label="${esc(L[0])} réservé" ${ro}>${ok?tick:""}</button>Réservé<span class="mono">${fr(ok)}</span></span></div></li>`}).join("");
+  const prepa=()=>{const D=(j.docs||[]),pr=[...D].reverse().find(x=>x.type==="Préparation"&&x.besoins),B=pr?pr.besoins.filter(b=>b.q||b.r):[],DL=(stk.demLines||[]).filter(l=>l.job===j.id),TD=(stk.demTodo||[]).filter(t=>t.job===j.id);
+    const cons=B.map(b=>{const l=DL.filter(z=>z.label===b.l),h=TD.filter(z=>z.key===b.l);return{b,l,h,o:h.some(z=>!z.cmde)?0:l.some(z=>/alerte|cmd$/.test(z.etat))?1:2}}).sort((a,b)=>a.o-b.o).map(({b,l,h})=>`<li class="arc"><div class="arch"><b>${esc(b.l)}</b>${b.q?`<span class="mono">${esc(b.q)}</span>`:""}</div>${b.r?`<div class="sub">${esc(b.r)}</div>`:""}<div class="sub">${[...l.map(z=>demPill(z)+" "+esc(z.a.nom+(z.a.coloris?" "+z.a.coloris:""))+(z.manque>0?`, manque ${nb(Math.ceil(z.manque))}`:"")),...h.map(z=>z.cmde?`<span class="dempill v">Commandé le ${fr(z.cmde)}</span> ${esc(z.label)}`:`<span class="dempill o">Pas au stock, à commander</span> ${esc(z.label)}`)].join("<br>")||(stk.ok?"À vérifier dans le stock":"")}</div></li>`).join("");
+    const G=[...D].reverse().filter(x=>x.mt&&x.mt.gen||x.rs&&x.rs.gen).map(x=>(x.mt||x.rs).gen.acc||{}),mat=[...new Set(G.flatMap(a=>[...(a.mat||[]),...String(a.accs||"").split(/[,;\n]/).map(z=>z.trim())]).filter(Boolean))];
+    const tot=PC?(PC.hotel?PC.hotel.m:0)+(PC.livr?PC.livr.m:0)+PC.loc:0;
+    return`<style>.prm{margin-left:auto}.prt{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:8px 0}</style>
+   <div style="display:flex;flex-direction:${(window.mgdsProfil||{}).role==="terrain"?"column-reverse":"column"}"><div>
+   <h3>À réserver<span class="sub" style="text-transform:none;letter-spacing:0">Marine : livraison, hébergement, location</span></h3>
+   ${PLN.devisOk==null?`<p class="sub">Chargement du chiffrage…</p>`:!PC?`<p class="sub">Pas de chiffrage relié à ce chantier : l'appli ne connaît ni l'hébergement, ni la livraison, ni les montants. <button type="button" class="lnk" data-shtab="chif">Relier ou créer le chiffrage</button></p>`:!PC.d.dep||!PC.d.dep.lieu||!(+PC.d.jp>0)?`<p class="sub">Lieu ou jours de pose absents du chiffrage : l'hébergement ne peut pas être calculé. <button type="button" class="lnk" data-shtab="chif">Compléter le chiffrage</button></p>`:PC.hotel?"":`<p class="sub">Pas de nuit sur place : l'équipe rentre chaque soir.</p>`}
+   <ul class="arcs">${logi||`<li class="sub">Rien à réserver pour l'instant.</li>`}</ul>
+   ${PC&&mtVu&&(tot||PC.route)?`<div class="prt"><span>Total prévu à réserver</span><b>${plE(tot)}</b>${PC.route||PC.hotel?`<span class="sub" style="flex:1 0 100%">En plus, dans les frais : ${[PC.route&&`route ${plE(PC.route.m)} (${esc(PC.route.txt)}, carburant et péage)`,PC.hotel&&PC.hotel.primes>0&&`primes de l'équipe ${plE(PC.hotel.primes)}`].filter(Boolean).join(", ")}</span>`:""}</div>`:""}
+   ${canWrite?`<form class="add arcadd" data-add="logi"><select id="add-logi-type" aria-label="Type">${Object.entries(LOGI).map(([v,[t]])=>`<option value="${v}">${t}</option>`).join("")}</select><input type="text" id="add-logi" placeholder="Note (facultatif)" aria-label="Note"><button class="btn">Ajouter</button></form>`:""}
+   </div><div><h3>Consommables de l'affaire<span class="sub" style="text-transform:none;letter-spacing:0">Yannick</span></h3>
+   <ul class="arcs">${cons||`<li class="sub">La liste se remplit avec le métré ou le contrôle support, par la feuille de chargement. <button type="button" class="lnk" data-shtab="fiches">Ouvrir les fiches</button></li>`}</ul>
+   ${mat.length?`<h3>Matériel et accessoires à emporter</h3><p>${mat.map(esc).join(", ")}</p>`:""}</div></div>`};
   let ctl=(j.controles||[]).map(c=>`<li class="${c.niveau==="alerte"?"alerte":""}">${esc(c.texte)}</li>`).join("");
   // consommables : date de pose retenue (planning ou estimée) et besoins non couverts (flux tendu, 10/11/2026)
   if(stk.ok&&stk.demLines){const DL=stk.demLines.filter(l=>l.job===j.id);
@@ -1204,15 +1233,13 @@ async function renderSheet0(){
    <ul class="arcs">${prevu||`<li class="sub">Rien de saisi. Ajoutez une ligne par étape connue, par exemple « S8 : pose de l'échafaudage (sous-traitant) », « S9 : remplacement des menuiseries ». Ce que vous saisissez ici remplace la date estimée par l'appli.</li>`}</ul>
    ${pvW?`<form class="add arcadd" data-add="pv"><input type="text" id="add-pv" placeholder="Quoi (ex. pose de l'échafaudage)" aria-label="Quoi" style="flex:2 1 200px">${semInput('id-pv="1"',"")}<select id="add-pv-qui" aria-label="Qui">${Object.entries(QUI).map(([v,t])=>`<option value="${v}">${t}</option>`).join("")}</select><button class="btn">+</button></form>`:""}
    </div><div class="shp" data-shp="suivi" ${shTab==="suivi"?"":"hidden"}>
-   <h3>Location, voirie, transport<span class="sub" style="text-transform:none;letter-spacing:0">alerte avant la date si ce n'est pas commandé</span></h3>
-   <ul class="arcs">${logi||`<li class="sub">Rien à commander pour l'instant. Ajoutez une ligne pour une location de machine, un échafaudage, une demande de voirie ou un transport : l'appli vous alertera à temps.</li>`}</ul>
-   ${canWrite?`<form class="add arcadd" data-add="logi"><select id="add-logi-type" aria-label="Type">${Object.entries(LOGI).map(([v,[t]])=>`<option value="${v}">${t}</option>`).join("")}</select><input type="text" id="add-logi" placeholder="Détail (facultatif)" aria-label="Détail"><button class="btn">+</button></form>`:""}
    <h3>Poses en plusieurs fois<span class="sub" style="text-transform:none;letter-spacing:0">phases prévues ou matériel manquant</span></h3>
    <ul class="arcs">${phases||`<li class="sub">Pose en une fois. Si le chantier se pose en plusieurs phases, ou s'il manque du matériel, ajoutez une ligne par pose : « Posé » se cochera quand tout sera posé.</li>`}</ul>
    ${canWrite?`<form class="add arcadd" data-add="ph"><input type="text" id="add-ph" placeholder="Ce qui est posé (ex. phase 1 : RDC, ou reste : porte d'entrée)" aria-label="Contenu de la pose"><select id="add-ph-motif" aria-label="Motif">${Object.entries(MOTIFS).map(([v,t])=>`<option value="${v}">${t}</option>`).join("")}</select><button class="btn">+</button></form>`:""}
    <h3>Factures<span class="sub" style="text-transform:none;letter-spacing:0">partielles puis solde</span></h3>
    <ul class="arcs">${facs||`<li class="sub">Facture unique : cochez « Facturé » et « Payé » dans les étapes. Pour facturer en plusieurs fois, ajoutez une ligne par facture.</li>`}</ul>
    ${canWrite?`<form class="add arcadd" data-add="fac"><input type="text" id="add-fac" placeholder="Libellé (ex. situation 1 : phase 1 posée)" aria-label="Libellé de la facture"><select id="add-fac-solde" aria-label="Type"><option value="">Partielle</option><option value="1">Solde</option></select><button class="btn">+</button></form>`:""}
+   </div><div class="shp" data-shp="prepa" ${shTab==="prepa"?"":"hidden"}>${shTab==="prepa"?prepa():""}
    </div><div class="shp" data-shp="fiches" ${shTab==="fiches"?"":"hidden"}>
    ${fiches||mtBtn?`<h3>Fiches à remplir</h3><ul class="docs">${fiches}</ul>${mtBtn}`:`<p class="sub">Aucune fiche à remplir pour ce chantier.</p>`}
    </div><div class="shp" data-shp="docs" ${shTab==="docs"?"":"hidden"}>
@@ -1239,7 +1266,8 @@ async function renderSheet0(){
 // dans la Charge. Planning, Charge et Direction lisent ces chiffres ; les jours de pose sont recopiés dans la fiche (jp) pour
 // les écrans qui les lisent déjà.
 let shTab="resume";
-function shTabs(){return`<div class="shtabs" role="tablist">${[["resume","Résumé"],["suivi","Suivi"],["fiches","Fiches"],["docs","Documents"],["planning","Planning et heures"],["chif","Chiffrage"]].map(([k,l])=>`<button type="button" role="tab" data-shtab="${k}" aria-selected="${shTab===k}">${l}</button>`).join("")}</div>`}
+// chiffrage chargé une fois à l'ouverture de la fiche : l'onglet « À préparer » en a besoin
+function shTabs(){return`<div class="shtabs" role="tablist">${[["resume","Résumé"],["suivi","Suivi"],["prepa","À préparer"+(n=>n?` (${n})`:"")(jobs.has(openId)&&!sd(jobs.get(openId),"pose")?logiOf(jobs.get(openId)).filter(x=>!(x.cmd&&x.cmd.d)).length:0)],["fiches","Fiches"],["docs","Documents"],["planning","Planning et heures"],["chif","Chiffrage"]].map(([k,l])=>`<button type="button" role="tab" data-shtab="${k}" aria-selected="${shTab===k}">${l}</button>`).join("")}</div>`}
 const chifId=id=>{if(!id)return null;for(const[k,d]of PLN.devis)if(d&&d.chantier===id)return k;return null};
 const chifOf=id=>{const k=chifId(id);return k?{...dvVue(k),id:k}:null};
 function chifSug(id,j){const out=[],jn=depNorm(j.client||"");
@@ -1478,7 +1506,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.delarc!==undefined){const j=jobs.get(openId),arr=[...arcsOf(j)];arr.splice(+t.dataset.delarc,1);setArcs(arr);return}
   if(t.dataset.filter){filter=filter===t.dataset.filter&&filter!=="encours"?"encours":t.dataset.filter;render()}
   else if(t.dataset.who){who=t.dataset.who;render()}
-  else if(t.dataset.open){openSheet(t.dataset.open)}
+  else if(t.dataset.open){if("logial"in t.dataset)shTab="prepa";openSheet(t.dataset.open)}
   else if(t.dataset.view!==undefined){const j=jobs.get(openId),d=(j.docs||[])[+t.dataset.view];
     // Métré au nouveau format par défaut (Steven, 25/11/2026) : la fiche PDF du métré ouvre le métré tablette (créé d'après
     // ce PDF s'il n'existe pas) ; la fiche PDF reste consultable avec le lien « PDF »
@@ -5712,7 +5740,7 @@ function plYearBind(){for(const id in plYear.d)if($(id))plYearShow(id,Math.min(1
 function plChgHtml(){
   const W=plCharge(57),M=plMonths(W),DV=dvLive(),pr=d=>(DV_CH[d.chance]||DV_CH.moyenne)[1];
   const tot=DV.reduce((s,d)=>s+dvTotal(d),0),prob=DV.reduce((s,d)=>s+dvTotal(d)*pr(d),0),jp=DV.reduce((s,d)=>s+dvJT(d)*pr(d),0),ha=DV.reduce((s,d)=>s+(+d.ha||0)*pr(d),0);
-  let h=`<div class="pltiles"><div class="pltile"><b>${plEur(tot)}</b><span>chiffrés, en attente de signature (${DV.length} devis)</span></div><div class="pltile"><b>${plEur(prob)}</b><span>probables, selon la chance de signature</span></div><div class="pltile"><b>${plNf(jp)} j</b><span>de pose probables pour une équipe</span></div><div class="pltile"><b>${plNf(ha)} h</b><span>d'atelier probables</span></div></div>
+  let h=(window.avenirHtml?avenirHtml(M,DV):"")+`<details class="chgdet" id="chgDet" ${PLN.chgOuv?"open":""} ontoggle="PLN.chgOuv=this.open"><summary><b>Détail de la charge : heures, atelier, semaines</b></summary><div class="pltiles"><div class="pltile"><b>${plEur(tot)}</b><span>chiffrés, en attente de signature (${DV.length} devis)</span></div><div class="pltile"><b>${plEur(prob)}</b><span>probables, selon la chance de signature</span></div><div class="pltile"><b>${plNf(jp)} j</b><span>de pose probables pour une équipe</span></div><div class="pltile"><b>${plNf(ha)} h</b><span>d'atelier probables</span></div></div>
    <div class="legcode"><span><i style="background:var(--pose)"></i>Pose</span><span><i style="background:var(--atl)"></i>Atelier</span><span class="sub" style="font-weight:400">foncé = confirmé / à produire · moyen = prévu · clair = estimé · hachuré = devis probables · rouge = en retard</span></div>
    <div class="leg"><span><i class="sw pk1"></i>Confirmé</span><span><i class="sw pk2"></i>Prévu</span><span><i class="sw pk3"></i>Estimé</span><span><i class="sw pk5"></i>Atelier en retard sur la pose</span><span><i class="sw pk4"></i>Devis en attente (probables)</span><span><i class="sw" style="width:2px;background:var(--ink)"></i>Heures disponibles</span></div>
    <div class="plw c-pose"><header><b>Pose sur 12 mois</b><span>heures par mois</span></header>${plYear("plyP",M,"P","confirmé")}</div>
@@ -5722,7 +5750,7 @@ function plChgHtml(){
   const W15=W.slice(0,15),mxP=Math.max(60,...W15.map(w=>Math.max(w.P.cap,w.P.c+w.P.p+w.P.e+w.P.d)))*1.05,mxA=Math.max(60,...W15.map(w=>Math.max(w.A.cap,w.A.c+w.A.r+w.A.d)))*1.05;
   h+=`<div class="plw c-pose"><header><b>Pose</b><span>heures des ${PLN.np} poseurs par semaine</span></header>${W15.map(w=>plBar(sem(w.mon),[[w.P.c,"pk1","confirmé"],[w.P.p,"pk2","prévu"],[w.P.e,"pk3","estimé"],[w.P.d,"pk4","devis probables"]],w.P.cap,mxP,plTxt(w.P,["confirmé"]),w.P.it.length?plItems(w.P.it,true):"")).join("")}</div>
    <div class="plw c-atl"><header><b>Atelier</b><span>heures de Manu et du renfort</span></header>${W15.map(w=>plBar(sem(w.mon),[[w.A.c,"pk1","à produire"],[w.A.r,"pk5","en retard sur la pose"],[w.A.d,"pk4","devis probables"]],w.A.cap,mxA,plTxt(w.A,["à produire"]),w.A.it.length?plItems(w.A.it,false,"à produire"):"",plNoms(w.A.it))).join("")}</div>`;
-  return h+dvHtml(DV)}
+  return h+`</details>`+dvHtml(DV)}
 // ---------- devis en attente ----------
 function dvMois(sel){const d=new Date(),o=[`<option value="">à préciser</option>`];for(let i=0;i<18;i++){const x=new Date(d.getFullYear(),d.getMonth()+i,1),v=x.getFullYear()+"-"+pad(x.getMonth()+1);o.push(`<option value="${v}" ${v===sel?"selected":""}>${plMoisLab(v)}</option>`)}
   if(sel&&!o.some(x=>x.includes(`"${sel}"`)))o.push(`<option value="${sel}" selected>${plMoisLab(sel)}</option>`);return o.join("")}
@@ -5750,7 +5778,7 @@ function dvRow(d){const ro=plW()?"":"disabled",a=d?`data-dv="${esc(d.id)}"`:"",i
     ${(()=>{// marge et objectif par jour de l'équipe réelle (Stéphanie, 24/11/2026) : × personnes ÷ 2 (3 pers. : objectif × 1,5)
       const k=Math.max(1,+((d.dep||{}).pers)||2)/2,eq=k!==1?` (équipe de ${k*2})`:"";
       return`<div class="dvmjbox ${cls}"><b>${mj!=null?plEur(mj*k):"—"}</b><span>${mj!=null?`marge par jour${eq} · objectif ${plEur(O.obj*k)}`:"marge jour : achats à saisir"}</span></div>`})()}
-    <div class="acts">${plW()&&!d.chantier?`<button type="button" class="btn ghost" data-dvset="signe" data-id="${id}">✓ Signé</button><button type="button" class="btn ghost" data-dvset="perdu" data-id="${id}">Perdu</button>`:""}</div></div>
+    <div class="acts">${plW()&&!d.chantier?`<button type="button" class="btn ghost" data-dvset="signe" data-id="${id}">✓ Signé</button><button type="button" class="btn ghost" data-perdu="${id}">Perdu</button>`:""}</div></div>
    ${dvSug(d)}
    <div class="dvsec"><h4>Chiffrage</h4><div class="dvf">
     ${F("Montant HT (€)",num("montant",100,"","numeric"))}${F("Achats réels HT",num("achats",1,"matière + fournisseurs, sans main-d'œuvre"))}${F("Pose, main-d'œuvre HT",num("mo",1,"ligne Pose"),"fpose")}
@@ -5958,7 +5986,7 @@ function dvSupp(d){return 0}
 function dvTotal(d){return +d.montant||0}
 // coût des frais à retirer de la marge : seulement s'ils ne sont pas dans le devis
 // Steven, 27/11/2026 : les frais (déplacement, transport, métré) sont de vrais achats : leur coût entre toujours dans la marge
-function dvFraisMarge(d){const A=dvAnnexes(d);return A?A.cout:0}
+function dvFraisMarge(d){const A=dvAnnexes(d);return(A?A.cout:0)+(+(d.dep||{}).loc||0)} // loc : location et levage (Steven, 30/12/2026)
 // lieu hors de la liste : commune trouvée par la Base adresse nationale (api-adresse.data.gouv.fr, seul le nom de la commune
 // est envoyé), distance à vol d'oiseau depuis Orléans × 1,25, temps et péage estimés : à corriger à la main si besoin
 async function depEstime(lieu){
@@ -5979,6 +6007,7 @@ function dvDep(d){const id=esc(d.id),x=d.dep||{},ro=plW()?"":"disabled",r=dvDepR
    <label class="dvfl"><span>Équipe (pers.)</span><input type="number" min="1" step="1" inputmode="numeric" data-dvdep="pers" data-id="${id}" value="${esc(x.pers||2)}" ${ro}></label>
    ${x.lieu?`<label class="dvfl"><span>Retours à Orléans</span><select data-dvdep="retours" data-id="${id}" ${ro}>${[["we","chaque week-end"],["0","aucun (reste sur place)"],...[1,2,3,4,5,6].map(n=>[String(n),n+" fois pendant le chantier"])].map(([v,t])=>`<option value="${v}" ${String(x.retours??"we")===v?"selected":""}>${t}</option>`).join("")}</select></label>`:""}
    ${x.lieu?`<label class="dvfl w2"><span>Livraison du matériel</span><select data-dvdep="liv" data-id="${id}" ${ro}>${LIV_OPT.map(([v,t])=>`<option value="${v}" ${(x.liv||"")===v?"selected":""}>${t}</option>`).join("")}</select></label>`:""}
+   <label class="dvfl"><span>Location, levage (€ HT)</span><input type="number" min="0" step="any" inputmode="decimal" data-dvdep="loc" data-id="${id}" value="${esc(x.loc??"")}" ${ro}></label><label class="dvfl w2"><span>Quel matériel louer</span><input type="text" data-dvdep="loct" data-id="${id}" value="${esc(x.loct||"")}" placeholder="ex. nacelle 12 m, 2 jours" ${ro}></label>
    <label class="dvmet"><input type="checkbox" data-dvdep="metre" data-id="${id}" ${x.metre?"checked":""} ${ro}> Métré sur place à notre charge (1 personne)</label></div>
    ${x.lieu?`<details class="dvdepx"><summary>Corriger km, péage, temps</summary><label>Km aller<input type="number" min="0" data-dvdep="km" data-id="${id}" value="${esc(x.km??"")}" ${ro}></label><label>Péage aller (€ HT)<input type="number" min="0" data-dvdep="peage" data-id="${id}" value="${esc(x.peage??"")}" ${ro}></label><label>Route aller (h, camion)<input type="number" min="0" step="0.1" data-dvdep="h" data-id="${id}" value="${esc(x.h??"")}" ${ro}></label><label>Km depuis la Belgique<input type="number" min="0" data-dvdep="kmBe" data-id="${id}" value="${esc(x.kmBe??"")}" placeholder="${(()=>{const ll=x.lat!=null?[+x.lat,+x.lon]:DEP_LL[x.lieu];return ll?Math.round(livVol(LIV_BE,ll)*1.25)+" (estimés)":"à saisir"})()}" ${ro}></label><label>Zone d'hôtel<select data-dvdep="zone" data-id="${id}" ${ro}>${Object.entries(DEP_Z).map(([k,z])=>`<option value="${k}" ${k===(x.zone||"province")?"selected":""}>${z.n}</option>`).join("")}</select></label></details>`:""}
    <div class="dvdepr">${res}</div></div>`}
@@ -5997,7 +6026,7 @@ document.addEventListener("click",e=>{const m=e.target.closest&&e.target.closest
   if(m.dataset.dvmaj){dvMaj(m.dataset.dvmaj);return}
   if(confirm("Abandonner les modifications non mises à jour de ce devis ?")){DV_BR.delete(m.dataset.dvannul);dvBrSave();dvKeep(planRender)}});
 async function dvDepChange(t){const id=t.dataset.id,k=t.dataset.dvdep,d=dvVue(id),x={...(d.dep||{})};const dvSave=(i,p)=>{dvBr(i,p);return Promise.resolve(true)};
-  if(k==="lieu"){const l=t.value.trim();if(!l){await dvSave(id,{dep:{pers:x.pers||2}});dvKeep(planRender);return}
+  if(k==="lieu"){const l=t.value.trim();if(!l){await dvSave(id,{dep:{lieu:"",km:"",pers:x.pers||2}});dvKeep(planRender);return}
     const v=depListe(l);
     if(v)Object.assign(x,{lieu:v[0],lat:(DEP_LL[v[0]]||[])[0],lon:(DEP_LL[v[0]]||[])[1],km:v[1],peage:Math.round(v[2]*DEP_T.peageKm),h:Math.round(v[3]*DEP_T.camion*10)/10,zone:v[4],src:"liste"});
     else{Object.assign(x,{lieu:l,km:"",src:"cherche"});await dvSave(id,{dep:x});dvKeep(planRender);
@@ -6005,7 +6034,8 @@ async function dvDepChange(t){const id=t.dataset.id,k=t.dataset.dvdep,d=dvVue(id
       const y={...(dvVue(id).dep||x)};if(e)Object.assign(y,e);else Object.assign(y,{src:"saisi"});await dvSave(id,{dep:y});dvKeep(planRender);return}}
   else if(k==="metre")x.metre=t.checked;
   else if(k==="retours")x.retours=t.value;
-  else if(k==="liv")x.liv=t.value;
+  else if(k==="liv"||k==="loct")x[k]=t.value.trim();
+  else if(k==="loc")x.loc=t.value===""?"":Math.max(0,+String(t.value).replace(",",".")||0);
   else if(k==="horsDevis")x.horsDevis=t.checked;
   else{x[k]=k==="zone"?t.value:(t.value===""?"":Math.max(k==="pers"?1:0,+String(t.value).replace(",",".")||0));if(k!=="pers"&&k!=="zone")x.src="saisi"}
   await dvSave(id,{dep:x});dvKeep(planRender)}

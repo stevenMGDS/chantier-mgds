@@ -131,6 +131,16 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     614 -> 323 Ko transmis. Originaux gardés : bucket sauvegardes, signatures/originaux-2026-12-27.json (données complètes des 8 chantiers) ;
     les PV signés (PDF) n'ont pas été touchés.
 
+- **30/12/2026 (suite de la v135, CODÉE ET TESTÉE, PAS PUBLIÉE : attend « publie »)** — réponses de Steven aux propositions, plus « À préparer ».
+  - GODOT ASNIERE et GODOT CLICHY notés perdus (raison prix) dans la table devis.
+  - **Devis perdu : raison en un clic** (`data.perte {r, note, le}`, `chdPerdu`), résumé des raisons dans la liste des perdus.
+  - **Imprévus sur achats** (`alea`, `aleaP`) dans devis_reglages « tarifs », modifiables par Steven dans Réglages. **À AJOUTER À LA LIGNE `tarifs` AU MOMENT DE PUBLIER** (taux accordé par Steven, voir outil/consignes) ; un devis qui a déjà ses tarifs figés ne change pas.
+  - **Forfait minimum** : `chdJt`, ½ journée d'équipe, ou ½ journée d'une personne si pers = 1.
+  - **Versions** (Conseillé, Confort, Essentiel) = les options du devis (`o.nom`, `o.prop`) : comparées dans le PDF (`contenu.autres`), contrôlées comme la version principale ; le prix d'achat n'est jamais recopié d'une version à l'autre.
+  - Prix expliqué pour Stéphanie (`.chdw`) et case « Le client demande une remise » : oui, possible, ou accord de Steven.
+  - **Les mois à venir** (`avenirHtml`) en tête de Planning > Charge : travail signé, prochain creux, mois trop plein, poses annoncées avant la livraison, devis à relancer. Mêmes chiffres que `plCharge`.
+  - **Onglet « À préparer » de chaque chantier** (Steven : « Marine retrouve facilement ce qu'elle doit préparer, et les montants prévus, ainsi que Yannick les consommables ») : hébergement, livraison, location lus dans le chiffrage (`logiChif`, types `hotel` et `livr` ajoutés à LOGI), montants visibles du bureau seulement, alerte avant la date ; consommables de la feuille de chargement avec l'état du stock. Nouveaux champs du chiffrage `dep.loc` (€) et `dep.loct` (quoi), comptés dans les frais (`dvFraisMarge`). La section « Location, voirie, transport » a quitté Suivi.
+  - **Proposition envoyée, pas codée : une seule fiche par affaire** (rendez-vous, métré ou contrôle support, à préparer, fin de pose). Constat : la fiche de rendez-vous (`fiche.m[]`) et le métré tablette (`docs[].mt`) ne sont pas reliés. 80 fiches de métré, 26 ouvertes sur tablette, 59 feuilles de chargement, 58 PV dont 7 remplis. Attend l'avis de Steven.
 - **30/12/2026 : analyse du calcul de vente et maquettes « prix expliqué » (Stéphanie) et « Les mois à venir » (Marine), RIEN DE CODÉ, en attente de Steven.**
   Chiffres et propositions : Supabase `outil/consignes/analyse-calcul-vente-2026-12-30.md` (privé). Fiches produits pour le dossier client : sur le serveur,
   dossier MGDS/CLIENT/FOURNISSEUR, à faire lister par l'iMac d'abord (noms et tailles), puis ne copier que les fiches utiles, une seule fois.
