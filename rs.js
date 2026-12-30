@@ -32,7 +32,7 @@ async function depuisPdf(j,d){const rs={ch:{},sp:{},men:[],syn:{},sig:{},cree:to
   // fiche PDF sans menuiseries de contrôle support (ex. ancien métré passé en Support quand le chantier est devenu neuf) :
   // les lignes sont reprises comme le métré tablette (repère, libellé, cote)
   // rien dans la fiche : la liste du rendez-vous (Steven, 31/12/2026), sinon les lignes du métré PDF
-  if(!rs.men.length&&window.mtDeFiche){if(typeof PLN!=="undefined"&&PLN.devisOk==null&&window.plLoad)await plLoad();try{mtDeFiche(j.id||([...jobs].find(x=>x[1]===j)||[])[0]).forEach(p=>rs.men.push(nouv(p.r,p.d,p.cote,p.vendu)))}catch(_){}}
+  if(!rs.men.length&&window.mtDeFiche){if(typeof PLN!=="undefined"&&PLN.devisOk==null&&window.plLoad)await plLoad();try{mtDeFiche(j.id||([...jobs].find(x=>x[1]===j)||[])[0]).forEach(p=>{const m=nouv(p.r,p.d,p.cote,p.vendu);m.f=p.f;m.pv=p.v;m.four=p.four;rs.men.push(m)})}catch(_){}}
   if(!rs.men.length&&window.mtLignes){try{const{prod}=await mtLignes(j,d);prod.forEach(p=>rs.men.push(nouv(p.r,p.d,p.cote,"")))}catch(_){}}
   if(!rs.ch.client){rs.ch.client=j.clientNom||j.client||"";rs.ch.adresse=[j.adresse,j.ville].filter(Boolean).join(", ");rs.ch.commercial=j.commercial||""}
   if(!rs.ch.devis){const m=/D\d{9}\w?/.exec(j.client||"");rs.ch.devis=m?m[0]:""}
@@ -210,6 +210,23 @@ function ficheDoc(rs,j){const L=(l,v)=>v?`<tr><th>${E(l)}</th><td>${E(v)}</td></
 function imprimer(){const j=jobs.get(S.jid)||{};$r("rsprint").innerHTML=ficheDoc(S.rs,j);
   document.body.classList.add("rsprinting");const fin=()=>{document.body.classList.remove("rsprinting");removeEventListener("afterprint",fin)};addEventListener("afterprint",fin);setTimeout(()=>window.print(),50)}
 window.rsDoc=(rs,j)=>ficheDoc(rs,j||{});
+// ---------- pour docs-chantier.js : rapport de l'architecte et fiche de commande ----------
+const cx=(a,b)=>a||b?(a||"?")+" × "+(b||"?"):"";
+window.rsRapport=rs=>{const L=(rs.men||[]).map((m,i)=>{const v=m.v||{},res=[];m.fa=m.fa||{};m.fac=m.fac||{};
+    Object.entries(FA).forEach(([k,l])=>{const co=(m.fac[k]||"").split("+").filter(Boolean),mm=+m.fa[k]>0?m.fa[k]+" mm":"";if(co.length||mm)res.push(`${l} : ${k==="g"||k==="d"?"faux aplomb":"faux niveau"}${mm?" de "+mm:""}${co.length?" ("+co.map(c=>(LEG[c]||c).toLowerCase()).join(", ")+")":""}`)});
+    if(v.vr==="Non conforme")res.push("Réservation du volet roulant non conforme");if(v.rej==="Non conforme")res.push("Rejingot non conforme"+(v.rejc?", "+v.rejc+" mm relevés":"")+(v.rejr?" : "+v.rejr:""));if(v.obs)res.push(v.obs);
+    // la baie est toujours un peu plus grande que la menuiserie : on ne le signale à l'architecte que si elle est plus petite, ou de plus de 50 mm d'écart ; ce n'est pas une réserve
+    const[dl,dh]=nb(m.cote),info=[[v.bl,dl,"largeur"],[v.bh,dh,"hauteur"]].filter(([a,d])=>+a&&d&&(+a<d||+a-d>50)).map(([a,d,l])=>`${l} relevée ${a} mm pour une menuiserie prévue à ${d} mm`);
+    const vu=!!(v.bl&&v.bh),nr=res.length,etat=!vu&&!nr?"Non contrôlée":!vu?`Cotes à relever, ${nr} réserve${nr>1?"s":""}`:nr?`${nr} réserve${nr>1?"s":""}`:v.vr&&v.rej?"Conforme":"Contrôle à terminer ("+[!v.vr&&"réservation volet",!v.rej&&"rejingot"].filter(Boolean).join(", ")+")";
+    return{r:m.r||m.d||"Menuiserie "+(i+1),cote:m.cote||"",brut:cx(v.bl,v.bh),all:v.all||"",res,info,n:i+1,etat,vu,fini:vu&&!!v.vr&&!!v.rej,cr:[...new Set(Object.values(m.fac).flatMap(x=>String(x||"").split("+")).filter(c=>LEG[c]))],ph:m.ph||[]}});
+  const conf=(rs.syn||{}).conf||"",N=L.filter(x=>!x.fini),nr=L.filter(x=>x.res.length),c=rs.ch||{},avis=[];
+  if(!L.length)avis.push("Aucune menuiserie dans la fiche.");if(N.length)avis.push("Contrôle pas terminé : "+N.map(x=>`n° ${x.n} ${x.r}`).join(", ")+".");
+  if(!conf)avis.push("La conclusion est à choisir dans « Synthèse et signature ».");else if(conf==="Conforme"&&(N.length||nr.length))avis.push(`La conclusion dit « Conforme » alors que ${[N.length&&N.length+" menuiserie"+(N.length>1?"s ne sont pas contrôlées":" n'est pas contrôlée")+" en entier",nr.length&&"il y a des réserves sur "+nr.map(x=>`n° ${x.n} ${x.r}`).join(", ")].filter(Boolean).join(" et ")}.`);
+  if(!c.moe)avis.push("Le nom de l'architecte est à écrire dans « Chantier ».");const sg=(rs.sig||{}).ctrl;if(!(sg&&sg.img))avis.push("Le contrôle n'est pas signé.");
+  return{L,conf,vues:L.filter(x=>x.fini).length,prov:!!(N.length||!conf||!L.length||!(sg&&sg.img)),avis}};
+window.rsCommande=rs=>(rs.men||[]).map(m=>{const v=m.v||{},cde=v.cl&&v.chh?v.cl+" × "+v.chh:"",four=mtFour([m.four,m.d,m.info].join(" "))||m.four||((rs.sp||{}).marque==="Autre"?rs.sp.marqueA:mtFour((rs.sp||{}).marque))||"",a=nb(m.cote),ec=cde&&a.length>1&&(+v.cl!==a[0]||+v.chh!==a[1])?["Dimensions "+cde+", au devis "+m.cote]:[];
+  if(m.pv&&m.f)return{...mtLigneCmd({r:m.r,d:m.d,f:m.f,four,cote:m.cote,v:{...m.pv,"Cote de commande":cde},hab:[],fix:[]}),ec};
+  return{r:m.r||"",d:m.d||"",four,cote:m.cote||"",cde,specs:m.info?[["Au devis",m.info]]:[],manq:[...(cde?[]:["Cote de commande"]),...(m.info?[]:["coloris, sens, vitrage et options à reprendre du devis"])],rem:"",ec}});
 
 // ---------- interface ----------
 const css=`#rsov[hidden]{display:none!important}#rsov{position:fixed;inset:0;z-index:60;background:var(--bg,#f5f5f7);color:var(--ink,#1d1d1f);display:grid;grid-template-rows:auto 1fr;font-size:16px}
@@ -249,9 +266,9 @@ const css=`#rsov[hidden]{display:none!important}#rsov{position:fixed;inset:0;z-i
  #rsprint .lg{font-size:9.5px;color:#566070}#rsprint .sgs{display:flex;gap:30px;margin-top:10px}#rsprint .sg img{display:block;max-width:220px}@page{size:A4;margin:12mm}}`;
 const st=document.createElement("style");st.textContent=css;document.head.appendChild(st);
 const ov=document.createElement("div");ov.id="rsov";ov.hidden=true;ov.setAttribute("role","dialog");ov.setAttribute("aria-label","Contrôle support");
-ov.innerHTML=`<div class="mbar"><b id="rstitre">Contrôle support</b><span class="s" id="rssous"></span><span class="s" id="rsglob"></span><span class="sp"></span><span id="rsetat"></span><button type="button" id="rssv">💾 Enregistrer</button><button type="button" id="rspr">🖨️ Imprimer / PDF</button><button type="button" id="rsx">Fermer</button></div>
+ov.innerHTML=`<div class="mbar"><b id="rstitre">Contrôle support</b><span class="s" id="rssous"></span><span class="s" id="rsglob"></span><span class="sp"></span><span id="rsetat"></span><button type="button" id="rssv">💾 Enregistrer</button><button type="button" id="rsra">Rapport architecte</button><button type="button" id="rscm">Fiche de commande</button><button type="button" id="rspr">🖨️ Imprimer / PDF</button><button type="button" id="rsx">Fermer</button></div>
  <div class="corps"><nav class="liste" id="rsliste" aria-label="Parties de la fiche"></nav><div class="fiche" id="rsfiche"></div></div>`;
 document.body.appendChild(ov);const pr=document.createElement("div");pr.id="rsprint";document.body.appendChild(pr);
-$r("rsx").onclick=()=>rsClose();$r("rssv").onclick=()=>{if(S&&!ro()){S.dirty=true;save()}};$r("rspr").onclick=()=>{save();imprimer()};
+$r("rsx").onclick=()=>rsClose();$r("rssv").onclick=()=>{if(S&&!ro()){S.dirty=true;save()}};$r("rspr").onclick=()=>{save();imprimer()};$r("rsra").onclick=()=>{save();dcRapport(S.rs,jobs.get(S.jid)||{})};$r("rscm").onclick=()=>{save();dcCommande({rs:S.rs},jobs.get(S.jid)||{})};
 addEventListener("beforeunload",e=>{if(S&&S.dirty){save();e.preventDefault();e.returnValue=""}});
 })();

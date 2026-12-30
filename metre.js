@@ -234,7 +234,7 @@ function prodFiche(jid){const d=window.PLN_OK&&typeof chifOf==="function"?chifOf
   f.m.forEach((m,n)=>{const T=m.type||"",aut=T==="Autre",g=q=>aut?"":fiVal(f,m,q),nq=Math.min(60,Math.max(1,+m.q||1)),el=aut?(m.el||"Élément"):T;
     for(let c=1;c<=nq;c++){const fam=aut?(/volet|store|bso|persienne/i.test(el)?"occ":/garage/i.test(el)?"garage":/portail|portillon/i.test(el)?"portail":/v[ée]randa|pergola/i.test(el)?"veranda":"fen"):T==="Porte d'entrée"?"porte":"fen";
       const p=newProd((m.piece||el)+(nq>1?` ${c}/${nq}`:""),[el,m.ob==="Oscillo-battant"?"oscillo-battant":"",m.four||gam].filter(Boolean).join(", "),fam,m.L&&m.H?m.L+" × "+m.H:""),v={},put=(a,b)=>{if(b!==""&&b!=null)v[a]=b};
-      p.fid=m.id||"";p.fg=1;p.pdf=1;p.v2=1;
+      p.fid=m.id||"";p.four=m.four||gam;p.fg=1;p.pdf=1;p.v2=1;
       const col=[g("ci"),g("ce")],vant=(/(\d) vanta/.exec(T)||[])[1],matt=/internorm/i.test(gam)?"":/technal|k-?line|keller/i.test(gam)?"Alu":"";
       const colr=col[0]&&col[1]&&!col.includes("Autre")?col[0]===col[1]?col[0]:col.join(" / "):"";
       if(fam==="fen"&&!aut){put("Type",T.startsWith("Porte-fenêtre")?"Porte-fenêtre":T.startsWith("Fenêtre")?"Fenêtre":T);put("Vantaux",vant?+vant:T==="Fixe"?1:"");put("Matière",matt);put("Coloris int. / ext.",colr);
@@ -250,6 +250,18 @@ function prodFiche(jid){const d=window.PLN_OK&&typeof chifOf==="function"?chifOf
         occ&&occ!=="Aucune"&&occ.toLowerCase()+(g("man")?" "+g("man").toLowerCase():"")+(m.cm?" à "+m.cm.toLowerCase():""),g("pose")&&g("pose").toLowerCase(),hab.length&&"habillages : "+hab.join(", ")].filter(Boolean).join(", ");
       if(m.note)p.vnote=m.note;out.push(p)}});return out}
 window.mtDeFiche=prodFiche;
+// ---------- ce qu'il faut commander, produit par produit (docs-chantier.js) ----------
+const FOUR=[[/technal/i,"Technal"],[/k-?line/i,"K-Line"],[/keller/i,"Keller"],[/internorm/i,"Internorm"],[/r[ée]veau/i,"Réveau"],[/bel'?m\b/i,"Bel'm"],[/pirnar/i,"Pirnar"],[/h[öo]rmann/i,"Hörmann"],[/atlantem/i,"Atlantem"],[/bubendorff/i,"Bubendorff"],[/profalux/i,"Profalux"],[/franciaflex/i,"Franciaflex"],[/\broma\b/i,"Roma"]];
+window.mtFour=t=>(FOUR.find(x=>x[0].test(t||""))||[])[1]||"";
+// relevés de chantier utiles au métré ou à la pose, pas au fabricant : ils ne partent pas sur la fiche de commande
+const PASCMD=/^(Support \(maç|Épaisseur du dormant|Épaisseur du bâti|Tableau [LH]$|Hors tout|Hauteur d'allège|Sol |Épaisseur du futur|Rejingot|Alimentation élec|Arrivée élec|Dépose$|Hauteur du seuil fini|Prise élec|Ancienne)/;
+window.mtLigneCmd=p=>{const v=p.v||{},q={...p,v},cs=fields(q).filter(c=>c.t!=="cmd"&&!((p.f==="fen"||p.f==="porte"||p.f==="occ")&&PASCMD.test(c.l))),val=c=>{const x=v[c.l];return(Array.isArray(x)?x.join(", "):String(x))+(c.t==="mm"?" mm":"")+(v[c.l+" (autre)"]?" "+v[c.l+" (autre)"]:"")},nul=c=>c.t==="mm"&&+v[c.l]===0||/^(Non|Aucune?|Sans objet)$/.test(v[c.l]);
+  const cote=p.f==="fen"||p.f==="porte",cde=v["Cote de commande"]||"",tab=p.f==="occ"&&v["Largeur entre tableaux"]&&v["Hauteur de tableau"]?"Tableau "+v["Largeur entre tableaux"]+" × "+v["Hauteur de tableau"]:"",hab=habRes(p.hab),fx=!["fen","porte"].includes(p.f)&&fixRes(p.fix);
+  return{r:p.r||"",d:p.d||FAM[p.f].n,four:mtFour(p.four)||p.four||mtFour(p.d+" "+(v["Gamme / fabricant"]||"")+" "+(v["Modèle"]||"")),cote:p.cote||"",cde:cde||(cote?"":tab||"voir détail"),
+    specs:[...cs.filter(c=>fait(q,c)&&!nul(c)&&!(tab&&c.t==="tri")).map(c=>[c.l.replace(/ \((vue int\.|doublage|RAL|si besoin)\)/,(m,x)=>x==="vue int."?" (vue de l'intérieur)":""),val(c)]),...(hab?[["Habillages",hab]]:[]),...(fx?[["Fixations",fx]]:[])],
+    manq:[...(cote&&!cde?["Cote de commande"]:[]),...cs.filter(c=>!c.opt&&!fait(q,c)&&!(c.t==="mm"&&v[c.l]!==undefined&&v[c.l]!=="")).map(c=>c.l)],rem:v.rem||"",ec:[]}};
+window.mtCommande=mt0=>{const mt=JSON.parse(JSON.stringify(mt0||{prod:[]}));try{if(mt.gen)genApply(mt)}catch(_){}const X=ecarts(mt);
+  return(mt.prod||[]).map(p=>{const l=mtLigneCmd(p),e=X.find(x=>x.r===p.r&&x.d===p.d);l.ec=e?e.items.map(i=>`${i.l} ${i.ap}${i.av?", au devis "+i.av:""}`):[];return l})};
 // deux temps pour un produit repris de la fiche : ce qui est vendu (à confirmer), puis ce que le devis ne sait pas
 const connu=(p,c)=>!!p.v2&&!!p.conf&&p.conf!=="change"&&p.devis&&p.devis.v[c.l]!==undefined;
 // lignes d'un métré PDF (aussi pour le contrôle support d'un chantier passé en neuf, rs.js)
@@ -829,10 +841,10 @@ const css=`#mtov[hidden]{display:none!important}#mtov{position:fixed;inset:0;z-i
  #mtprint .cw{margin-top:6px;width:80%}#mtprint header b{white-space:nowrap}@page{size:A4;margin:12mm}}`;
 const st=document.createElement("style");st.textContent=css;document.head.appendChild(st);
 const ov=document.createElement("div");ov.id="mtov";ov.hidden=true;ov.setAttribute("role","dialog");ov.setAttribute("aria-label","Métré sur tablette");
-ov.innerHTML=`<div class="mbar"><b id="mttitre">Métré</b><span class="s" id="mtsous"></span><span class="s" id="mtglob"></span><span class="sp"></span><label>Jeu de pose<input id="mtjc" inputmode="numeric" aria-label="Jeu de pose par côté en mm"> mm / côté</label><label><input id="mtjt" inputmode="numeric" aria-label="Jeu de pose en tête en mm"> mm en tête</label><span id="mtetat"></span><button type="button" id="mtdvb" aria-pressed="false" hidden>📄 Devis</button><button type="button" id="mtsv">💾 Enregistrer</button><button type="button" id="mtpr">🖨️ Imprimer / PDF</button><button type="button" id="mtx">Fermer</button></div>
+ov.innerHTML=`<div class="mbar"><b id="mttitre">Métré</b><span class="s" id="mtsous"></span><span class="s" id="mtglob"></span><span class="sp"></span><label>Jeu de pose<input id="mtjc" inputmode="numeric" aria-label="Jeu de pose par côté en mm"> mm / côté</label><label><input id="mtjt" inputmode="numeric" aria-label="Jeu de pose en tête en mm"> mm en tête</label><span id="mtetat"></span><button type="button" id="mtdvb" aria-pressed="false" hidden>📄 Devis</button><button type="button" id="mtsv">💾 Enregistrer</button><button type="button" id="mtcm">Fiche de commande</button><button type="button" id="mtpr">🖨️ Imprimer / PDF</button><button type="button" id="mtx">Fermer</button></div>
  <div class="corps"><div class="dv" id="mtdv"><div class="dvbar" id="mtdvbar"></div><div class="dvpages" id="mtdvp"></div></div><div class="dvpoig" id="mtdvh" role="separator" aria-label="Largeur du devis"></div><nav class="liste" id="mtliste" aria-label="Produits"></nav><div class="fiche" id="mtfiche"></div></div>`;
 document.body.appendChild(ov);const pr=document.createElement("div");pr.id="mtprint";document.body.appendChild(pr);
-$m("mtx").onclick=()=>mtClose();$m("mtdvb").onclick=()=>dvBascule();dvPoignee();$m("mtsv").onclick=()=>mtSaveNow();$m("mtpr").onclick=()=>{save();imprimer()};
+$m("mtx").onclick=()=>mtClose();$m("mtdvb").onclick=()=>dvBascule();dvPoignee();$m("mtsv").onclick=()=>mtSaveNow();$m("mtpr").onclick=()=>{save();imprimer()};$m("mtcm").onclick=()=>{save();dcCommande({mt:S.mt},jobs.get(S.jid)||{})};
 [["mtjc","c"],["mtjt","t"]].forEach(([id,k])=>{$m(id).oninput=e=>{if(ro())return;S.mt.jeu[k]=+e.target.value.replace(/\D/g,"")||0;sched()};$m(id).onchange=()=>redraw()});
 addEventListener("beforeunload",e=>{if(S&&S.dirty){save();e.preventDefault();e.returnValue=""}});
 })();
