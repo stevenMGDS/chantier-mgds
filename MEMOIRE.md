@@ -131,6 +131,11 @@ index.html (sauf poseurs.html?embed=1, le planning intégré à l'onglet Plannin
     614 -> 323 Ko transmis. Originaux gardés : bucket sauvegardes, signatures/originaux-2026-12-27.json (données complètes des 8 chantiers) ;
     les PV signés (PDF) n'ont pas été touchés.
 
+- **31/12/2026 (suite de la v135, CODÉE ET TESTÉE, PAS PUBLIÉE) : fiche unique, étape 1, fenêtres et portes.** Ordre validé par Steven : fenêtres et portes, volets et stores, portes de garage et portails, pergolas et vérandas (pergola séparée de la véranda).
+  - Un nouveau métré reprend la liste du rendez-vous (`prodFiche` / `mtDeFiche` dans metre.js, depuis `devis.data.fiche.m`), une ligne par pièce si la quantité dépasse 1 ; sinon les lignes du métré PDF comme avant. Le contrôle support vide la reprend aussi (rs.js).
+  - Produit repris = `p.v2` : bandeau « Vendu au client » (`p.vendu`, `p.vnote`), réponse `p.conf` (oui / change), les champs déjà vendus sont cachés, les facultatifs rangés dans « Si besoin », nouveau champ « Support (maçonnerie) », bouton « Suivant ». Une valeur ambiguë n'est jamais devinée (radio sans marque, ouverture extérieure, coloris « Autre »). Les anciens métrés gardent leur affichage.
+  - **Fournisseurs (Steven, 31/12)** : pergola et véranda Technal ; porte de garage Hörmann ; porte d'entrée Bel'm, Technal, K-Line et Pirnar (écrit « pirnard ») ; portail Atlantem (écrit « Atlentem »).
+  - Suite : volets et stores dans la fiche de rendez-vous, puis « à préparer » par produit, puis fin de pose.
 - **30/12/2026 (suite de la v135, CODÉE ET TESTÉE, PAS PUBLIÉE : attend « publie »)** — réponses de Steven aux propositions, plus « À préparer ».
   - GODOT ASNIERE et GODOT CLICHY notés perdus (raison prix) dans la table devis.
   - **Devis perdu : raison en un clic** (`data.perte {r, note, le}`, `chdPerdu`), résumé des raisons dans la liste des perdus.

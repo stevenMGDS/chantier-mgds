@@ -31,6 +31,8 @@ async function depuisPdf(j,d){const rs={ch:{},sp:{},men:[],syn:{},sig:{},cree:to
       rs.men.push(nouv(rep,des,F["dimdevis_"+n]||"",F["rem_info_"+n]||""))}}catch(_){}
   // fiche PDF sans menuiseries de contrôle support (ex. ancien métré passé en Support quand le chantier est devenu neuf) :
   // les lignes sont reprises comme le métré tablette (repère, libellé, cote)
+  // rien dans la fiche : la liste du rendez-vous (Steven, 31/12/2026), sinon les lignes du métré PDF
+  if(!rs.men.length&&window.mtDeFiche){if(typeof PLN!=="undefined"&&PLN.devisOk==null&&window.plLoad)await plLoad();try{mtDeFiche(j.id||([...jobs].find(x=>x[1]===j)||[])[0]).forEach(p=>rs.men.push(nouv(p.r,p.d,p.cote,p.vendu)))}catch(_){}}
   if(!rs.men.length&&window.mtLignes){try{const{prod}=await mtLignes(j,d);prod.forEach(p=>rs.men.push(nouv(p.r,p.d,p.cote,"")))}catch(_){}}
   if(!rs.ch.client){rs.ch.client=j.clientNom||j.client||"";rs.ch.adresse=[j.adresse,j.ville].filter(Boolean).join(", ");rs.ch.commercial=j.commercial||""}
   if(!rs.ch.devis){const m=/D\d{9}\w?/.exec(j.client||"");rs.ch.devis=m?m[0]:""}

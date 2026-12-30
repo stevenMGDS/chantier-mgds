@@ -14,13 +14,14 @@ const futur=v=>/Futur|Chape/.test(v["Sol intérieur"]||"");
 const SEUIL=()=>[C("Seuil",["Standard","Extra-plat PMR","Encastré","Sur rejingot"]),C("Sol intérieur",["Fini (existant)","Futur carrelage / parquet","Chape à venir"]),
   M("Épaisseur du futur sol",{w:futur}),C("Sol à déduire de la hauteur",["Oui","Non"],{w:futur}),C("Rejingot / appui extérieur",["Existant","À créer","Aucun"]),
   C("Habillage du seuil",["Aucun","Cornière","Plat","Tôle pliée"],{opt:1}),M("Hauteur du seuil fini",{opt:1})];
+const SUP=()=>C("Support (maçonnerie)",["Bon","À reprendre"],{opt:1,vu:1});
 const porteF=v=>/Porte-fenêtre|Coulissant/.test(v["Type"]||"");
 const tv=v=>v["Type de volet roulant"]||"",vr=v=>v["Produit"]==="Volet roulant",kit=v=>vr(v)&&/^Kit/.test(tv(v)),bat=v=>/battant|Persienne/.test(v["Produit"]||""),
   zip=v=>/zip/.test(v["Produit"]||""),bso=v=>v["Produit"]==="BSO",banne=v=>v["Produit"]==="Store banne";
 const FAM={
  fen:{n:"Fenêtres et portes-fenêtres",g:[
   ["Produit",[C("Type",["Fenêtre","Porte-fenêtre","Coulissant","Fixe","Soufflet"]),C("Matière",["PVC","PVC/alu","Alu","Bois"]),N("Vantaux"),C("Sens (vue int.)",["TD","TG","Fixe"]),T("Coloris int. / ext.")]],
-  ["Pose",[C("Type de pose",["Neuf applique","Réno","Dépose totale","Tunnel"]),M("Épaisseur du dormant existant",{opt:1}),M("Épaisseur d'isolation (doublage)")]],
+  ["Pose",[SUP(),C("Type de pose",["Neuf applique","Réno","Dépose totale","Tunnel"]),M("Épaisseur du dormant existant",{opt:1}),M("Épaisseur d'isolation (doublage)")]],
   ["Dimensions",[M("Tableau L"),M("Tableau H"),M("Hors tout L",{opt:1}),M("Hors tout H",{opt:1}),M("Hauteur d'allège",{opt:1,w:v=>!porteF(v)}),CMD]],
   ["Seuil et sol",SEUIL(),porteF],
   ["Vitrage et options",[C("Vitrage",["Double","Triple","Feuilleté","Phonique","Granité"]),C("Petits bois",["Non","Incorporés","Collés"],{opt:1}),C("Appui",["Appui existant","Appui alu","Bavette"],{opt:1,w:v=>!porteF(v)}),C("Ventilation",["Aucune","Grille"]),C("Occultation",["Aucune","Volet roulant","Store zip","BSO"],{opt:1})]],
@@ -29,7 +30,7 @@ const FAM={
     C("Alimentation électrique",["Présente à gauche","Présente à droite","À créer","Sans objet"],{w:v=>!/Sangle|Treuil/.test(v["Manœuvre"]||"")}),T("Coloris du tablier")],v=>v["Occultation"]==="Volet roulant"]]},
  porte:{n:"Porte d'entrée",g:[
   ["Produit",[C("Matière",["Alu","PVC","PVC/alu","Bois","Acier"]),T("Modèle",{opt:1}),T("Coloris int. / ext. (RAL)"),C("Sens d'ouverture (vue int.)",["Tirant droit","Tirant gauche","Poussant droit","Poussant gauche"],{h:"Tirant : ouvre vers l'intérieur (à la française). Poussant : vers l'extérieur (à l'anglaise)."}),C("Porte tiercée",["Non","Oui"],{opt:1}),N("Vantaux"),C("Vitrage",["Sans","Double","Triple","Feuilleté","Granité"],{opt:1})]],
-  ["Pose et dimensions",[C("Dormant",["Réno + habillages","Neuf"]),M("Épaisseur d'isolation (doublage)",{opt:1}),M("Tableau L"),M("Tableau H"),M("Hors tout L",{opt:1}),M("Hors tout H",{opt:1}),M("Épaisseur du bâti existant",{opt:1}),M("Largeur du vantail principal",{opt:1}),CMD]],
+  ["Pose et dimensions",[SUP(),C("Dormant",["Réno + habillages","Neuf"]),M("Épaisseur d'isolation (doublage)",{opt:1}),M("Tableau L"),M("Tableau H"),M("Hors tout L",{opt:1}),M("Hors tout H",{opt:1}),M("Épaisseur du bâti existant",{opt:1}),M("Largeur du vantail principal",{opt:1}),CMD]],
   ["Seuil et sol",SEUIL()],["Imposte",[C("Imposte / fixe latéral",["Aucun","Rectangulaire","Cintre","Plein cintre"])]],
   ["Quincaillerie",[C("Serrure",["3 points","5 points","Automatique","Connectée"]),C("Tirage",["Béquille","Barre de tirage"],{opt:1}),MU("Options",["Ferme-porte","Gâche électrique","Judas","Boîte aux lettres"],{opt:1}),T("Arrivée électrique",{opt:1})]]]},
  garage:{n:"Porte de garage",g:[
@@ -130,7 +131,7 @@ const ro=()=>!(canWrite||canFill);
 const grps=p=>FAM[p.f].g.filter(g=>!g[2]||g[2](p.v)).map(g=>[g[0],g[1].filter(c=>!c.w||c.w(p.v))]);
 const fields=p=>grps(p).flatMap(g=>g[1]);
 const fait=(p,c)=>{const v=p.v[c.l];return Array.isArray(v)?v.length>0:v!==undefined&&v!==""&&v!==0};
-const prog=p=>{const cs=fields(p).filter(c=>!c.opt);let a=cs.filter(c=>fait(p,c)).length,b=cs.length;
+const prog=p=>{const cs=fields(p).filter(c=>!c.opt);let a=cs.filter(c=>fait(p,c)).length,b=cs.length;if(p.v2){b++;if(p.conf)a++}
   if(ETF.includes(p.f)){b+=3;a+=(p.et.comp?1:0)+(p.et.silE?1:0)+(p.et.silI?1:0);p.hab.forEach(h=>{b++;if(h.pos&&h.p&&(h.c||h.p==="Fourni menuiserie"))a++})}
   return[a,b]};
 // en rénovation Yannick relève souvent le hors tout et laisse le tableau à 0 : le hors tout sert alors aux longueurs (17/12/2026)
@@ -172,7 +173,7 @@ const fixRes=F=>(F||[]).filter(v=>v.t).map(v=>fixLab(v)+(v.q?" × "+v.q:"")).joi
 
 // ---------- enregistrement ----------
 function docOf(){const j=jobs.get(S.jid);return j&&(j.docs||[]).find(d=>d.id===S.did)}
-function sched(){if(ro())return;S.dirty=true;$m("mtetat").textContent="Modifications non enregistrées…";clearTimeout(S.t);S.t=setTimeout(save,1500)}
+function sched(){if(!S||ro())return;S.dirty=true;$m("mtetat").textContent="Modifications non enregistrées…";clearTimeout(S.t);S.t=setTimeout(save,1500)}
 // 26/11/2026 (Yannick : « plus de touche enregistrer, les cases s'effacent ») : une saisie faite pendant un enregistrement
 // en cours n'était jamais envoyée (l'enregistrement suivant s'arrêtait) ; elle est maintenant renvoyée juste après. Chaque
 // enregistrement porte l'heure (maj) : la base garde toujours le métré le plus récent, même si une autre écriture de la fiche
@@ -225,13 +226,40 @@ async function completePdf(){if(!S||ro())return;const j=jobs.get(S.jid);if(!j)re
     p.src=p.src||{};for(const[k2,v]of Object.entries(q.v)){if(p.v[k2]===undefined||p.v[k2]===""){p.v[k2]=v;p.src[k2]=v;n++}}
     p.devis={...q.devis,v:{...(p.devis&&p.devis.v||{}),...(q.devis&&q.devis.v||{})}}});
   sched();draw();if(n)toast(n+" informations reprises du métré PDF (coloris, vitrage, allège…) : à vérifier")}
+// ---------- la liste du rendez-vous reprise telle quelle (Steven, 31/12/2026 : une seule fiche par affaire, personne ne ressaisit) ----------
+// devis.data.fiche.m → produits du métré : ce qui est vendu est rempli, le reste est demandé à Yannick. Une valeur ambiguë n'est jamais
+// devinée (radio sans marque, porte qui ouvre vers l'extérieur, coloris « Autre ») : elle reste à choisir et se lit dans « Vendu au client ».
+function prodFiche(jid){const d=window.PLN_OK&&typeof chifOf==="function"?chifOf(jid):null;if(!d||!d.fiche||!(d.fiche.m||[]).length)return[];
+  const f=fiDe(d),{L,k}=chfOpts(d),gam=(L[k]||{}).g||"",out=[];
+  f.m.forEach((m,n)=>{const T=m.type||"",aut=T==="Autre",g=q=>aut?"":fiVal(f,m,q),nq=Math.min(60,Math.max(1,+m.q||1)),el=aut?(m.el||"Élément"):T;
+    for(let c=1;c<=nq;c++){const fam=aut?(/volet|store|bso|persienne/i.test(el)?"occ":/garage/i.test(el)?"garage":/portail|portillon/i.test(el)?"portail":/v[ée]randa|pergola/i.test(el)?"veranda":"fen"):T==="Porte d'entrée"?"porte":"fen";
+      const p=newProd((m.piece||el)+(nq>1?` ${c}/${nq}`:""),[el,m.ob==="Oscillo-battant"?"oscillo-battant":"",m.four||gam].filter(Boolean).join(", "),fam,m.L&&m.H?m.L+" × "+m.H:""),v={},put=(a,b)=>{if(b!==""&&b!=null)v[a]=b};
+      p.fid=m.id||"";p.fg=1;p.pdf=1;p.v2=1;
+      const col=[g("ci"),g("ce")],vant=(/(\d) vanta/.exec(T)||[])[1],matt=/internorm/i.test(gam)?"":/technal|k-?line|keller/i.test(gam)?"Alu":"";
+      const colr=col[0]&&col[1]&&!col.includes("Autre")?col[0]===col[1]?col[0]:col.join(" / "):"";
+      if(fam==="fen"&&!aut){put("Type",T.startsWith("Porte-fenêtre")?"Porte-fenêtre":T.startsWith("Fenêtre")?"Fenêtre":T);put("Vantaux",vant?+vant:T==="Fixe"?1:"");put("Matière",matt);put("Coloris int. / ext.",colr);
+        put("Sens (vue int.)",T==="Fixe"?"Fixe":m.vers==="Extérieure"?"":{"Tirant droit":"TD","Tirant gauche":"TG"}[m.sens]||m.sens||"");put("Type de pose",{"Applique":"Neuf applique","Rénovation":"Réno"}[g("pose")]||g("pose"));
+        put("Ventilation",g("vent")==="À vérifier"?"":g("vent"));put("Occultation",g("occ")==="Battants"?"Volets battants":g("occ"));put("Petits bois",m.pb||"Non")}
+      if(fam==="porte"){put("Matière",matt);put("Coloris int. / ext. (RAL)",colr);put("Sens d'ouverture (vue int.)",m.vers==="Extérieure"?"":m.sens||"");put("Dormant",g("pose")==="Rénovation"?"Réno + habillages":g("pose")?"Neuf":"")}
+      if(!aut){put("Vitrage",g("vitrage"));put("Hauteur d'allège",m.al);const ta=g("tapee");put("Épaisseur d'isolation (doublage)",ta==="Sans"?"0":/^\d+$/.test(ta)?ta:"");
+        if(m.seuil)put("Seuil",/encastr/i.test(m.seuil)?"Encastré":/pmr|plat/i.test(m.seuil)?"Extra-plat PMR":/rejingot/i.test(m.seuil)?"Sur rejingot":/standard/i.test(m.seuil)?"Standard":m.seuil);
+        if(v["Occultation"]==="Volet roulant"){put("Manœuvre",{"Solaire":"Solaire","Filaire":"Moteur filaire"}[g("man")]||"");put("Côté de manœuvre (vue int.)",m.cm)}}
+      p.v=v;p.src={...v};p.devis={f:p.f,d:p.d,cote:p.cote,v:Object.fromEntries([...K_DEVIS,"Type de pose","Dormant","Ventilation","Seuil","Petits bois","Côté de manœuvre (vue int.)"].filter(q=>v[q]!==undefined).map(q=>[q,v[q]]))};
+      const occ=g("occ"),hab=[["hi","int."],["he","ext."]].filter(([q])=>g(q)&&g(q)!=="Aucun").map(([q,l])=>g(q).toLowerCase()+" "+l);
+      p.vendu=[el+(m.ob?" "+m.ob.toLowerCase():""),m.four||gam,p.cote,col.some(Boolean)?col.map((x,q)=>(x==="Autre"?"coloris à préciser":(x||"coloris à préciser").toLowerCase())+(q?" dehors":" dedans")).join(", "):"",m.sens&&m.sens.toLowerCase()+(m.vers?", ouverture "+m.vers.toLowerCase():""),g("vitrage")&&"vitrage "+g("vitrage").toLowerCase(),m.seuil&&"seuil "+String(m.seuil).toLowerCase(),
+        occ&&occ!=="Aucune"&&occ.toLowerCase()+(g("man")?" "+g("man").toLowerCase():"")+(m.cm?" à "+m.cm.toLowerCase():""),g("pose")&&g("pose").toLowerCase(),hab.length&&"habillages : "+hab.join(", ")].filter(Boolean).join(", ");
+      if(m.note)p.vnote=m.note;out.push(p)}});return out}
+window.mtDeFiche=prodFiche;
+// deux temps pour un produit repris de la fiche : ce qui est vendu (à confirmer), puis ce que le devis ne sait pas
+const connu=(p,c)=>!!p.v2&&!!p.conf&&p.conf!=="change"&&p.devis&&p.devis.v[c.l]!==undefined;
 // lignes d'un métré PDF (aussi pour le contrôle support d'un chantier passé en neuf, rs.js)
 window.mtLignes=(j,d)=>lignesPdf(j,d);
 window.mtNew=async jid=>{const j=jobs.get(jid);if(!j)return;
-  const{prod,jeu}=await lignesPdf(j);prod.forEach(p=>p.pdf=1);
+  if(typeof PLN!=="undefined"&&PLN.devisOk==null&&window.plLoad)await plLoad();
+  const F=prodFiche(jid),{prod,jeu}=F.length?{prod:F,jeu:null}:await lignesPdf(j);prod.forEach(p=>p.pdf=1);
   const doc={id:"mt-"+Math.random().toString(36).slice(2,12),type:"Métré",name:"Métré tablette",at:today(),by:me||"",size:0,traite:true,mt:{jeu:jeu||{c:5,t:5},prod,cree:today()},rempli:{le:today(),reste:1,total:1}};
   try{await db.doc("chantiers/"+jid).update({docs:[...(j.docs||[]),doc]});j.docs=[...(j.docs||[]),doc];mtOpen(jid,doc.id);
-    toast(prod.length?prod.length+" produit"+(prod.length>1?"s repris":" repris")+" du métré PDF":"Métré créé : ajoutez les produits")}
+    toast(prod.length?prod.length+" produit"+(prod.length>1?"s repris":" repris")+(F.length?" du rendez-vous":" du métré PDF"):"Métré créé : ajoutez les produits")}
   catch(_){toast("Création impossible : vérifiez la connexion ou vos droits.")}};
 
 // ---------- ouverture ----------
@@ -263,19 +291,26 @@ function draw(){if(S.mt.gen)genApply();liste();const f=$m("mtfiche");f.innerHTML
   if(S.cur===-3){const E=ecarts(S.mt);f.innerHTML=`<div class="ftete"><h2>Écarts avec le devis</h2></div><p class="sub">Tout ce que le métré change par rapport au devis : à reporter sur la commande avant de valider l'ARC. Toute différence de dimension entre la cote du devis et la cote de commande est signalée, même d'un millimètre.</p>${E.length?`<div class="mtlire">${ecartsHtml(E,"")}</div>`:`<p class="sub">Aucun écart pour l'instant.</p>`}`;return}
   if(S.cur===-4){general(f);return}
   if(S.cur===-1){recap(f);return}if(S.cur===-2||!S.mt.prod[S.cur]){ajout(f);return}
-  const p=S.mt.prod[S.cur];
+  const p=S.mt.prod[S.cur],simple=!!p.v2;
+  if(simple){const h=document.createElement("div");h.className="ftete simple";h.innerHTML=`<h2>${esc2(p.r||"Repère à saisir")}</h2><span class="sub">produit ${S.cur+1} sur ${S.mt.prod.length}</span>`;f.appendChild(h);
+    const v=document.createElement("section");v.className="vendu"+(p.conf?"":" vide");v.innerHTML=`<b>Vendu au client</b><p>${esc2(p.vendu||p.d)}</p>${p.vnote?`<p><b>À savoir :</b> ${esc2(p.vnote)}</p>`:""}<div class="seg" role="group" aria-label="Est-ce toujours bon ?"><span>Est-ce toujours bon ?</span>${[["oui","Oui, conforme"],["change","Quelque chose change"]].map(([k,l])=>`<button type="button" data-conf="${k}" aria-pressed="${p.conf===k}">${l}</button>`).join("")}</div>`;
+    v.querySelectorAll("[data-conf]").forEach(b=>b.onclick=()=>{if(ro())return;p.conf=b.dataset.conf;sched();draw()});f.appendChild(v)}
   const t=document.createElement("div");t.className="ftete";
   t.innerHTML=`<label class="ch"><span>Repère</span><input type="text" data-x="r" value="${esc2(p.r)}"></label><label class="ch"><span>Désignation</span><input type="text" data-x="d" value="${esc2(p.d)}"></label><label class="ch"><span>Famille</span><select class="sel" data-x="f">${Object.entries(FAM).map(([k,F])=>`<option value="${k}" ${k===p.f?"selected":""}>${esc2(F.n)}</option>`).join("")}</select></label><label class="ch"><span>Cote devis</span><input type="text" data-x="cote" value="${esc2(p.cote)}"></label>`;
-  t.querySelectorAll("[data-x]").forEach(e=>{const k=e.dataset.x;e.oninput=e.onchange=()=>{p[k]=e.value;sched();if(k==="f")draw();else liste()}});f.appendChild(t);
+  t.querySelectorAll("[data-x]").forEach(e=>{const k=e.dataset.x;e.oninput=e.onchange=()=>{p[k]=e.value;sched();if(k==="f")draw();else liste()}});
+  if(simple){if(p.conf==="change"){const x=document.createElement("details");x.className="grp";x.innerHTML="<summary>Repère, désignation, famille</summary>";x.appendChild(t);f.appendChild(x)}}else f.appendChild(t);
   {const E=ecarts({prod:[p]});if(E.length){const b=document.createElement("div");b.className="alerte";b.innerHTML="<b>Différent du devis :</b> "+E[0].items.map(i=>esc2(i.l)+" : "+esc2(i.av)+" → <b>"+esc2(i.ap)+"</b>").join(" · ");f.appendChild(b)}}
-  grps(p).forEach(([titre,cs])=>{const g=document.createElement("section");g.className="grp";g.innerHTML=`<h3>${esc2(titre)}</h3>`;const d=document.createElement("div");d.className="champs";cs.forEach(c=>d.appendChild(champ(p,c)));g.appendChild(d);f.appendChild(g)});
+  const bes=[];
+  grps(p).forEach(([titre,cs0])=>{const cs=simple?cs0.filter(c=>{if(!p.conf&&p.devis.v[c.l]!==undefined||connu(p,c)&&JSON.stringify(p.v[c.l])===JSON.stringify(p.devis.v[c.l]))return false;if(c.opt&&!c.vu&&!fait(p,c)){bes.push(c);return false}return true}):cs0;if(!cs.length)return;const g=document.createElement("section");g.className="grp";g.innerHTML=`<h3>${esc2(titre)}</h3>`;const d=document.createElement("div");d.className="champs";cs.forEach(c=>d.appendChild(champ(p,c)));g.appendChild(d);f.appendChild(g)});
+  if(bes.length){const x=document.createElement("details");x.className="grp";x.open=S.bes===p.k;x.ontoggle=()=>{S.bes=x.open?p.k:null};x.innerHTML=`<summary>Si besoin : ${esc2(bes.slice(0,4).map(c=>c.l.toLowerCase()).join(", "))}${bes.length>4?"…":""}</summary>`;const d=document.createElement("div");d.className="champs";bes.forEach(c=>d.appendChild(champ(p,c)));x.appendChild(d);f.appendChild(x)}
   if(ETF.includes(p.f)){f.appendChild(habBloc(p));f.appendChild(coupeBloc(p));f.appendChild(etBloc(p))}
   f.appendChild(fixBloc(p));if(!ETF.includes(p.f))f.appendChild(coupeBloc(p));
   f.appendChild(photoBloc(p));
+  if(simple){const P=S.mt.prod,nx=P.findIndex((q,k)=>k>S.cur&&prog(q)[0]<prog(q)[1]),b=document.createElement("button");b.type="button";b.className="b1 suite";const k=nx>=0?nx:-3;b.textContent=k===-3?"Voir les écarts avec le devis":"Suivant : "+(P[k].r||P[k].d);b.onclick=()=>{S.cur=k;draw();$m("mtfiche").scrollTop=0};f.appendChild(b)}
   if(!ro()){const z=document.createElement("div");z.className="acts";z.innerHTML=`<button type="button" class="b2" data-a="dup">Dupliquer ce produit</button><button type="button" class="b2 rouge" data-a="del">Supprimer ce produit</button>`;
     z.querySelector('[data-a="dup"]').onclick=()=>{const c=JSON.parse(JSON.stringify(p));c.k=Math.random().toString(36).slice(2,9);c.ann=[];c.ph=[];c.r=p.r+" (copie)";S.mt.prod.splice(S.cur+1,0,c);S.cur++;sched();draw();$m("mtfiche").scrollTop=0};
     z.querySelector('[data-a="del"]').onclick=()=>{if(!confirm("Supprimer « "+(p.r||p.d)+" » du métré ?"))return;if(!p.ajout)(S.mt.retires=S.mt.retires||[]).push({r:p.r,d:p.d,cote:p.cote,le:today()});S.mt.prod.splice(S.cur,1);S.cur=Math.min(S.cur,S.mt.prod.length-1);if(S.cur<0)S.cur=-2;sched();draw()};f.appendChild(z)}}
-function champ(p,c){const w=document.createElement("div");w.className="ch"+(c.t==="t"&&/^Accès|Façade|Pignons/.test(c.l)?" large":"")+(!c.opt&&!fait(p,c)?" vide":"");w.innerHTML=`<span>${esc2(c.l)}${c.opt?' <small>(si besoin)</small>':""}</span>${c.h?`<small class="sub">${esc2(c.h)}</small>`:""}`;
+function champ(p,c){const w=document.createElement("div");w.className="ch"+(c.t==="t"&&/^Accès|Façade|Pignons/.test(c.l)?" large":"")+(!c.opt&&!fait(p,c)?" vide":"");w.innerHTML=`<span>${esc2(c.l)}${c.opt&&!c.vu?' <small>(si besoin)</small>':""}</span>${c.h?`<small class="sub">${esc2(c.h)}</small>`:""}`;
   const set=v=>{p.v[c.l]=v;if(p.src)delete p.src[c.l];w.classList.remove("prop");sched();liste()};
   if(c.t==="mm"){const d=document.createElement("div");d.className="mm";const i=document.createElement("input");i.type="text";i.inputMode="numeric";i.value=p.v[c.l]||"";i.setAttribute("aria-label",c.l);
     i.oninput=()=>{set(i.value.replace(/\D/g,""));i.value=p.v[c.l];w.classList.toggle("vide",!c.opt&&!i.value)};i.onchange=()=>redraw();d.append(i,Object.assign(document.createElement("em"),{textContent:"mm"}));w.appendChild(d)}
@@ -725,11 +760,12 @@ const css=`#mtov[hidden]{display:none!important}#mtov{position:fixed;inset:0;z-i
 #mtov .ajout.haut{border-style:solid;border-color:#10407e;color:#10407e;background:#e8eff8}#mtov .ajout{font:600 14px inherit;border:1.5px dashed var(--muted,#6e6e73);border-radius:12px;padding:10px;background:none;color:var(--ink,#1d1d1f);cursor:pointer}
 #mtov .fiche{padding:14px 18px 40px;display:grid;gap:14px;align-content:start;overflow:auto;-webkit-overflow-scrolling:touch}
 #mtov .ftete{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}#mtov .ftete h2{margin:0;font-size:22px;color:#10407e}
+#mtov .vendu{background:#e8eff8;color:#1d2633;border-radius:14px;padding:13px 15px;display:grid;gap:8px;border:2px solid transparent}#mtov .vendu.vide{border-color:#c96a2c}#mtov .vendu p{margin:0;font-size:16px;overflow-wrap:anywhere}#mtov .vendu .seg{align-items:center}#mtov .ftete.simple{display:flex;justify-content:space-between;align-items:baseline;gap:12px}#mtov .suite{min-height:54px;font-size:17px;width:100%}#mtov details.grp>summary{cursor:pointer;font-weight:600;min-height:30px}
 #mtov .grp{border:1px solid var(--line,#e3e3e8);border-radius:14px;padding:12px 14px;display:grid;gap:12px;background:var(--surface,#fff)}
 #mtov .grp h3{font-size:15px;letter-spacing:.04em;text-transform:uppercase;color:#10407e;margin:0}#mtov .sub{font-size:13px;color:var(--muted,#6e6e73);margin:0}
 #mtov .champs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px 16px}
 #mtov .ch{display:grid;gap:5px;align-content:start;min-width:0}#mtov .ch>span{font-size:14px;font-weight:600}#mtov .ch small{font-weight:400;color:var(--muted,#6e6e73)}#mtov .ch.large{grid-column:1/-1}
-#mtov .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#mtov .tri label{display:grid;gap:3px}#mtov input.autre{margin-top:4px;border-style:dashed}#mtov .ch.prop .seg button[aria-pressed="true"]{background:#5b84b8;border-color:#5b84b8}#mtov .ch.prop>span::after{content:" · repris du métré";font-weight:400;font-size:12px;color:#5b84b8}#mtov .ch.prop input{background:#eef4fb}#mtov .ch.vide{background:#fff1e0;box-shadow:0 0 0 2px #f0a35e;border-radius:10px;padding:6px 8px}#mtov .ch.vide>span::after{content:" · à remplir";font-weight:600;font-size:12px;color:#c96a2c}#mtov .ch.vide .mm,#mtov .ch.vide input[type=text],#mtov .ch.vide .seg button{border-color:#f0a35e}
+#mtov .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#mtov .tri label{display:grid;gap:3px}#mtov input.autre{margin-top:4px;border-style:dashed}#mtov .ch.prop .seg button[aria-pressed="true"]{background:#5b84b8;border-color:#5b84b8}#mtov .ch.prop>span::after{content:" · repris";font-weight:400;font-size:12px;color:#5b84b8}#mtov .ch.prop input{background:#eef4fb}#mtov .ch.vide{background:#fff1e0;box-shadow:0 0 0 2px #f0a35e;border-radius:10px;padding:6px 8px}#mtov .ch.vide>span::after{content:" · à remplir";font-weight:600;font-size:12px;color:#c96a2c}#mtov .ch.vide .mm,#mtov .ch.vide input[type=text],#mtov .ch.vide .seg button{border-color:#f0a35e}
 #mtov .mm{display:flex;align-items:center;border:1px solid var(--line,#d3dae4);border-radius:10px;background:var(--surface,#fff);overflow:hidden}
 #mtov .mm input{border:0;font:600 19px inherit;padding:8px 10px;width:100%;min-width:0;background:none;color:inherit}#mtov .mm em{font-style:normal;color:var(--muted,#6e6e73);padding:0 10px;font-size:14px}
 #mtov input[type=text],#mtov textarea,#mtov .sel{font:400 16px inherit;width:100%;box-sizing:border-box;border:1px solid var(--line,#d3dae4);border-radius:10px;padding:9px 10px;background:var(--surface,#fff);color:inherit;min-width:0}
